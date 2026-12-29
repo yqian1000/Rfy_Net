@@ -1,0 +1,99 @@
+# Rfy_Net
+
+阶段 0 提供本地卡池、规则快照和只读数据服务。首版 MVP 优先交付登录与卡组构筑，验收后进入核心游戏规则开发。详见 [PLAN.md](PLAN.md)。
+
+## 本地启动
+
+使用 Node.js 24，无需安装依赖。两个工程可分别复制、运行和部署，仅通过 HTTP API 通信。Windows 先双击 `Start-Server.cmd`，再双击 `Start-Client.cmd`，客户端会打开浏览器。两个窗口各自用 Ctrl+C 停止。请在同一行选择启动方式，浏览器统一使用 localhost。
+
+| 模式 | 服务端 | 客户端 | 页面 / API 端口 |
+| --- | --- | --- | --- |
+| Windows 体验 | Start-Server.cmd | Start-Client.cmd | 5390 / 5391 |
+| 命令行体验 | 在 server 执行 `npm run demo` | 在 client 执行 `npm run demo` | 5290 / 5291 |
+| 常规 | 在 server 执行 `npm start` | 在 client 执行 `npm start` | 5173 / 5180 |
+
+两个批处理传入 `normal` 参数也能使用常规模式。体验模式使用 server/storage/demo.sqlite，常规模式使用 server/storage/rfy.sqlite。
+
+- [客户端](client/README.md) 管理页面、卡图和公开配置。静态发布只需 client/public。
+- [服务端](server/README.md) 管理 API、规则、卡池、数据库和密钥。下文服务端命令与路径均以 server 为起点。
+- 两端各自维护 deck-rules.js，修改构筑规则时需分别验证。服务端独立校验保存请求。
+
+### 邮箱注册和登录
+
+选择“立即注册”，输入邮箱和 8 至 128 个字符的密码。注册成功自动登录。退出后可用同一邮箱和密码登录。邮箱统一去除首尾空白并转为小写。当前不发送验证邮件，邮箱仅作登录标识。未配置的第三方登录入口自动隐藏。
+
+前端以 JSON 提交 email 和 password 至 POST `/api/auth/register` 或 POST `/api/auth/login`。成功后通过会话 Cookie 查询玩家资料。重复注册返回 409，凭据不匹配返回 401。数据库使用独立随机盐和 scrypt 摘要保存密码凭据，已有用户表启动时自动迁移。
+
+### Google 和 Discord 授权
+
+首次克隆后若没有 `.env`，复制 `.env.example` 为 `.env`。本机已创建空白配置。分别设置以下 Web 应用凭据，保存后重启服务。每个平台可独立启用。
+
+| 平台 | 配置入口 | 本地回调 | 变量 |
+| --- | --- | --- | --- |
+| Google | [Google Auth Platform](https://console.cloud.google.com/auth/clients) 创建 Web 应用客户端，在已获授权的重定向 URI 中添加右侧地址 | `http://localhost:5180/api/auth/google/callback` | GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET |
+| Discord | [Developer Portal](https://discord.com/developers/applications) 创建应用，在 OAuth2 的 Redirects 添加右侧地址 | `http://localhost:5180/api/auth/discord/callback` | DISCORD_CLIENT_ID、DISCORD_CLIENT_SECRET |
+
+Google 使用 openid profile，Discord 使用 identify。使用应用的 Client Secret，勿填 Bot Token。首次登录按平台和平台用户 ID 自动建号。跨设备使用同一平台账号，两个平台独立建档。
+
+在后端 .env 设置 APP_ORIGIN（API，默认 http://localhost:5180）与 WEB_ORIGIN（登录后返回的网页，默认 http://localhost:5173）。修改配置后重启后端。
+
+正式部署使用同一主域下的 HTTPS 地址，例如 WEB_ORIGIN=https://play.example.com 和 APP_ORIGIN=https://api.example.com，以便 SameSite=Lax 会话 Cookie 正常工作。更新 client/public/config.js，并将两个平台回调的 http://localhost:5180 替换为 https://api.example.com。API 由反向代理转发到 127.0.0.1:5180，保留公开 Host，设置 PORT 可修改内部端口。手机访问需使用可达的 HTTPS 域名。请从代理日志中排除回调查询参数。
+
+### 登录接口与持久化
+
+- POST `/api/auth/{google|discord}/start` 由 WEB_ORIGIN 页面发起，返回授权跳转地址。回调绑定浏览器和一次性 state，10 分钟有效。后端完成授权后跳回 WEB_ORIGIN，前端请求携带 credentials: include。
+- GET `/api/auth/me` 返回可用平台和当前玩家资料。未登录时 user 为 null。后续个人接口须在服务端通过 current 查询会话和 uid。
+- DELETE `/api/auth/session` 撤销本机当前会话并清除 Cookie。会话最长 7 天，Cookie 使用 HttpOnly 和 SameSite=Lax，HTTPS 下启用 Secure。
+- SQLite 位于 `storage/rfy.sqlite`，启动时建表。users 保存 UID、平台身份、显示名、积分、胜场、总场数、卡组数。sessions 保存会话摘要和过期时间，pending 保存临时授权状态。平台令牌不落库。storage 和 .env 已排除出 Git。
+
+## 独立卡池预览
+
+需要查看数据时另开终端运行以下命令。
+
+```powershell
+node tools/catalog.mjs --serve
+```
+
+打开 [卡池清单](http://127.0.0.1:4173/)、[规则配置](http://127.0.0.1:4173/rules) 或 [ag 卡片数据](http://127.0.0.1:4173/cards/ag)。按 Ctrl+C 停止。服务仅监听本机，提供 JSON，尚无游戏界面。
+
+单次盘点使用 `node tools/catalog.mjs`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
+
+当前快照需要完整的 44 个 data 子目录。初始提交 49b6f6a 仅含 ag，其余 43 个目录仍在本地。仅克隆该提交无法复现完整清单。请保持 vα 目录中的希腊字母 α 和图片文件名大小写。
+
+## 数据约定
+
+每个 `data/<workDirectory>/cards.json` 是一组印刷版本。字段类型检查见 [catalog.mjs](server/tools/catalog.mjs)。
+
+| 用途 | 约定 |
+| --- | --- |
+| 持久化卡组 | 保存 cardNumber 和数量。id 只在系列内使用。对局为每张实体副本另分配实例 ID。 |
+| 构筑 | 用 name 合并同名数量。entityNumber 聚合同卡异画和特殊限制。保留 originalNumber、titleIds、cardNumberPrefixes 和 isCpSpecial。 |
+| 图片 | 从系列目录解析 imageFile。空路径显示占位图。imageUrl 和 sourceUrl 只作来源记录。 |
+| 数值 | Character 使用 cost、attack、defense。缺值保留 null 并暂停该卡对战准入。Partner 和 Rebirth 的空数值正常。 |
+| 效果 | effect 是日文文本。按 cardNumber 绑定经核对的能力定义。相同 entityNumber 下文本不同的 931 组需比对后才能共享逻辑。 |
+
+当前共 22,516 条印刷记录，12,781 个实体编号，22,400 个 PNG。DJ/PR-0059 没有图片路径。AL/PR-0013、AL/PR-0013S、RS/PR-0007S 缺少三项数值。另有 1 张角色卡效果为空和 6 张伙伴有文本，需核对原卡。3,193 条前缀数组为空，不能仅据此拒绝构筑。原始字段缺少独立的特征列表，涉及特征筛选的效果需要补充数据。
+
+更新数据时先核对差异，再修改 [baseline.json](server/rules/baseline.json) 的 poolVersion，执行 `node tools/catalog.mjs --snapshot` 并一起审阅清单变更。catalogHash 覆盖规则配置、两张构筑表和各系列 JSON 的解析内容。服务端只检查图片字段格式，客户端独立检查图像文件。
+
+## 规则来源与准入
+
+本地基线来自旧工程 RebirthForYouWeb/client 下的 Documentation/KnowledgeBase 和 Assets/CardData。沿用其 [综合规则摘要](server/rules/rules-core.md) 和 [构筑摘要](server/rules/deck-construction.md)。裁定有疑义时回查 Rebirth_CR_1.23.pdf 与 Reバース構築ルールver.1.21.pdf。m.pdf 仅供入门参考。本次沿用旧工程摘要，未逐条复核 PDF。
+
+44 个目录对应 43 个标题配置。组卡器使用[标题映射](server/rules/title-series-card-map.json)和[项目禁限卡表](server/rules/deck-special-restrictions.json)。BA 禁用与 AL 限一按实体卡号汇总各版本。卡面明确写明不能用于实际对战的版本也显示禁用。正式排位开放前仍需核对赛事规则。
+
+## 卡组构筑
+
+登录后进入首页，打开卡组构筑，选择我的卡组列表或新建卡组。新建时可搜索系列名称与代号，也可输入日本站 DeckLog 公开代码（如 `4RXUN`）或完整分享链接。导入后自动匹配系列并打开草稿，点击保存才写入个人卡组。
+
+登录后的 `POST /api/decks/import` 接收 `{"code":"4RXUN"}`。服务器须能访问 decklog.bushiroad.com，动态页面需要本机安装 Chrome、Edge 或 Chromium，可通过环境变量 `DECKLOG_BROWSER` 指定浏览器可执行文件的绝对路径。成功读取的卡表缓存 5 分钟。缺少本地卡号、无法匹配系列或未读到 50 张主卡和 3 张伙伴卡时会停止导入并提示。
+
+桌面端悬停预览，点击卡库加一张，点击已选卡减一张。手机端点击卡片后通过详情框的加减按钮编辑。名字、卡片编号、特征和效果文本均支持包含匹配，忽略大小写和全半角差异。卡库默认显示成员卡，切换到 Rebirth 卡或伙伴卡时保留筛选条件，各页签显示匹配数量。重置后回到成员卡。攻防与费用可只填一端。普通卡排除阻挡、取消与闪光。多选能力时取并集，其他条件同时满足。
+
+主卡组含角色和 Rebirth，最多 50 张，同名最多 4 张，Rebirth 最多 8 张。伙伴另存最多 3 张。允许保存未满数量的草稿。服务端按当前用户管理卡组，支持 GET、POST /api/decks 和 PUT、DELETE /api/decks/:id，更新和删除须携带 version。数量已齐只代表 50+3，正式比赛准入和特殊限制仍待核对。
+
+## 技术决策
+
+- 前端用原生 HTML、CSS 和 ES modules。PC 与手机共用协议和视图状态，所有拖动操作提供点击入口。
+- Node.js 24 使用内置 HTTP、fetch、crypto 和 node:sqlite。API 服务独立于静态网页。后续对局规则使用独立 JavaScript 模块，实时通信采用 WebSocket。
+- 未来 Unity 原生客户端复用后端玩家身份和业务 API。登录需另接系统浏览器授权与一次性凭据兑换，不能依赖浏览器 Cookie 自动传给原生应用。客户端不保存平台密钥。

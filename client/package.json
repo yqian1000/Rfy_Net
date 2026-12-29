@@ -1,0 +1,13 @@
+{
+  "name": "rfy-client",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node web/dev.js",
+    "demo": "node web/dev.js --local-demo",
+    "test": "node --test"
+  }
+}

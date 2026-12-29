@@ -1,0 +1,299 @@
+{
+  "poolVersion": "local-20261229.3",
+  "catalogHash": "32f7a67c76ddcc443e5c4241f4d55840993e8d22a282cf5fe22f3165a8f064a9",
+  "directories": 44,
+  "titles": 43,
+  "prints": 22516,
+  "entities": 12781,
+  "differingEffectText": 931,
+  "emptyPrefixes": 3193,
+  "issues": {
+    "missingImage": [
+      "DJ/PR-0059"
+    ],
+    "missingStats": [
+      "AL/PR-0013",
+      "AL/PR-0013S",
+      "RS/PR-0007S"
+    ],
+    "emptyCharacterEffect": [
+      "RSDR/PR-0001S"
+    ],
+    "partnerWithText": [
+      "SSSS/002T-P06",
+      "SSSS/002T-P07",
+      "SSSS/002T-P08",
+      "SSSS/002T-P10",
+      "SSSS/002T-P11",
+      "SSSS/002T-P12"
+    ],
+    "unknownRestriction": [],
+    "unknownSeries": []
+  },
+  "series": [
+    {
+      "dir": "ag",
+      "Character": 316,
+      "Partner": 81,
+      "Rebirth": 56
+    },
+    {
+      "dir": "al",
+      "Character": 905,
+      "Partner": 137,
+      "Rebirth": 97
+    },
+    {
+      "dir": "ba",
+      "Character": 805,
+      "Partner": 270,
+      "Rebirth": 121
+    },
+    {
+      "dir": "bbb",
+      "Character": 206,
+      "Partner": 24,
+      "Rebirth": 22
+    },
+    {
+      "dir": "bkrm",
+      "Character": 209,
+      "Partner": 24,
+      "Rebirth": 31
+    },
+    {
+      "dir": "dj",
+      "Character": 516,
+      "Partner": 146,
+      "Rebirth": 59
+    },
+    {
+      "dir": "dw",
+      "Character": 246,
+      "Partner": 64,
+      "Rebirth": 38
+    },
+    {
+      "dir": "ex",
+      "Character": 0,
+      "Partner": 15,
+      "Rebirth": 0
+    },
+    {
+      "dir": "fg",
+      "Character": 220,
+      "Partner": 33,
+      "Rebirth": 28
+    },
+    {
+      "dir": "gp",
+      "Character": 965,
+      "Partner": 169,
+      "Rebirth": 104
+    },
+    {
+      "dir": "gu",
+      "Character": 381,
+      "Partner": 81,
+      "Rebirth": 52
+    },
+    {
+      "dir": "gz",
+      "Character": 206,
+      "Partner": 40,
+      "Rebirth": 31
+    },
+    {
+      "dir": "hg",
+      "Character": 209,
+      "Partner": 46,
+      "Rebirth": 41
+    },
+    {
+      "dir": "hk",
+      "Character": 394,
+      "Partner": 40,
+      "Rebirth": 46
+    },
+    {
+      "dir": "hp",
+      "Character": 808,
+      "Partner": 271,
+      "Rebirth": 153
+    },
+    {
+      "dir": "hs",
+      "Character": 275,
+      "Partner": 49,
+      "Rebirth": 23
+    },
+    {
+      "dir": "imc",
+      "Character": 490,
+      "Partner": 110,
+      "Rebirth": 57
+    },
+    {
+      "dir": "imm",
+      "Character": 297,
+      "Partner": 53,
+      "Rebirth": 20
+    },
+    {
+      "dir": "ims",
+      "Character": 585,
+      "Partner": 153,
+      "Rebirth": 66
+    },
+    {
+      "dir": "iq",
+      "Character": 210,
+      "Partner": 32,
+      "Rebirth": 33
+    },
+    {
+      "dir": "kgjt",
+      "Character": 412,
+      "Partner": 49,
+      "Rebirth": 48
+    },
+    {
+      "dir": "kj",
+      "Character": 217,
+      "Partner": 28,
+      "Rebirth": 28
+    },
+    {
+      "dir": "ks",
+      "Character": 616,
+      "Partner": 94,
+      "Rebirth": 70
+    },
+    {
+      "dir": "llhs",
+      "Character": 491,
+      "Partner": 90,
+      "Rebirth": 52
+    },
+    {
+      "dir": "lr",
+      "Character": 246,
+      "Partner": 34,
+      "Rebirth": 59
+    },
+    {
+      "dir": "ml",
+      "Character": 247,
+      "Partner": 33,
+      "Rebirth": 23
+    },
+    {
+      "dir": "njpw",
+      "Character": 743,
+      "Partner": 214,
+      "Rebirth": 76
+    },
+    {
+      "dir": "pon",
+      "Character": 211,
+      "Partner": 25,
+      "Rebirth": 24
+    },
+    {
+      "dir": "re",
+      "Character": 657,
+      "Partner": 232,
+      "Rebirth": 77
+    },
+    {
+      "dir": "rs",
+      "Character": 233,
+      "Partner": 57,
+      "Rebirth": 31
+    },
+    {
+      "dir": "rsdr",
+      "Character": 209,
+      "Partner": 43,
+      "Rebirth": 22
+    },
+    {
+      "dir": "rz",
+      "Character": 504,
+      "Partner": 77,
+      "Rebirth": 57
+    },
+    {
+      "dir": "s1",
+      "Character": 556,
+      "Partner": 124,
+      "Rebirth": 80
+    },
+    {
+      "dir": "sf",
+      "Character": 237,
+      "Partner": 40,
+      "Rebirth": 26
+    },
+    {
+      "dir": "sg",
+      "Character": 222,
+      "Partner": 111,
+      "Rebirth": 31
+    },
+    {
+      "dir": "sknk",
+      "Character": 226,
+      "Partner": 32,
+      "Rebirth": 22
+    },
+    {
+      "dir": "std",
+      "Character": 473,
+      "Partner": 162,
+      "Rebirth": 43
+    },
+    {
+      "dir": "th",
+      "Character": 515,
+      "Partner": 80,
+      "Rebirth": 72
+    },
+    {
+      "dir": "top",
+      "Character": 230,
+      "Partner": 29,
+      "Rebirth": 28
+    },
+    {
+      "dir": "ts",
+      "Character": 223,
+      "Partner": 27,
+      "Rebirth": 24
+    },
+    {
+      "dir": "va",
+      "Character": 223,
+      "Partner": 27,
+      "Rebirth": 57
+    },
+    {
+      "dir": "vα",
+      "Character": 208,
+      "Partner": 34,
+      "Rebirth": 20
+    },
+    {
+      "dir": "ww",
+      "Character": 445,
+      "Partner": 50,
+      "Rebirth": 64
+    },
+    {
+      "dir": "yc",
+      "Character": 217,
+      "Partner": 43,
+      "Rebirth": 27
+    }
+  ]
+}

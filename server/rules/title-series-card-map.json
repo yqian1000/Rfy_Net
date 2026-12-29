@@ -1,0 +1,728 @@
+{
+  "titles": [
+    {
+      "titleid": "ag",
+      "seriesName": "あおぎり高校",
+      "seriesIds": [
+        "ag"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "al",
+      "seriesName": "アズールレーン",
+      "seriesIds": [
+        "al"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "ba",
+      "seriesName": "「ブルーアーカイブ 」シリーズ",
+      "seriesIds": [
+        "ba"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "bbb",
+      "seriesName": "TVアニメ「勇気爆発バーンブレイバーン」",
+      "seriesIds": [
+        "bbb"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "bkrm",
+      "seriesName": "ぼくたちのリメイク",
+      "seriesIds": [
+        "bkrm"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "dj",
+      "seriesName": "D4DJ",
+      "seriesIds": [
+        "dj"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "dw",
+      "seriesName": "ドルフィンウェーブ",
+      "seriesIds": [
+        "dw"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "fg",
+      "seriesName": "Fate/Grand Carnival",
+      "seriesIds": [
+        "fg"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "gp",
+      "seriesName": "「BanG Dream!」シリーズ",
+      "seriesIds": [
+        "gp"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "gu",
+      "seriesName": "ご注文はうさぎですか？ BLOOM",
+      "seriesIds": [
+        "gu"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "gz",
+      "seriesName": "ゴジラ S.P＜シンギュラポイント＞",
+      "seriesIds": [
+        "gz"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "hg",
+      "seriesName": "ひぐらしのなく頃に 業",
+      "seriesIds": [
+        "hg"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "hk",
+      "seriesName": "TVアニメ『君のことが大大大大大好きな100人の彼女』",
+      "seriesIds": [
+        "hk"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "hp",
+      "seriesName": "ホロライブプロダクション",
+      "seriesIds": [
+        "hp"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "hs",
+      "seriesName": "放置少女〜百花繚乱の萌姫たち〜",
+      "seriesIds": [
+        "hs"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "imc",
+      "seriesName": "「アイドルマスター シンデレラガールズ」シリーズ",
+      "seriesIds": [
+        "imc"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "imm",
+      "seriesName": "アニメ「アイドルマスターミリオンライブ！」",
+      "seriesIds": [
+        "imm"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "ims",
+      "seriesName": "アニメ「アイドルマスター シャイニーカラーズ」",
+      "seriesIds": [
+        "ims"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "iq",
+      "seriesName": "異世界かるてっと",
+      "seriesIds": [
+        "iq"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "kgjt",
+      "seriesName": "陰の実力者になりたくて！",
+      "seriesIds": [
+        "kgjt"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "kj",
+      "seriesName": "カイジ",
+      "seriesIds": [
+        "kj"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "ks",
+      "seriesName": "「この素晴らしい世界に祝福を！」シリーズ",
+      "seriesIds": [
+        "ks"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]",
+        "IQ/001B-023[KS]",
+        "IQ/001B-023SP＋[KS]",
+        "IQ/001B-024[KS]",
+        "IQ/001B-024S[KS]",
+        "IQ/001B-025[KS]",
+        "IQ/001B-025S[KS]",
+        "IQ/001B-026[KS]",
+        "IQ/001B-026S[KS]",
+        "IQ/001B-027[KS]",
+        "IQ/001B-027SP＋[KS]",
+        "IQ/001B-028[KS]",
+        "IQ/001B-028S[KS]",
+        "IQ/001B-029[KS]",
+        "IQ/001B-029S[KS]",
+        "IQ/001B-030[KS]",
+        "IQ/001B-030S[KS]",
+        "IQ/001B-031[KS]",
+        "IQ/001B-031SP＋[KS]",
+        "IQ/001B-032[KS]",
+        "IQ/001B-032S[KS]",
+        "IQ/001B-033[KS]",
+        "IQ/001B-033S[KS]",
+        "IQ/001B-034[KS]",
+        "IQ/001B-034S[KS]",
+        "IQ/001B-035[KS]",
+        "IQ/001B-035SP＋[KS]",
+        "IQ/001B-036[KS]",
+        "IQ/001B-036S[KS]",
+        "IQ/001B-037[KS]",
+        "IQ/001B-037S[KS]",
+        "IQ/001B-038[KS]",
+        "IQ/001B-038S[KS]",
+        "IQ/001B-039[KS]",
+        "IQ/001B-039S[KS]",
+        "IQ/001B-040[KS]",
+        "IQ/001B-040S[KS]",
+        "IQ/001B-041[KS]",
+        "IQ/001B-041S[KS]",
+        "IQ/001B-042[KS]",
+        "IQ/001B-042S[KS]",
+        "IQ/001B-043[KS]",
+        "IQ/001B-043S[KS]",
+        "IQ/001B-044[KS]",
+        "IQ/001B-044S[KS]",
+        "IQ/001B-090[KS]",
+        "IQ/001B-090SR＋[KS]",
+        "IQ/001B-093a[KS]",
+        "IQ/001B-093aSR＋[KS]",
+        "IQ/001B-093b[KS]",
+        "IQ/001B-093bSR＋[KS]",
+        "IQ/001B-093c[KS]",
+        "IQ/001B-093cSR＋[KS]",
+        "IQ/001B-094[KS]",
+        "IQ/001B-094SR＋[KS]",
+        "IQ/001T-005[KS]",
+        "IQ/001T-005S[KS]",
+        "IQ/001T-005SN[KS]",
+        "IQ/001T-006[KS]",
+        "IQ/001T-006S[KS]",
+        "IQ/001T-007[KS]",
+        "IQ/001T-007S[KS]",
+        "IQ/001T-008[KS]",
+        "IQ/001T-008S[KS]",
+        "IQ/001T-016[KS]",
+        "IQ/001T-016S[KS]"
+      ]
+    },
+    {
+      "titleid": "llhs",
+      "seriesName": "ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+      "seriesIds": [
+        "llhs"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "lr",
+      "seriesName": "リコリス・リコイル",
+      "seriesIds": [
+        "lr"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "ml",
+      "seriesName": "メダリスト",
+      "seriesIds": [
+        "ml"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "njpw",
+      "seriesName": "新日本プロレス",
+      "seriesIds": [
+        "njpw"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "pon",
+      "seriesName": "TVアニメ『ぽんのみち』",
+      "seriesIds": [
+        "pon"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "re",
+      "seriesName": "Reバース",
+      "seriesIds": [
+        "re"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "rs",
+      "seriesName": "少女☆歌劇 レヴュースタァライト −Re LIVE−",
+      "seriesIds": [
+        "rs"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "rsdr",
+      "seriesName": "TVアニメ『時々ボソッとロシア語でデレる隣のアーリャさん』",
+      "seriesIds": [
+        "rsdr"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "rz",
+      "seriesName": "Re:ゼロから始める異世界生活",
+      "seriesIds": [
+        "rz"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]",
+        "IQ/001B-001[RZ]",
+        "IQ/001B-001SP＋[RZ]",
+        "IQ/001B-002[RZ]",
+        "IQ/001B-002S[RZ]",
+        "IQ/001B-003[RZ]",
+        "IQ/001B-003S[RZ]",
+        "IQ/001B-004[RZ]",
+        "IQ/001B-004SP＋[RZ]",
+        "IQ/001B-005[RZ]",
+        "IQ/001B-005S[RZ]",
+        "IQ/001B-006[RZ]",
+        "IQ/001B-006S[RZ]",
+        "IQ/001B-007[RZ]",
+        "IQ/001B-007SP＋[RZ]",
+        "IQ/001B-008[RZ]",
+        "IQ/001B-008S[RZ]",
+        "IQ/001B-009[RZ]",
+        "IQ/001B-009S[RZ]",
+        "IQ/001B-010[RZ]",
+        "IQ/001B-010SP＋[RZ]",
+        "IQ/001B-011[RZ]",
+        "IQ/001B-011S[RZ]",
+        "IQ/001B-012[RZ]",
+        "IQ/001B-012S[RZ]",
+        "IQ/001B-013[RZ]",
+        "IQ/001B-013S[RZ]",
+        "IQ/001B-014[RZ]",
+        "IQ/001B-014S[RZ]",
+        "IQ/001B-015[RZ]",
+        "IQ/001B-015S[RZ]",
+        "IQ/001B-016[RZ]",
+        "IQ/001B-016S[RZ]",
+        "IQ/001B-017[RZ]",
+        "IQ/001B-017S[RZ]",
+        "IQ/001B-018[RZ]",
+        "IQ/001B-018S[RZ]",
+        "IQ/001B-019[RZ]",
+        "IQ/001B-019S[RZ]",
+        "IQ/001B-020[RZ]",
+        "IQ/001B-020S[RZ]",
+        "IQ/001B-021[RZ]",
+        "IQ/001B-021S[RZ]",
+        "IQ/001B-022[RZ]",
+        "IQ/001B-022S[RZ]",
+        "IQ/001B-089[RZ]",
+        "IQ/001B-089SR＋[RZ]",
+        "IQ/001T-001[RZ]",
+        "IQ/001T-001S[RZ]",
+        "IQ/001T-001SN[RZ]",
+        "IQ/001T-002[RZ]",
+        "IQ/001T-002S[RZ]",
+        "IQ/001T-003[RZ]",
+        "IQ/001T-003S[RZ]",
+        "IQ/001T-004[RZ]",
+        "IQ/001T-004S[RZ]",
+        "IQ/001T-015[RZ]",
+        "IQ/001T-015S[RZ]"
+      ]
+    },
+    {
+      "titleid": "s1",
+      "seriesName": "「SSSS」シリーズ",
+      "seriesIds": [
+        "s1"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "sf",
+      "seriesName": "TVアニメ『シャングリラ・フロンティア』",
+      "seriesIds": [
+        "sf"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "sg",
+      "seriesName": "戦姫絶唱シンフォギアXD UNLIMITED",
+      "seriesIds": [
+        "sg"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "sknk",
+      "seriesName": "TVアニメ『しかのこのこのここしたんたん』",
+      "seriesIds": [
+        "sknk"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "std",
+      "seriesName": "STARDOM",
+      "seriesIds": [
+        "std"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "th",
+      "seriesName": "東方Project",
+      "seriesIds": [
+        "th"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "top",
+      "seriesName": "アニメ「てっぺんっ!!!!!!!!!!!!!!!」",
+      "seriesIds": [
+        "top"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "ts",
+      "seriesName": "転生したらスライムだった件 転スラ日記",
+      "seriesIds": [
+        "ts"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "va",
+      "seriesName": "かぎなど",
+      "seriesIds": [
+        "va"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "vα",
+      "seriesName": "vα-liv",
+      "seriesIds": [
+        "vα"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "ww",
+      "seriesName": "「TVアニメ『ウィッチウォッチ』」シリーズ",
+      "seriesIds": [
+        "ww"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    },
+    {
+      "titleid": "yc",
+      "seriesName": "ゆるキャン△",
+      "seriesIds": [
+        "yc"
+      ],
+      "extraCardsNumber": [
+        "CP/PR-0010[RE]",
+        "CP/PR-0012[RE]",
+        "CP/PR-0013[RE]",
+        "CP/PR-0014[RE]",
+        "CP/PR-0015[RE]"
+      ]
+    }
+  ]
+}

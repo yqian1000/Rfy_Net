@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "1.23",
+  "constructionVersion": "1.21",
+  "poolVersion": "local-20261229.3",
+  "format": "neo-standard",
+  "mainDeck": 50,
+  "partners": 3,
+  "maxSameName": 4,
+  "maxRebirth": 8,
+  "openingMaxCost": 2,
+  "pilotSeries": ["ag"],
+  "rankedEnabled": false,
+  "legacyRestrictionsApproved": true
+}

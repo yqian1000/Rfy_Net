@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "maxTotalCopies": [],
+  "maxDistinctCardTypes": [],
+  "maxCopiesPerCardType": [
+    {
+      "restrictionId": "ba-serika-new-year-max-0",
+      "titleId": "ba",
+      "cardName": "任務中 セリカ（正月）",
+      "entityNumber": "BA/002B-006",
+      "maxCopies": 0
+    },
+    {
+      "restrictionId": "ba-millennium-festival-max-0",
+      "titleId": "ba",
+      "cardName": "ON YOUR MARK @MILLENNIUM～キヴォトス晄輪大祭～",
+      "entityNumber": "BA/002B-095",
+      "maxCopies": 0
+    },
+    {
+      "restrictionId": "al-formidable-max-1",
+      "titleId": "al",
+      "cardName": "恋心、ときめく日直 フォーミダブル",
+      "entityNumber": "AL/004B-028",
+      "maxCopies": 1
+    },
+    {
+      "restrictionId": "al-argus-max-1",
+      "titleId": "al",
+      "cardName": "アーガス",
+      "entityNumber": "AL/004B-030",
+      "maxCopies": 1
+    },
+    {
+      "restrictionId": "al-nagato-meta-max-1",
+      "titleId": "al",
+      "cardName": "長門（META）",
+      "entityNumber": "AL/PR-0058",
+      "maxCopies": 1
+    }
+  ]
+}

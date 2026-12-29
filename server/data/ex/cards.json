@@ -1,0 +1,437 @@
+[
+  {
+    "cardNumber": "BKOF/PR-0002S",
+    "originalNumber": "BKOF/PR-0002S",
+    "entityNumber": "BKOF/PR-0002",
+    "cardNumberPrefixes": [
+      "BKOF/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "BOOKOFF",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/bkof-pr-0002s.png",
+    "imageFile": "img/BKOF_PR_0002S.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=BKOF/PR-0002S",
+    "workDirectory": "ex",
+    "id": 1
+  },
+  {
+    "cardNumber": "BKOF/PR-0003",
+    "originalNumber": "BKOF/PR-0003",
+    "entityNumber": "BKOF/PR-0003",
+    "cardNumberPrefixes": [
+      "BKOF/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "かうかう君",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/bkof-pr-0003.png",
+    "imageFile": "img/BKOF_PR_0003.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=BKOF/PR-0003",
+    "workDirectory": "ex",
+    "id": 2
+  },
+  {
+    "cardNumber": "BKOF/PR-0004",
+    "originalNumber": "BKOF/PR-0004",
+    "entityNumber": "BKOF/PR-0004",
+    "cardNumberPrefixes": [
+      "BKOF/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "うるうるちゃん",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/bkof-pr-0004.png",
+    "imageFile": "img/BKOF_PR_0004.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=BKOF/PR-0004",
+    "workDirectory": "ex",
+    "id": 3
+  },
+  {
+    "cardNumber": "BKOF/PR-0001",
+    "originalNumber": "BKOF/PR-0001",
+    "entityNumber": "BKOF/PR-0001",
+    "cardNumberPrefixes": [
+      "BKOF/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "よむよむ君",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/bookoff_pr_01.png",
+    "imageFile": "img/BKOF_PR_0001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=BKOF/PR-0001",
+    "workDirectory": "ex",
+    "id": 4
+  },
+  {
+    "cardNumber": "BKOF/PR-0002",
+    "originalNumber": "BKOF/PR-0002",
+    "entityNumber": "BKOF/PR-0002",
+    "cardNumberPrefixes": [
+      "BKOF/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "BOOKOFF",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/bookoff_pr_02.png",
+    "imageFile": "img/BKOF_PR_0002.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=BKOF/PR-0002",
+    "workDirectory": "ex",
+    "id": 5
+  },
+  {
+    "cardNumber": "193/PR-001",
+    "originalNumber": "193/PR-001",
+    "entityNumber": "193/PR-001",
+    "cardNumberPrefixes": [
+      "193/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "トレーディングカードゲームショップ193",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/193_pr_001.png",
+    "imageFile": "img/193_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=193/PR-001",
+    "workDirectory": "ex",
+    "id": 6
+  },
+  {
+    "cardNumber": "AMDR/PR-001",
+    "originalNumber": "AMDR/PR-001",
+    "entityNumber": "AMDR/PR-001",
+    "cardNumberPrefixes": [
+      "AMDR/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "アメニティドリーム",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/amdr_pr_001.png",
+    "imageFile": "img/AMDR_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=AMDR/PR-001",
+    "workDirectory": "ex",
+    "id": 7
+  },
+  {
+    "cardNumber": "BOX/PR-001",
+    "originalNumber": "BOX/PR-001",
+    "entityNumber": "BOX/PR-001",
+    "cardNumberPrefixes": [
+      "BOX/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "カードボックス",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/box_pr_001.png",
+    "imageFile": "img/BOX_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=BOX/PR-001",
+    "workDirectory": "ex",
+    "id": 8
+  },
+  {
+    "cardNumber": "CAKI/PR-001",
+    "originalNumber": "CAKI/PR-001",
+    "entityNumber": "CAKI/PR-001",
+    "cardNumberPrefixes": [
+      "CAKI/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "カードキングダム",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/caki_pr_001.png",
+    "imageFile": "img/CAKI_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=CAKI/PR-001",
+    "workDirectory": "ex",
+    "id": 9
+  },
+  {
+    "cardNumber": "DRST/PR-001",
+    "originalNumber": "DRST/PR-001",
+    "entityNumber": "DRST/PR-001",
+    "cardNumberPrefixes": [
+      "DRST/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "ドラゴンスター",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/drst_pr_001.png",
+    "imageFile": "img/DRST_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=DRST/PR-001",
+    "workDirectory": "ex",
+    "id": 10
+  },
+  {
+    "cardNumber": "HBST/PR-001",
+    "originalNumber": "HBST/PR-001",
+    "entityNumber": "HBST/PR-001",
+    "cardNumberPrefixes": [
+      "HBST/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "ステコ＆ホビオ＆テンチョー",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/hbst_pr_001.png",
+    "imageFile": "img/HBST_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=HBST/PR-001",
+    "workDirectory": "ex",
+    "id": 11
+  },
+  {
+    "cardNumber": "LABO/PR-002",
+    "originalNumber": "LABO/PR-002",
+    "entityNumber": "LABO/PR-002",
+    "cardNumberPrefixes": [
+      "LABO/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "ららみ＆ぼたん",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/labo_pr_002.png",
+    "imageFile": "img/LABO_PR_002.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=LABO/PR-002",
+    "workDirectory": "ex",
+    "id": 12
+  },
+  {
+    "cardNumber": "YESB/PR-001",
+    "originalNumber": "YESB/PR-001",
+    "entityNumber": "YESB/PR-001",
+    "cardNumberPrefixes": [
+      "YESB/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "YSマリン",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/yesb_pr_001.png",
+    "imageFile": "img/YESB_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=YESB/PR-001",
+    "workDirectory": "ex",
+    "id": 13
+  },
+  {
+    "cardNumber": "LABO/PR-001",
+    "originalNumber": "LABO/PR-001",
+    "entityNumber": "LABO/PR-001",
+    "cardNumberPrefixes": [
+      "LABO/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "ららみ＆ぼたん",
+    "rarity": "PR",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/labo_pr_0001.png",
+    "imageFile": "img/LABO_PR_001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=LABO/PR-001",
+    "workDirectory": "ex",
+    "id": 14
+  },
+  {
+    "cardNumber": "WAN/PR-0001",
+    "originalNumber": "WAN/PR-0001",
+    "entityNumber": "WAN/PR-0001",
+    "cardNumberPrefixes": [
+      "WAN/PR"
+    ],
+    "titleIds": [
+      "ex"
+    ],
+    "work": "(その他)",
+    "workId": "ex",
+    "product": "PRカード",
+    "productId": "PR",
+    "name": "日奈",
+    "rarity": "",
+    "type": "Partner",
+    "attributes": [],
+    "effect": "",
+    "imageUrl": "https://rebirth-fy.com/wordpress/wp-content/images/cardlist/PR/wanpr0001.png",
+    "imageFile": "img/WAN_PR_0001.png",
+    "cost": null,
+    "attack": null,
+    "defense": null,
+    "isCpSpecial": false,
+    "sourceUrl": "https://rebirth-fy.com/cardlist/?cardno=WAN/PR-0001",
+    "workDirectory": "ex",
+    "id": 15
+  }
+]
