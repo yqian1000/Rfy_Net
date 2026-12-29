@@ -1,4 +1,5 @@
 import images from './card-images.js'
+import {practice} from './practice.js'
 import {api} from './api.js'
 import {inspectDeck,copyLimit} from './deck-rules.js'
 
@@ -101,7 +102,7 @@ function landing(hub){
   <div class="menus"><div class="eyebrow">RFY NET　 /　 ${hub?'DECK BUILDER':'PLAYER HUB'}</div>
   <h1>${hub?'卡组<em>构筑</em>':'Ready for<br><em>Rebirth?</em>'}</h1>
   ${hub ? menu('list','我的卡组列表','查看和编辑已保存的卡组','list')+menu('plus','新建卡组','选择系列，开始构筑','new',true) :
-    menu('cards','卡组构筑','管理卡组，搭配你的阵容','hub',true)+menu('fight','AI 对战','练习卡组与战术')+menu('rank','天梯匹配','挑战赛季排名')+menu('people','私人房间','与好友进行对战')}
+    menu('cards','卡组构筑','管理卡组，搭配你的阵容','hub',true)+menu('fight','AI 对战','基础练习 · 无卡片效果','practice')+menu('rank','天梯匹配','挑战赛季排名')+menu('people','私人房间','与好友进行对战')}
   </div></section>`
 }
 function heading(text){
@@ -112,12 +113,14 @@ async function go(next,source){
   dirty=false
   const stamp=++epoch
   const page=$('page')
+  page.onclick=page.onpointerover=page.onkeydown=null
   page.className=next
-  for(const button of root.querySelectorAll('nav button')) button.classList.toggle('active',button.dataset.go===(next==='home'?'home':'hub'))
+  for(const button of root.querySelectorAll('nav button')) button.classList.toggle('active',button.dataset.go===(['home','practice'].includes(next)?'home':'hub'))
   root.scrollTo(0,0)
   if(next==='home'||next==='hub'){page.innerHTML=landing(next==='hub');return}
   page.innerHTML='<p class="waiting">正在加载…</p>'
   try{
+    if(next==='practice')return await practice(page,{request,art,esc,tip,active:()=>stamp===epoch})
     series??=await request('series')
     if(stamp!==epoch)return
     if(next==='new'){

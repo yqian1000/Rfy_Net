@@ -5,3 +5,15 @@
 本地体验运行 `npm run demo`，端口 5291，允许 http://localhost:5290 访问。用 GET /api/auth/me 检查服务。运行 `npm test` 验证 DeckLog 导入和卡池快照。
 
 src/main.js 启动 API，src/decks.js 加载 data 下的卡池和 rules 下的规则，src/deck-rules.js 校验卡组。src/store.js 维护 storage 下的 SQLite 数据库，常规模式使用 rfy.sqlite，体验模式使用 demo.sqlite。部署时单独保管 .env 和 storage，禁止静态发布。
+
+## 无效果练习对局
+
+登录后从首页进入 AI 对战。可选预设 BA 卡组或完整的个人卡组，双方独立洗牌。每个账号保存最近一局，开新局会替换旧进度，练习不修改战绩。支付费用优先横置非伙伴，拦截步骤自动通过。
+
+src/game.js 负责确定性规则计算。createGame 接收两套已校验并展开的卡组和随机种子，choices 列出当前行动，act 校验座位、版本和行动下标并推进，view 生成单方快照。无界面验证可运行 node --test test/game.test.js。
+
+src/practice.js 提供登录后的 GET /api/practice 读取快照，POST 到同一路径提交以下任一请求。每次操作返回电脑行动后的快照，客户端应使用最新版本和 actions 下标。
+
+- 开局传 `{"start":true,"deck":0}`，0 代表预设，其余为个人卡组 ID。
+- 行动传 `{"id":"对局 ID","version":3,"index":0}`。手牌角色登场和 Entry 移到后排可附加 `payment` 数组，填写己方能量区中竖置卡的实例 key，数量必须等于行动的 cost 且不能重复。省略时自动优先使用非伙伴。
+- 认输传 `{"id":"对局 ID","version":3,"concede":true}`。

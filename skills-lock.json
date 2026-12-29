@@ -259,6 +259,13 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "motion-prompt": {
+      "commit": "258f5f35016d1e2104aac9201f24df7a521cbe52",
+      "computedHash": "f8ddf217ce8cb1fc5a05871615e97d5d49c97da7d92088eea31aeb3f1c9fbdcd",
+      "skillPath": "skills/motion-prompt/SKILL.md",
+      "source": "showheyohtaki/motion-prompt",
+      "sourceType": "github"
+    },
     "performance-optimization": {
       "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
       "computedHash": "a879f5955e9513726289759e6c79b888c733ceafbe0a3f94c4297812ef16949c",

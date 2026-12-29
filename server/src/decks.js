@@ -127,3 +127,30 @@ export async function decks(req, url, uid, json) {
   }
   return json(404,{error:'接口不存在'})
 }
+
+export { read as readBody }
+
+export function practiceDeck(uid,id) {
+  let title='ba', cards
+  if(id===0) {
+    cards=['002S','004S','005SP','006S','007S','008S','009S','010S','011S','012SP','013S','093S','094S','P002PP','P003PP','P004PP']
+      .map((suffix,i)=>['BA/004B-'+suffix,i>=13?1:i===10?2:4])
+  } else {
+    if(!Number.isSafeInteger(id)) throw Error('请选择卡组')
+    const row=db.prepare('SELECT title,cards FROM decks WHERE id=? AND uid=?').get(id,uid)
+    if(!row) throw Error('卡组不存在')
+    title=row.title
+    cards=JSON.parse(row.cards)
+  }
+  const pool=pools.get(title)
+  const {errors}=inspectDeck(pool,cards,limits(title))
+  if(errors.length) throw Error(errors.join('；'))
+  return cards.flatMap(([number,count])=>Array(count).fill(pool.get(number)))
+}
+
+export function cardDetails(id) {
+  const card=catalog.get(id)?.card
+  if(!card)return {}
+  const {effect,attributes,rarity}=card
+  return {effect,attributes,rarity}
+}

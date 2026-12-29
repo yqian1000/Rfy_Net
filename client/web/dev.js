@@ -10,6 +10,9 @@ const port = demo ? (process.argv.includes('--desktop') ? 5390 : 5290) : webPort
 const origin = 'http://localhost:' + port
 const apiOrigin = new URL(apiFor(origin)).origin
 const files = new Map([
+  ['/practice.js','text/javascript'],
+  ['/motion.js','text/javascript'],
+  ['/drag.js','text/javascript'],
   ['/config.js','text/javascript'], ['/card-images.js','text/javascript'],
   ['/deck-rules.js','text/javascript'],
   ['/arena.js','text/javascript'], ['/arena.css','text/css'],

@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { decks } from './decks.js'
+import { practice } from './practice.js'
 import { emailAuth } from './email.js'
 import { current, demo, lifetime, login, logout, token } from './store.js'
 import { authorize, callback, enabled, origin, webOrigin } from './oauth.js'
@@ -45,6 +46,7 @@ const server = createServer(async (req, res) => {
     if (!get && req.headers.origin !== webOrigin) return json(403, { error: 'origin' })
     const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')))
     const session = cookies[prefix + 'session'] || ''
+    if (pathname==='/api/practice') return await practice(req,current(session)?.uid,json)
     if (/^\/api\/(series|cards|attributes|decks)(\/|$)/.test(pathname))
       return await decks(req,new URL(req.url,origin),current(session)?.uid,json)
     if (get && pathname === '/api/auth/me') {

@@ -1,0 +1,259 @@
+const partner = c => c.type === 'Partner'
+const ready = c => c && !c.rest
+const slots = [0,1,2]
+
+// Serializable RNG state for repeatable matches, including refreshes.
+function random(g) {
+  g.seed = (g.seed + 0x6D2B79F5) >>> 0
+  let x = Math.imul(g.seed ^ g.seed >>> 15, g.seed | 1)
+  x ^= x + Math.imul(x ^ x >>> 7, x | 61)
+  return ((x ^ x >>> 14) >>> 0) / 4294967296
+}
+export function shuffle(g, cards) {
+  for (let i=cards.length-1; i>0; i--) {
+    const j = Math.floor(random(g)*(i+1))
+    ;[cards[i],cards[j]] = [cards[j],cards[i]]
+  }
+}
+
+export function createGame(decks, seed) {
+  const players = decks.map((cards, seat) => {
+    const all = cards.map(({id,name,type,cost,attack,defense},i) =>
+      ({id,name,type,cost,attack,defense,key:seat*53+i}))
+    const deck = all.filter(c=>!partner(c)), hand = all.filter(partner)
+    const invalid=deck.find(c=>c.type!=='Rebirth' && (c.type!=='Character' ||
+      ![c.cost,c.attack,c.defense].every(n=>Number.isInteger(n) && n>=0) || !c.defense))
+    if(invalid) throw Error(invalid.id+' 缺少有效的费用、ATK 或 DEF，请替换后再开始')
+    if (deck.length!==50 || hand.length!==3 || !deck.some(starter))
+      throw Error('需要 50 张主卡、3 张伙伴和至少一张费用 ≤ 2 的角色')
+    return {seat,deck,hand,entry:null,members:[null,null,null],energy:[],rebirth:[],waiting:[],retire:[],damage:0}
+  })
+  return {players,seed,turn:0,actor:0,phase:'opening',events:[],version:0,result:null}
+}
+function starter(c) { return c.type==='Character' && c.cost<=2 }
+
+export function choices(g) {
+  const p=g.players[g.actor], partners=p.hand.filter(partner)
+  switch(g.phase) {
+    case 'opening':
+      return p.deck.filter(starter).filter((c,i,a)=>a.findIndex(x=>x.id===c.id)===i)
+        .map(c=>({kind:'open',card:c.key}))
+    case 'bonus': return partners.map(c=>({kind:'bonus',card:c.key}))
+    case 'energy':
+      return [null,...partners].flatMap(a=>[null,...p.hand.filter(c=>!partner(c))]
+        .map(b=>({kind:'charge',partner:a?.key??null,card:b?.key??null})))
+    case 'main': {
+      const actions=[{kind:'battle'}]
+      const available=p.energy.filter(ready).length
+      for(const c of p.hand) {
+        if(c.type==='Rebirth') actions.push({kind:'set',card:c.key})
+        if(c.type==='Character' && c.cost<=available)
+          for(const slot of [-1,...slots]) actions.push({kind:'play',card:c.key,slot,cost:c.cost})
+      }
+      if(p.entry.cost<=available)
+        for(const slot of slots) if(!p.members[slot]) actions.push({kind:'move',slot,cost:p.entry.cost})
+      return actions
+    }
+    case 'attack': {
+      const actions=[{kind:'end'}]
+      const pa=p.energy.filter(c=>partner(c)&&ready(c)).length>=3
+      for(const slot of slots) if(ready(p.members[slot])) {
+        actions.push({kind:'attack',slot})
+        if(pa) actions.push({kind:'pa',slot,cost:3})
+      }
+      return actions
+    }
+    default: return []
+  }
+}
+
+function log(g,p,text) { g.events.push({turn:g.turn,seat:p.seat,text}) }
+function lose(g,p,reason) {
+  g.result={winner:1-p.seat,reason}
+  g.phase='finished'
+  log(g,p,reason)
+}
+function take(cards,key) {
+  const i=cards.findIndex(c=>c.key===key)
+  if(i<0) throw Error('找不到卡片')
+  return cards.splice(i,1)[0]
+}
+function top(g,p) {
+  const card=p.deck.pop()
+  if(!p.deck.length) {
+    if(!p.waiting.length) lose(g,p,'牌库与休息室均为空')
+    else {
+      p.deck=p.waiting.splice(0)
+      shuffle(g,p.deck)
+      log(g,p,'休息室洗回牌库')
+    }
+  }
+  return card
+}
+function refill(g,p,emit) {
+  while(!p.entry && !g.result) {
+    const c=top(g,p)
+    p.entry=c
+    emit?.('reveal',p.seat)
+    if(c.type==='Rebirth') {
+      p.rebirth.push(c)
+      p.entry=null
+      emit?.('set')
+    }
+    log(g,p,(c.type==='Rebirth'?'设置 ':'补入 Entry · ')+c.name)
+  }
+  if(!g.result && p.retire.length>=7) lose(g,p,'退场达到 7 张')
+}
+function start(g,emit) {
+  const p=g.players[g.actor]
+  g.turn++
+  g.phase='standby'
+  emit?.('turn')
+  for(const c of [...p.energy,...p.members]) if(c) c.rest=false
+  log(g,p,'待机 · 竖置并抽 1 张')
+  p.hand.push(top(g,p))
+  emit?.('draw')
+  if(!g.result) g.phase='energy'
+}
+function end(g,p,emit) {
+  g.phase='end'
+  emit?.('phase')
+  for(const player of g.players) player.damage=0
+  p.waiting.push(...p.rebirth.splice(0))
+  log(g,p,'结束回合')
+  emit?.('cleanup')
+  g.actor=1-g.actor
+  start(g,emit)
+}
+function paymentCards(p,{kind,cost},keys) {
+  const available=p.energy.filter(c=>ready(c)&&(kind!=='pa'||partner(c)))
+  if(keys===undefined)
+    return available.sort((a,b)=>Number(partner(a))-Number(partner(b))).slice(0,cost)
+  if(!Array.isArray(keys)||keys.length!==cost||new Set(keys).size!==cost)
+    throw Error('请选择恰好 '+cost+' 张不同的能量或伙伴')
+  const cards=available.filter(c=>keys.includes(c.key))
+  if(cards.length!==cost)throw Error('只能使用自己能量区内的竖置卡片')
+  return cards
+}
+function attack(g,p,a,emit) {
+  const d=g.players[1-p.seat], pa=a.kind==='pa'
+  p.members[a.slot].rest=true
+  // No card abilities: block step passes without a response.
+  d.damage+=p.entry.attack
+  log(g,p,'成员 '+(a.slot+1)+' 支援 · '+(pa?'伙伴攻击':'攻击 '+p.entry.attack+' 点')+' → '+d.entry.name)
+  emit?.(a.kind,a.slot)
+  if(pa || d.damage>=d.entry.defense) {
+    d.retire.push(d.entry)
+    log(g,d,d.entry.name+' 退场 · '+d.retire.length+'/7')
+    d.entry=null
+    d.damage=0
+    emit?.('retire')
+    refill(g,d,emit)
+  }
+}
+
+// Conceding is independent of the current phase and active player.
+export function concede(g,seat,version) {
+  if(g.result || g.version!==version || ![0,1].includes(seat)) throw Error('对局状态已变更')
+  g.version++
+  lose(g,g.players[seat],'认输')
+}
+
+// Only indices from the current server-generated action list are accepted.
+export function act(g,seat,version,index,emit,payment) {
+  if(g.result || seat!==g.actor || g.version!==version || !Number.isInteger(index))
+    throw Error('对局状态已变更')
+  const a=choices(g)[index]
+  if(!a) throw Error('操作无效')
+  const p=g.players[seat]
+  if(payment!==undefined && a.cost===undefined)throw Error('此操作无需支付能量')
+  const paid=a.cost===undefined?[]:paymentCards(p,a,payment)
+  g.version++
+  for(const c of paid)c.rest=true
+  switch(a.kind) {
+    case 'open':
+      p.entry=take(p.deck,a.card)
+      if(!seat) {g.actor=1; break}
+      for(const player of g.players) shuffle(g,player.deck)
+      g.first=Math.floor(random(g)*2)
+      for(const player of g.players) player.hand.push(...player.deck.splice(-3))
+      g.actor=1-g.first
+      g.phase='bonus'
+      log(g,g.players[g.first],'先攻')
+      break
+    case 'bonus':
+      p.energy.push(take(p.hand,a.card))
+      emit?.('charge')
+      g.actor=g.first
+      start(g,emit)
+      break
+    case 'charge':
+      if(a.partner!==null) p.energy.push(take(p.hand,a.partner))
+      if(a.card!==null) p.energy.push(take(p.hand,a.card))
+      log(g,p,'充能 '+[a.partner,a.card].filter(key=>key!==null).length+' 张')
+      emit?.('charge')
+      g.phase='main'
+      break
+    case 'set': {
+      const c=take(p.hand,a.card)
+      p.rebirth.push(c)
+      log(g,p,'设置 '+c.name+' · 抽 1 张')
+      emit?.('set')
+      p.hand.push(top(g,p))
+      break
+    }
+    case 'play': {
+      const c=take(p.hand,a.card), old=a.slot<0?p.entry:p.members[a.slot]
+      if(old) p.waiting.push(old)
+      if(a.slot<0) p.entry=c
+      else p.members[a.slot]=c
+      log(g,p,c.name+' 登场 · '+(a.slot<0?'Entry':'成员 '+(a.slot+1)))
+      break
+    }
+    case 'move':
+      p.members[a.slot]=p.entry
+      log(g,p,p.entry.name+' 移至成员 '+(a.slot+1))
+      p.entry=null
+      emit?.('move')
+      refill(g,p,emit)
+      break
+    case 'battle':
+      g.phase='attack'
+      if(g.turn===1) { emit?.('phase'); end(g,p,emit) }
+      break
+    case 'attack': case 'pa': attack(g,p,a,emit); break
+    case 'end': end(g,p,emit); break
+  }
+  if(a.kind!=='open'||seat===1) emit?.('step')
+}
+
+export function bot(g) {
+  const list=choices(g), p=g.players[g.actor]
+  const find=kind=>list.find(a=>a.kind===kind)
+  let action=list[0]
+  if(g.phase==='energy') {
+    action=list.find(a=>a.partner!==null && a.card!==null) ??
+      list.find(a=>a.partner!==null || a.card!==null) ?? action
+  } else if(g.phase==='main') {
+    action=find('set') ?? find('move') ?? list.find(a=>a.kind==='play' && a.slot>=0 && !p.members[a.slot]) ?? action
+  } else if(g.phase==='attack') {
+    const d=g.players[1-g.actor]
+    const lethal=p.entry.attack+d.damage>=d.entry.defense
+    action=(!lethal && find('pa')) || find('attack') || action
+  }
+  return list.indexOf(action)
+}
+
+export function view(g,seat,frame=false) {
+  const {phase,version,turn,actor,first,result}=g
+  const players=g.players.map(p=>{
+    const own=p.seat===seat
+    return {...p,deck:p.deck.length,hand:own?p.hand:p.hand.length,
+      entry:!own && ['opening','bonus'].includes(phase)?null:p.entry,
+      energy:[...p.energy].sort((a,b)=>Number(partner(b))-Number(partner(a)))
+        .map(c=>partner(c)?c:own?{...c,covered:true}:{rest:!!c.rest})}
+  })
+  if(frame)return structuredClone({phase,turn,actor,first,players,events:g.events.slice(-40),result})
+  return {phase,version,turn,actor,first,result,players,events:g.events.slice(-40),
+    actions:actor===seat?choices(g):[],starters:phase==='opening'?g.players[seat].deck.filter(starter):[]}
+}
