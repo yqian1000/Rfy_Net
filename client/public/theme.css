@@ -1,0 +1,255 @@
+/* RFY portal and table UI. arena.css owns card geometry and motion. */
+:root{
+  --dial-period:150s;
+  --blue:#28aae1;--link:#006c98;--text:#193d54;--muted:#49697b;
+  --line:#b7dfef;--wash:#eaf7fc;--action:#d41650;--danger:#a82146;
+  --pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='124' height='124' viewBox='0 0 124 124'%3E%3Cg fill='%23e6f6fc'%3E%3Cpath d='M23 11l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1zM90 70L75 87h9l-4 12 17-19h-10z'/%3E%3Ccircle cx='23' cy='23' r='15' stroke='%23e6f6fc' stroke-width='3' fill='none'/%3E%3C/g%3E%3C/svg%3E");
+}
+body,body.signed,#arena{
+  color:var(--text);
+  background:var(--pattern),#fbfeff;
+  isolation:isolate;
+  --bars-width:clamp(146px,26dvh,340px);
+}
+/* Clip the long artwork into two independent edge strips without stretching it. */
+:is(body:not(.signed),#arena)::before,:is(body:not(.signed),#arena)::after{
+  content:"";position:fixed;inset:0 auto 0 0;pointer-events:none;z-index:-1;
+  width:min(14vw,calc(var(--bars-width) * .42));
+  background:url("/bg_bar_sp.png") left top / var(--bars-width) auto repeat-y;
+  opacity:.72
+}
+:is(body:not(.signed),#arena)::after{left:auto;right:0;background-position:right top}
+@keyframes dial-turn{from{rotate:0deg}to{rotate:360deg}}
+#page:is(.home,.hub)::before{
+  content:"";position:fixed;right:0;bottom:0;translate:50% 50%;
+  width:min(130vmin,105vw);aspect-ratio:1;pointer-events:none;z-index:-1;
+  background:url("/bg_circle_sp.png") center/contain no-repeat;
+  mix-blend-mode:multiply;opacity:.8;animation:dial-turn var(--dial-period) linear infinite
+}
+body{font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+button{font-family:inherit}
+#arena button:focus-visible,#arena input:focus-visible,#arena select:focus-visible,button:focus-visible{outline:3px solid #005e86;outline-offset:2px}
+#arena small,.hint,#identity{color:var(--muted)}
+#arena input,#arena select,#emailForm input{
+  border:1px solid #8aafc0;border-radius:7px;background:white;color:var(--text);color-scheme:light;accent-color:var(--link)
+}
+#arena input::placeholder,#emailForm input::placeholder{color:#607986}
+#arena button:not(.face,.tile,.advance,.dialogClose,.logo,.mode),.panel button,#account button{
+  background:white;border:1.5px solid var(--blue);border-radius:999px;color:var(--link);box-shadow:none
+}
+#arena button:not(:disabled):hover,.panel button:enabled:hover{filter:brightness(.96);box-shadow:none;border-color:var(--link)}
+#arena button.primary:not(.mode),#arena .mode.primary,.panel #submitEmail,#arena .duel .advance,
+#arena .duel .quickActions button.primary,#arena .duel .controls button:last-child{
+  background:var(--action);border-color:var(--action);color:white;box-shadow:none;border-radius:999px
+}
+#arena :is(.waiting,.instructions,.paging,.cardTraits,.grid>small,.grid>p){color:var(--muted)}
+#arena .waiting{padding:20vh 10px}
+#arena #toast:not(:empty),#detailStatus:not(:empty){background:#075e83;color:white;border-radius:16px}
+#arena .duel dialog,#account,#detail,#arena .cardMenu,.quickActions{
+  background:white;color:var(--text);border:2px solid var(--blue);border-radius:17px;box-shadow:0 8px 26px #13425c24
+}
+dialog::backdrop,.duel dialog::backdrop{background:#0a334c70;backdrop-filter:none}
+
+/* Account */
+main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);border-radius:22px;box-shadow:none}
+.art{background:url("./playmat.svg") center/auto 70% no-repeat,linear-gradient(163deg,#28aae1 52%,#0987bf 52%)}
+.art::before,.art::after{display:none}
+.art .brand b,.art i b,.label,#heading,#name{color:var(--link)}
+.art :is(.brand span,em){color:white}
+.fan i{background:linear-gradient(160deg,#9cddf6 50%,#0074aa 50%);box-shadow:0 7px 12px #07496c44}
+.fan i:nth-child(2){background:linear-gradient(160deg,#ffc3d4 50%,#e81956 50%)}
+.fan i:last-child{background:linear-gradient(160deg,white 50%,#def5ff 50%)}
+.panel{padding:clamp(24px,4vw,52px);min-width:0}
+.panel #switchMode{border:0}
+.panel #submitEmail{background:#e81956;font-size:19px;font-weight:800}
+.panel #local{color:var(--link);background:var(--wash)}
+.panel #otherMethods{padding-top:8px;border-top:1px solid var(--line)}
+.panel #otherMethods button{min-height:46px;margin-top:9px}
+#stats{grid-template-columns:repeat(2,1fr);gap:15px;background:var(--wash);color:var(--link);padding:18px;margin-bottom:20px}
+#account #logout{color:var(--danger);border-color:#da7491}
+#account #name{padding-right:12px}
+#account #identity{overflow-wrap:anywhere}
+@media(max-width:740px){
+ main{grid-template-columns:100%;max-width:490px}
+ .art{min-height:148px;padding:19px}
+ .fan{width:min(18%,68px)}
+ .panel{padding:22px}
+}
+@media(max-width:380px){main{grid-template-rows:145px auto;border:none;border-radius:0}.panel{padding:16px}}
+
+/* Navigation and lobby */
+#arena header{background:#28aae1ed;color:white;border:0;box-shadow:none;position:sticky;top:0;z-index:8}
+#arena .logo{background:transparent;clip-path:none;padding:0 12px 0 clamp(12px,3vw,48px)}
+#arena .logo img{width:min(26vw,calc((var(--nav) - 14px) * 2.59));height:auto;display:block}
+#arena #player b{background:white;color:var(--link)}
+#arena header button:not(.logo){background:transparent;color:white;border-color:transparent}
+#arena nav button.active{background:white;color:var(--link);position:relative}
+#arena nav .active:after,#cardTabs [aria-selected=true]:after{
+  content:"";position:absolute;top:100%;left:50%;translate:-50% 0;border:7px solid transparent;border-top-color:white
+}
+/* Centre the two landing pages. Only secondary screens use --menu-top. */
+#arena{
+  --menu-title-size:clamp(30px,3vw,44px);
+  --menu-top:clamp(24px,6dvh,68px);
+  --menu-gap:14px;
+}
+#arena .landing{width:min(1220px,100%);margin:0 auto;padding:24px 4vw;gap:5vw;align-items:center;align-content:center}
+/* Reserve the lobby's last row on both pages so the primary buttons line up. */
+.landing .menus{align-content:start;grid-template-rows:repeat(4,auto) minmax(54px,auto)}
+.landing .eyebrow{line-height:14px}
+#page:has(>.landing,>.shelf){overflow-x:clip}
+@keyframes menu-enter{
+  from{opacity:0;transform:translateX(min(7vw,80px))}
+  to{opacity:1;transform:translateX(0)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .landing .menus,#page>.shelf{animation:menu-enter 320ms cubic-bezier(.2,.7,.25,1)}
+}
+.showcase{filter:none;max-width:min(520px,68dvh)}
+.showcase:before{content:"";position:absolute;inset:2% 9%;border-radius:50%;background:#dff5fd;border:7px solid white;outline:2px dashed #91d7f2;outline-offset:9px}
+.showcase img{box-shadow:0 8px 15px #08436530}
+.menus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--menu-gap);min-width:0}
+.menus>*{grid-column:1/-1}
+.eyebrow{color:var(--link);letter-spacing:2px;font-size:12px}
+#arena .menus h1{color:var(--link);font-weight:900;font-family:inherit;font-size:var(--menu-title-size);line-height:1.15;font-style:normal;letter-spacing:2px;margin:0 0 10px;text-shadow:none}
+#arena .mode{background:white;color:var(--link);transform:none;box-shadow:none;border:2px solid var(--blue);border-radius:44px;margin:0;padding:11px 18px;gap:14px;min-width:0}
+#arena .mode svg{background:var(--wash);color:var(--link);box-shadow:none;border-radius:50%}
+#arena .mode small{color:var(--muted);font-size:14px}
+#arena .mode.primary small{color:white}
+#arena .mode.primary svg{color:var(--action);background:white}
+#arena .mode:disabled{grid-column:auto;border:1px dashed #91b3c5;background:#f4fafc;color:var(--muted);font-size:15px;gap:6px;border-radius:17px;padding:10px;justify-content:center;min-height:54px;opacity:1}
+#arena .mode:disabled svg{background:none;color:var(--muted);width:23px;height:23px;padding:0}
+#arena .mode:disabled span small{display:none}
+#arena .mode:disabled>small{margin:0;font-size:12px}
+@media(max-width:900px){#arena .mode:disabled svg{display:none}}
+@media(max-width:700px){
+ #arena{
+   --menu-gap:10px;
+   --fan-size:min(55vw,30dvh);
+   --menu-top:24px;
+ }
+ #arena .landing{gap:16px;justify-content:center}
+ .showcase{width:var(--fan-size);flex:none}
+ .landing .menus{align-self:center;margin-top:0;max-width:450px}
+ .eyebrow{text-align:center}
+ #arena .menus h1{text-align:center;margin:0 0 4px}
+ #arena .mode{padding:8px 14px;gap:10px}
+ #arena .mode small{font-size:13px}
+ #arena header{gap:4px}
+ #arena nav{gap:2px}
+ #arena nav button{padding:0 7px}
+ #arena .logo{padding:0 7px}
+}
+
+/* Deck collection and practice setup */
+.shelf{max-width:1260px;margin:0 auto;padding-top:var(--menu-top)}
+.heading{position:relative;justify-content:center;min-height:52px}
+.heading button{position:absolute;left:0}
+#arena .heading h1,#arena .practice .shelf h1{
+  width:min(68%,780px);background:var(--blue);border-radius:24px;color:white;
+  font-size:clamp(20px,2vw,28px);text-align:center;line-height:1.3;padding:10px 5px;margin:auto;
+  min-height:58px;display:grid;place-items:center
+}
+#arena .practice .shelf{width:min(94%,640px);margin:var(--menu-top) auto 24px;padding:0 0 26px;background:white;border:2px solid var(--blue);border-radius:18px;overflow:hidden}
+#arena .practice .shelf h1{width:100%;border-radius:0}
+#arena .practice .shelf p{padding:24px 7% 8px}
+#arena .practice .line{display:grid;padding:0 7%;gap:14px}
+#arena .practice .line>*{width:100%;min-height:46px}
+#arena .shelf>.primary{margin:auto;min-height:44px}
+.import{background:white;border:2px solid var(--line);border-radius:16px;max-width:830px;margin:0 auto 28px}
+#importStatus,#arena .saved button[data-remove],#arena #status.invalid,#arena .saved .invalid small{color:var(--danger)}
+#arena .titles button,.saved article{border:2px solid var(--blue);border-radius:17px;background:white;color:var(--text);padding:10px;gap:12px}
+#arena .titles button{justify-content:start;text-align:left}
+#arena .saved button[data-edit]{border-radius:0;color:var(--text)}
+#arena .titles small,#arena .saved small{color:var(--link);letter-spacing:0}
+.titles img,.saved img{object-fit:contain;border-radius:6px}
+.saved article.invalid{background:#fff9fa;border-color:#e895a8}
+#arena .deckActions button[data-errors],#arena .deckActions button[data-remove]{background:white;color:var(--danger);border-color:#e895a8}
+.saved{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.saved>p{grid-column:1/-1;text-align:center}
+@media(max-width:560px){
+ .import{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:12px}
+ #arena .import input{width:100%}
+ .import label,#importStatus{grid-column:1/-1}
+ #arena .shelf>.row{align-items:stretch;flex-direction:column}
+ #searchSeries{max-width:100%;width:100%}
+ .heading{justify-content:end}
+ #arena .heading h1{margin:0;width:calc(100% - 60px)}
+}
+
+/* Deck editor */
+.edit,.workspace{background:var(--wash);color:var(--text)}
+.bar{background:white;border-color:var(--line)}
+.workspace{gap:var(--gutter);padding:var(--gutter)}
+.workspace *{scrollbar-color:#8fcde6 #ecf8fd}
+.workspace aside,#board{background:white;border:1px solid var(--line);border-radius:15px}
+#filters,.metrics span,#arena #preview p,#arena #mobilePreview p,#arena .reading p{
+  color:var(--text);background:var(--wash)
+}
+#arena .metrics b,#arena #total,#arena .reading .traits{color:var(--link)}
+#arena .adjust button{color:var(--link);background:white}
+#arena #filters button{background:white}
+#arena #filters input[type=checkbox]{accent-color:var(--link)}
+#arena #cardTabs button{color:var(--link);border-radius:15px;background:white}
+#arena #cardTabs button[aria-selected=true]{position:relative;background:var(--link);border-color:var(--link);box-shadow:none;color:white}
+#cardTabs [aria-selected=true]:after{border-top-color:var(--link)}
+.zone{--accent:#006c98;background:#fbfeff;border-color:var(--line);border-radius:12px}
+.zone.Rebirth{--accent:#ac285a;background:#fffafd;border-color:#f2c4d4}
+.zone.Partner{--accent:#675398;background:#fcfaff;border-color:#d9d1f0}
+#arena .zone h2{color:var(--accent)}
+#arena button.tile{background:var(--wash)}
+#arena .tile:hover{outline-color:var(--blue)}
+#arena .paging button{min-height:34px}
+#arena #library input[type=checkbox]{width:17px;height:17px;padding:0}
+@media(max-width:700px){
+ .workspace{gap:5px;padding:4px}
+ .workspace aside,#board{border-radius:10px}
+ #arena .paging button{min-height:42px}
+ #arena #filters input:not([type=checkbox]){font-size:16px}
+ #arena .bar button{font-size:14px}
+}
+@media(max-height:600px){.workspace{padding:2px;gap:3px}}
+
+/* Match HUD: leave the play area and motion transforms in arena.css. */
+.duel,.tabletop,.duel .controls{color:var(--text);background:var(--wash)}
+.duel aside{color:var(--text);background:white;scrollbar-color:#8fcde6 transparent}
+.turnBar{background:var(--blue);border:0}
+#arena .turnBar strong{color:white}
+#arena .turnBar button[data-concede]{color:var(--danger)}
+.panelTitle{color:var(--link);border-color:var(--line)}
+#arena .chronicle p{border-color:var(--line);font-size:14px}
+.chronicle b,.duel .controls h2,#arena .duel dialog h2{color:var(--link)}
+.grip{background:linear-gradient(#d2edf9,white)}
+.grip.rival{background:linear-gradient(white,#fbe1e5)}
+#arena .grip small{background:#fffffff2;color:var(--link);border:1px solid var(--line);border-radius:10px;padding:0 6px}
+#arena .rival small{color:#983955;border-color:#f3c4cf}
+.tabletop{--home-mat:#329dcc;--away-mat:#cc6576}
+.duel .mat{--sea:var(--home-mat);--paper:#dff2fa;background:transparent}
+.duel .mat.away{--sea:var(--away-mat);--paper:#ffe8eb}
+/* One background across grid rows 2 and 3, below both sets of pieces. */
+.matBackdrop{
+  position:absolute;grid-column:1;grid-row:2 / 4;inset:0;overflow:hidden;
+  pointer-events:none;isolation:isolate;container-type:size;
+  background:linear-gradient(var(--away-mat) 50%,var(--home-mat) 50%)
+}
+.matBackdrop::before{
+  content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;
+  width:min(115cqw,70cqh);aspect-ratio:1;
+  background:url("/bg_circle_sp.png") center/contain no-repeat;
+  filter:invert(1) grayscale(1) brightness(6);mix-blend-mode:screen;
+  opacity:.23;animation:dial-turn var(--dial-period) linear infinite
+}
+@media(prefers-reduced-motion:reduce){
+  #page:is(.home,.hub)::before,.matBackdrop::before{animation:none}
+}
+.duel .controls{border-color:var(--line)}
+#arena .duel .advance{border-radius:999px}
+#arena .duel .cardMenu button:enabled{background:white;color:var(--link);border-color:var(--line)}
+#arena .duel .cardMenu button:is([data-action],[data-place],[data-move]):enabled{background:var(--link);color:white}
+#arena .duel button.dialogClose{background:var(--wash);color:var(--link);border:1px solid var(--line)}
+.duel .quickActions{background:white;color:var(--text);border-color:var(--blue)}
+#arena .duel .quickActions button.primary{background:var(--action);color:white}
+.announcement{background:linear-gradient(100deg,transparent,#006c98f7 22% 78%,transparent);text-shadow:none}
+.announcement.enemy{background:linear-gradient(100deg,transparent,#a83557f7 22% 78%,transparent)}
+.orderFace.first{--light:#28aae1;--dark:#006c98}
+.orderFace.second{--light:#e9718a;--dark:#af2955}

@@ -34,9 +34,9 @@ export async function practice(page,{request,art,esc,tip,active}) {
   let inspected=null,drawer=''
   const types={Character:'成员卡',Partner:'伙伴卡',Rebirth:'Rebirth 卡'}
   const visible=new Map()
-  const back='<span class="sleeve" aria-label="卡背"><b>R</b></span>'
+  const cardBack=seat=>`<span class="sleeve${seat?" opponentBack":""}" aria-label="卡背"></span>`
   function face(c,attrs='',cls='',overlay=''){
-    if(!c?.id)return back
+    if(!c?.id)return cardBack(0)
     visible.set(c.key,c)
     return `<button class="face ${cls}${c.type==='Rebirth'?' landscape':''}" data-inspect="${c.key}" aria-label="${esc(c.name)}" ${attrs}>${art(c.id,c.name,false)}${overlay}</button>`
   }
@@ -133,6 +133,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
     </div>`
   }
   function field(p){
+    const sleeve=cardBack(p.seat)
     function zone(name,caption,body='',pileKey='',slot=null){
       const pileAttr=pileKey?`data-zone="${p.seat}:${pileKey}"`:''
       const target=!payment&&!p.seat&&slot!==null?g.actions.find(a=>a.slot===slot&&
@@ -167,7 +168,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
     let hidden=0
     const lane=cards=>'<div class="energyLane">'+cards.map(c=>{
       const piece=c.key??'hidden-'+hidden++
-      const tile=c.covered?back.replace('class=',`data-cover="${c.key}" class=`):face(c)
+      const tile=c.covered?sleeve.replace('class=',`data-cover="${c.key}" class=`):c.id?face(c):sleeve
       const preview=!p.seat&&c.covered&&c.id
         ?`<span class="energyFront${c.type==='Rebirth'?' wideArt':''}" aria-hidden="true">${art(c.id,'',false)}</span>`:''
       const canPay=payment&&!p.seat&&!c.rest&&(!payment.pa||c.type==='Partner')
@@ -183,11 +184,11 @@ export async function practice(page,{request,art,esc,tip,active}) {
       <b class="def${p.damage?' wounded':''}" aria-label="剩余防御力">${Math.max(0,p.entry.defense-p.damage)}</b></span>`:''
     const entryState=!p.seat&&selected==='move'?'picked':''
     const covered=['bonus','openingDraw'].includes(g.phase)
-    const entry=covered||(!p.entry&&g.phase==='intro')?back:p.entry?face(p.entry,'',entryState,stats):''
+    const entry=covered||(!p.entry&&g.phase==='intro')?sleeve:p.entry?face(p.entry,'',entryState,stats):''
     return `<section class="mat ${p.seat?'away':'mine'}"><div class="playArea">
       ${stack('rebirth','Reバース置場')}
       ${zone('entry',entry?'':'エントリー',entry,'',-1)}
-      ${zone('stock','牌库 '+p.deck,back)}
+      ${zone('stock','牌库 '+p.deck,sleeve)}
       ${stack('retire','リタイア置場')}
       ${p.members.map((c,i)=>zone('member'+(c?.rest?' rested':''),c?esc(c.name):'メンバー',c?face(c):'','',i)).join('')}
       ${stack('waiting','休息室')}
@@ -208,7 +209,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const box=page.querySelector('.pileBox')
     const cards=g.players[seat][key]
     box.innerHTML=`<button class="dialogClose" data-closepile aria-label="关闭">×</button><h2>${seat==='0'?'我方':'对手'} · ${piles[key]} (${cards.length})</h2>
-      <div class="options">${cards.map(c=>`<div>${face(c)}<small>${!c.id?'盖放':c.covered?'己方盖放':esc(c.name)}${c.rest?' · 横置':''}</small></div>`).join('')||'暂无卡片'}</div>`
+      <div class="options">${cards.map(c=>`<div>${c.id?face(c):cardBack(Number(seat))}<small>${!c.id?'盖放':c.covered?'己方盖放':esc(c.name)}${c.rest?' · 横置':''}</small></div>`).join('')||'暂无卡片'}</div>`
     box.showModal()
   }
   function closeMenu(){
@@ -312,7 +313,8 @@ export async function practice(page,{request,art,esc,tip,active}) {
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
         <div class="reading">${inspect(inspected)}</div><small>练习模式 · 不发动卡片效果</small></aside>
       <div class="tabletop">
-        <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({length:opponent.hand},()=>`<div class="spread">${back}</div>`).join('')}</div>
+        <div class="matBackdrop" aria-hidden="true"></div>
+        <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({length:opponent.hand},()=>`<div class="spread">${cardBack(1)}</div>`).join('')}</div>
         ${field(opponent)}${field(p)}
         <div class="controls">${controls||phaseLabel}</div>
         <div class="grip own"><small>我方手牌 ${p.hand.length}</small>${tiles}</div>

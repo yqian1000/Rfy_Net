@@ -10,6 +10,8 @@ const port = demo ? (process.argv.includes('--desktop') ? 5390 : 5290) : webPort
 const origin = 'http://localhost:' + port
 const apiOrigin = new URL(apiFor(origin)).origin
 const files = new Map([
+  ['/bg_bar_sp.png','image/png'], ['/bg_circle_sp.png','image/png'], ['/logo_sp.png','image/png'],
+  ['/back-sky-reference.png','image/png'], ['/back-rose.png','image/png'], ['/theme.css','text/css'],
   ['/playmat.svg','image/svg+xml'],
   ['/practice.js','text/javascript'],
   ['/motion.js','text/javascript'],

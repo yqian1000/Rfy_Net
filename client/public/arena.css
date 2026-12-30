@@ -24,12 +24,18 @@ body.signed #arena{position:fixed;inset:0;width:100%;max-width:none;min-height:0
 .landing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:5%;width:100%;min-height:calc(100dvh - var(--nav));padding:5vh 5vw 8vh}
 .showcase{max-width:76dvh;justify-self:center}
 .showcase{position:relative;width:100%;aspect-ratio:1.18;filter:drop-shadow(0 30px 24px #02082499)}
-.showcase img{position:absolute;left:30%;top:9%;width:40%;aspect-ratio: .7;object-fit:cover;border-radius:5%;box-shadow:0 8px 24px #010b29a3;transform-origin:50% 99%;border:1px solid #d4edff66}
-.showcase img:nth-child(1){transform:translate(-30%,6%) rotate(-21deg)}
-.showcase img:nth-child(2){transform:translate(30%,6%) rotate(21deg)}
-.showcase img:nth-child(3){transform:translate(-16%,1%) rotate(-11deg)}
-.showcase img:nth-child(4){transform:translate(16%,1%) rotate(11deg)}
-.showcase img:last-child{transform:translateY(-3%)}
+.showcase img{position:absolute;left:30%;top:9%;width:40%;aspect-ratio:.7;object-fit:contain;border-radius:5%;transform-origin:50% 99%;transform:translate(0,-3%) rotate(0deg)}
+.showcase img:first-child{z-index:1}
+.showcase img:nth-child(2){--spread:-32%;--tilt:-19deg}
+.showcase img:nth-child(3){--spread:32%;--tilt:19deg}
+.showcase.unfolded img:not(:first-child){transform:translate(var(--spread),6%) rotate(var(--tilt))}
+@media(prefers-reduced-motion:no-preference){
+  .showcase.unfolded img:not(:first-child){animation:fan-open 480ms cubic-bezier(.2,.75,.25,1) 65ms backwards}
+  @keyframes fan-open{
+    from{transform:translate(0,-3%) rotate(0deg)}
+    to{transform:translate(var(--spread),6%) rotate(var(--tilt))}
+  }
+}
 .eyebrow{font:700 11px Arial;color:#85cfff;letter-spacing:3px}
 #arena .menus h1{font:italic 1000 clamp(44px,5.2vw,76px)/.99 Arial,system-ui;letter-spacing:-2px;margin:14px 0 26px;text-shadow:0 6px 16px #0003}
 #arena em{color:#ffca4d}
@@ -39,9 +45,6 @@ body.signed #arena{position:fixed;inset:0;width:100%;max-width:none;min-height:0
 #arena .mode>:last-child{margin-left:auto}
 .mode b{font-size:26px}
 #arena .mode svg{background:linear-gradient(140deg,#3587ff,#1142c4);color:white;width:44px;height:44px;padding:10px;border-radius:8px;box-shadow:0 5px 12px #1b57ba50}
-#arena .gold{background:linear-gradient(115deg,#ffe888,#ffb521);color:#30200e}
-#arena .gold svg{background:#102e73}
-#arena .gold small{color:#5d3b08}
 dialog{width:min(400px,94vw);padding:32px;border:0;border-radius:18px;color:#142752}
 dialog::backdrop{background:#02091cc7;backdrop-filter:blur(5px)}
 dialog .close{position:absolute;right:8px;top:8px;font-size:24px}
@@ -225,9 +228,6 @@ body.signed #arena:has(.duel),.duel{overflow:clip}
 .mat.away{--sea:#df5461;--paper:#ffe1e0;--accent:#ad253d;--slot:#bb3347;--guide:#a2223a;--deep:#701329}
 /* A single player's reference field is 774 x 386. Extra width is plain felt. */
 .playArea{position:relative;width:min(100%,200cqh);height:100%;margin-inline:auto;container-type:size}
-.playArea::before{content:"";position:absolute;inset:0;pointer-events:none;
-  background:url("./playmat.svg") center top/auto 46% no-repeat}
-.away .playArea::before{rotate:180deg}
 .matZone,.seatLabel{
   --long:min(26cqh,14cqw);--short:calc(var(--long)*5/7);
   --tag:clamp(13px,5.6cqh,22px);--pad:min(1cqh,1cqw);
@@ -366,7 +366,9 @@ body.signed #arena:has(.duel),.duel{overflow:clip}
 #arena .matZone .loss button.face{position:absolute;top:0;left:calc(var(--long)/2);translate:-50% calc((var(--short) - var(--long))/2);transform:rotate(90deg)}
 #arena .away .loss button.face{left:calc(var(--long)/2 + var(--numberSpace))}
 .duel .face img{display:block;width:100%;height:100%;object-fit:contain;border-radius:4px}
-.duel .sleeve{background:repeating-linear-gradient(45deg,#648ee018 0 1px,transparent 1px 5px),radial-gradient(ellipse,#275abc,#09194a 72%);border:2px solid #95c6f7;outline:1px solid #8ec4ff88;outline-offset:-5px;color:#bef0ff;font:bold italic clamp(12px,2dvh,24px) Georgia}
+/* The artwork includes ~2.4% white at each side. Add another 2.5% per edge. */
+.duel .sleeve{background:white url("/back-sky-reference.png") center/95% 100% no-repeat}
+.duel .sleeve.opponentBack{background-image:url("/back-rose.png")}
 .rested>.face,.rested>.sleeve{transform:rotate(90deg);filter:brightness(.82)}
 .grip{display:flex;justify-content:center;align-items:center;container-type:size}
 .grip{position:relative;background:linear-gradient(0deg,#112754,#050e20);padding:5px 6%}

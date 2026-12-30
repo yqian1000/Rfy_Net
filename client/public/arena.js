@@ -12,7 +12,14 @@ function fitFilters(){
 }
 compactEditor.addEventListener('change',fitFilters)
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const art=(id,alt='',lazy=true)=>Object.hasOwn(images,id) ? `<img ${lazy?'loading="lazy"':''} src="${esc(images[id])}" alt="${esc(alt)}">` : '<span class="noart">RFY</span>'
+const missingArt='/back-sky-reference.png'
+const art=(id,alt='',lazy=true)=>{
+  const src=Object.hasOwn(images,id)&&images[id] || missingArt
+  return `<img ${lazy?'loading="lazy"':''} src="${esc(src)}" alt="${esc(alt)}">`
+}
+root.addEventListener('error',({target})=>{
+  if(target instanceof HTMLImageElement && target.getAttribute('src')!==missingArt) target.src=missingArt
+},true)
 const paths={
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
  cards:'M7 5h13v16H7z M4 17 2 4l13-2',
@@ -75,7 +82,7 @@ export function enter(user){
   document.querySelector('main').hidden=true
   document.body.classList.add('signed')
   root.hidden=false
-  root.innerHTML=`<header><button class="logo" data-go="home"><b>R</b><span>REBIRTH<small>FOR YOU</small></span></button>
+  root.innerHTML=`<header><button class="logo" data-go="home" aria-label="Rebirth for you 首页"><img src="/logo_sp.png" alt="Rebirth for you"></button>
     <nav><button data-go="home">${icon('home')}首页</button><button data-go="hub">${icon('cards')}卡组构筑</button></nav>
     <button id="player"><b>${esc(user.username.slice(0,1))}</b><span>${esc(user.username)}</span></button></header>
     <div id="page"></div><div id="toast" role="status"></div>`
@@ -93,17 +100,49 @@ root.addEventListener('click',e=>{
   if(link) go(link.dataset.go)
 })
 function menu(id,label,sub,target,highlight=false){
-  return `<button class="mode ${highlight?'gold':''}" ${target?'data-go="'+target+'"':'disabled'}>
+  return `<button class="mode ${highlight?'primary':''}" ${target?'data-go="'+target+'"':'disabled'}>
   ${icon(id)}<span>${label}<small>${sub}</small></span>${target?'<b>›</b>':'<small>筹备中</small>'}</button>`
 }
-function landing(hub){
-  const ids=['005','065','071','058','016']
-  return `<section class="landing"><div class="showcase" aria-hidden="true">${ids.map(n=>art('BA/004B-'+n,'',false)).join('')}</div>
-  <div class="menus"><div class="eyebrow">RFY NET　 /　 ${hub?'DECK BUILDER':'PLAYER HUB'}</div>
-  <h1>${hub?'卡组<em>构筑</em>':'Ready for<br><em>Rebirth?</em>'}</h1>
-  ${hub ? menu('list','我的卡组列表','查看和编辑已保存的卡组','list')+menu('plus','新建卡组','选择系列，开始构筑','new',true) :
-    menu('cards','卡组构筑','管理卡组，搭配你的阵容','hub',true)+menu('fight','AI 对战','基础练习 · 无卡片效果','practice')+menu('rank','天梯匹配','挑战赛季排名')+menu('people','私人房间','与好友进行对战')}
-  </div></section>`
+// Each row is ordered centre, left, right. Keep the three cards together.
+const showcaseGroups=[
+  ['RE/PR-0003','RE/PR-0004','RE/PR-0005'],
+  ['RE/PR-0006','RE/PR-0007','RE/PR-0008'],
+  ['RE/PR-0009','RE/PR-0010','RE/PR-0011'],
+  ['RE/PR-0012','RE/PR-0013','RE/PR-0014'],
+  ['RE/004E-P001','RE/004E-P002','RE/004E-P003'],
+  ['RE/004E-P004','RE/004E-P005','RE/004E-P006'],
+  ['RE/004E-P007','RE/004E-P008','RE/004E-P009'],
+  ['RE/004E-P010','RE/004E-P011','RE/004E-P012'],
+  ['RE/PR-0044','RE/PR-0045','RE/PR-0046'],
+  ['RE/PR-0047','RE/PR-0048','RE/PR-0049'],
+  ['RE/PR-0050','RE/PR-0051','RE/PR-0052'],
+  ['RE/PR-0053','RE/PR-0054','RE/PR-0055'],
+  ['RE/PR-0059','RE/PR-0060','RE/PR-0061'],
+  ['RE/PR-0062','RE/PR-0063','RE/PR-0064'],
+  ['RE/PR-0065','RE/PR-0066','RE/PR-0067'],
+  ['RE/PR-0068','RE/PR-0069','RE/PR-0070']
+]
+// One-based row numbers in showcaseGroups. Other rows stay available for later.
+const activeShowcaseRows=[1,2,3,4]
+const activeShowcaseGroups=activeShowcaseRows.map(row=>showcaseGroups[row-1])
+let lastShowcase
+function nextShowcase(){
+  const choices=activeShowcaseGroups.filter(group=>group!==lastShowcase||activeShowcaseGroups.length===1)
+  lastShowcase=choices[Math.floor(Math.random()*choices.length)]
+  return lastShowcase.map(id=>art(id,'',false)).join('')
+}
+function landing(page,hub){
+  const menuHtml=`<div class="menus"><div class="eyebrow">RFY NET　 /　 ${hub?'DECK BUILDER':'PLAYER HUB'}</div>
+  <h1>${hub?"卡组构筑":"对战大厅"}</h1>
+  ${hub ? menu('plus','新建卡组','选择系列，开始构筑','new',true)+menu('list','我的卡组列表','查看和编辑已保存的卡组','list') :
+    menu('fight','开始对战','AI 练习 · 无卡片效果','practice',true)+menu('cards','卡组构筑','管理卡组，搭配你的阵容','hub')+menu('rank','天梯匹配','挑战赛季排名')+menu('people','私人房间','与好友进行对战')}
+  </div>`
+  page.innerHTML=`<section class="landing"><div class="showcase" aria-hidden="true">${nextShowcase()}</div>${menuHtml}</section>`
+  const fan=page.querySelector('.showcase')
+  // Larger cards may decode later. Start both wings on the same frame.
+  Promise.allSettled([...fan.children].map(img=>img.decode())).then(()=>{
+    if(fan.isConnected)fan.classList.add('unfolded')
+  })
 }
 function heading(text){
  return `<div class="heading"><button data-go="hub" aria-label="返回卡组构筑">${icon('back')}</button><h1>${text}</h1></div>`
@@ -117,7 +156,7 @@ async function go(next,source){
   page.className=next
   for(const button of root.querySelectorAll('nav button')) button.classList.toggle('active',button.dataset.go===(['home','practice'].includes(next)?'home':'hub'))
   root.scrollTo(0,0)
-  if(next==='home'||next==='hub'){page.innerHTML=landing(next==='hub');return}
+  if(next==='home'||next==='hub')return landing(page,next==='hub')
   page.innerHTML='<p class="waiting">正在加载…</p>'
   try{
     if(next==='practice')return await practice(page,{request,art,esc,tip,active:()=>stamp===epoch})
@@ -252,7 +291,7 @@ function editor(page){
     const label=restriction(c)
     const info=c.name+' · '+c.id+(label?' · '+label:'')
     const badge=label?`<span class="limitBadge ${copyLimit(c,rules)===0?'banned':'limited'}">${label}</span>`:''
-    return `<button type="button" class="tile" data-card="${esc(c.id)}" title="${esc(info)}" aria-label="${esc(info)}">${Object.hasOwn(images,c.id)?art(c.id,c.name):'<span class="noart">'+esc(c.name)+'</span>'}${badge}</button>`
+    return `<button type="button" class="tile" data-card="${esc(c.id)}" title="${esc(info)}" aria-label="${esc(info)}">${art(c.id,c.name)}${badge}</button>`
   }
   function showPage(){
     const pages=Math.max(1,Math.ceil(matches.length/size))
@@ -373,7 +412,7 @@ function editor(page){
     const traits=(c.attributes??[]).join(' · ')
     const label=restriction(c)
     const info=(label?label+' · ':'')+c.id+'　'+c.rarity+' · '+types[c.type]
-    const html=`${Object.hasOwn(images,c.id)?art(c.id,c.name,false):'<span class="noart">暂无卡图</span>'}<h2 title="${esc(c.name)}">${esc(c.name)}</h2><small title="${esc(info)}">${esc(info)}</small>
+    const html=`${art(c.id,c.name,false)}<h2 title="${esc(c.name)}">${esc(c.name)}</h2><small title="${esc(info)}">${esc(info)}</small>
     <div class="cardTraits" title="${esc(traits)}">${esc(traits)}</div>
     <div class="metrics">${[ranges[2],ranges[0],ranges[1]].map(([k,l])=>`<span>${l}<b>${c[k]??'—'}</b></span>`).join('')}</div>
     <div class="adjust"><button data-delta="-1" aria-label="移除一张" ${deck.cards.has(c.id)?'':'disabled'}>−</button>${full(c)?(copyLimit(c,rules)===0?'禁止投入':'已达到投入上限'):'已加入 '+(deck.cards.get(c.id)||0)+' 张'}<button data-delta="1" aria-label="加入一张" ${full(c)?'disabled':''}>＋</button></div>

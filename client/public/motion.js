@@ -128,7 +128,7 @@ async function revealOrder(board,first){
   layer.className='orderReveal'
   layer.setAttribute('role','status')
   layer.innerHTML=`<div class="orderCard">
-    <div class="sleeve" aria-hidden="true">R</div>
+    <div class="sleeve" aria-hidden="true"></div>
     <div class="orderFace ${first===0?'first':'second'}"><span>你的出牌顺序</span>
       <strong>${first===0?'先攻':'后攻'}</strong>
     </div>
