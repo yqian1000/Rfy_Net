@@ -1,5 +1,5 @@
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-const timing={hold:1000,fade:120,turn:260,shift:210,move:400,draw:440,entry:560,attack:600}
+const timing={hold:1000,fade:120,turn:260,shift:210,move:400,draw:440,entry:560}
 const afterMotion=()=>wait(200)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const who=seat=>seat?'对手':'我方'
@@ -31,10 +31,10 @@ function capture(board){
     const zone=el.closest('.matZone')?.classList[1]||'hand'
     const position=el.closest('.spread')
     const index=position?[...position.parentElement.children].indexOf(position):0
-    const id=el.dataset.inspect??el.dataset.cover??[seat,zone,index].join('-')
-    const angle=(el.closest('.away')?180:0)+(el.closest('.rested,.loss')?90:0)
+    const id=el.dataset.inspect??el.dataset.cover??[seat,zone,position?.dataset.piece??index].join('-')
+    const angle=(el.closest('.away')?180:0)+(el.closest('.rested,.loss,.verticalRe')?90:0)
     const rect=el.getBoundingClientRect()
-    cards.set(id,{el,seat,zone,angle,x:rect.x+rect.width/2,y:rect.y+rect.height/2,
+    cards.set(id,{el,seat,zone,angle,defeated:el.classList.contains('defeated'),dim:!!el.closest('.rested'),x:rect.x+rect.width/2,y:rect.y+rect.height/2,
       w:angle%180?rect.height:rect.width,h:angle%180?rect.width:rect.height,back:el.classList.contains('sleeve')})
   }
   return cards
@@ -47,7 +47,7 @@ function token(card){
     back.removeAttribute('style')
     el.append(back)
   }
-  else el.innerHTML=card.el.innerHTML
+  else el.append(card.el.firstElementChild.cloneNode(true))
   return el
 }
 function pose(c){
@@ -56,10 +56,21 @@ function pose(c){
 }
 async function fly(board,from,to,delay){
   const flip=from.back!==to.back&&!reduced.matches
-  const duration=from.zone===to.zone
+  const duration=flip&&to.zone==='entry'?timing.entry:from.zone===to.zone
     ? (from.angle===to.angle&&!flip?timing.shift:timing.turn)
     : from.zone==='stock'?(to.zone==='entry'?timing.entry:timing.draw):timing.move
+  // Keep the real node visible during a rotation or reflow. The opponent's
+  // mat has its own half-turn, so its local translation has the opposite sign.
+  if(from.el===to.el&&from.zone===to.zone&&from.back===to.back){
+    const sign=to.el.closest('.away')?-1:1
+    const local=(c,x,y)=>({
+      transform:`translate(${sign*x}px,${sign*y}px) rotate(${c.angle%180}deg)`,
+      filter:`brightness(${c.dim ? .82 : 1})`
+    })
+    return tween(to.el,[local(from,from.x-to.x,from.y-to.y),local(to,0,0)],duration)
+  }
   const copy=token(to)
+  if(from.defeated)copy.classList.add('defeated')
   board.append(copy)
   const jobs=[]
   if(flip){
@@ -75,11 +86,20 @@ async function fly(board,from,to,delay){
     }
   }
   jobs.push(tween(copy,[pose(from),pose(to)],duration,delay,'cubic-bezier(.33,0,.22,1)'))
-  await Promise.all(jobs)
-  copy.remove()
+  to.el.style.visibility='hidden'
+  try{await Promise.all(jobs)}finally{
+    to.el.style.removeProperty('visibility')
+    copy.remove()
+  }
+  if(from.defeated&&to.zone==='retire'){
+    await tween(to.el,[
+      {filter:'grayscale(1) brightness(.65)'},
+      {filter:'grayscale(0) brightness(1)'}
+    ],400,0,'ease-in-out')
+  }
 }
 async function transition(board,before,after){
-  const jobs=[],hidden=[]
+  const jobs=[]
   const enemyHand=[...before.values()].filter(c=>c.zone==='hand'&&c.seat===1)
   const remaining=[...after.values()].filter(c=>c.zone==='hand'&&c.seat===1).length
   let stagger=0
@@ -93,54 +113,254 @@ async function transition(board,before,after){
     }
     if(!from)continue
     if(from.zone===to.zone&&from.angle===to.angle&&from.back===to.back&&Math.abs(from.x-to.x)<1&&Math.abs(from.y-to.y)<1)continue
-    hidden.push(to.el)
-    jobs.push(fly(board,from,to,from.zone==='stock'?stagger++*55:0))
+    jobs.push(fly(board,from,to,from.zone==='stock'&&to.zone!=='entry'?stagger++*55:0))
   }
   for(const [id,from] of before){
-    if(from.zone==='discard'&&!after.has(id))jobs.push(fly(board,from,after.get(from.seat+'-stock-0'),0))
+    if(from.zone==='discard'&&!after.has(id)&&
+       ![...after.values()].some(c=>c.zone==='discard'&&c.seat===from.seat))
+      jobs.push(fly(board,from,after.get(from.seat+'-stock-0'),0))
   }
-  for(const el of hidden)el.style.visibility='hidden'
-  try{await Promise.all(jobs)}finally{for(const el of hidden)el.style.visibility=''}
+  await Promise.all(jobs)
   if(jobs.length)await afterMotion()
 }
-async function strike(board,frame){
+async function revealOrder(board,first){
+  const layer=document.createElement('div')
+  layer.className='orderReveal'
+  layer.setAttribute('role','status')
+  layer.innerHTML=`<div class="orderCard">
+    <div class="sleeve" aria-hidden="true">R</div>
+    <div class="orderFace ${first===0?'first':'second'}"><span>你的出牌顺序</span>
+      <strong>${first===0?'先攻':'后攻'}</strong>
+    </div>
+  </div>`
+  board.append(layer)
+  const card=layer.firstElementChild
+  try{
+    await tween(layer,[{opacity:0},{opacity:1}],180)
+    await wait(450)
+    if(!reduced.matches){
+      await tween(card,[{transform:'rotateY(0deg)'},{transform:'rotateY(90deg) scale(1.1)',offset:.48},
+        {transform:'rotateY(180deg)'}],620,0,'ease-in-out')
+    }
+    card.classList.add('revealed')
+    await wait(timing.hold)
+    await tween(layer,[{opacity:1},{opacity:0}],180)
+  }finally{
+    layer.remove()
+  }
+}
+
+async function goTitle(board){
+  const title=document.createElement('div')
+  title.className='goTitle'
+  title.innerHTML='<strong>Rebirth <em>GO!</em></strong>'
+  board.append(title)
+  const quiet=reduced.matches
+  await tween(title,[{opacity:0,scale:quiet?1:.68},{opacity:1,scale:quiet?1:1.09,offset:.69},{opacity:1,scale:1}],320,0,'cubic-bezier(.22,.8,.25,1)')
+  await wait(timing.hold)
+  await tween(title,[{opacity:1,scale:1},{opacity:0,scale:quiet?1:1.18}],190,0,'ease-in')
+  title.remove()
+  await afterMotion()
+}
+
+async function changeDefense(card,remaining){
+  const badge=card?.querySelector('.def')
+  if(!badge)return
+  const start=Number(badge.textContent)
+  if(start===remaining)return
+  const hurt=start>remaining
+  badge.classList.toggle('wounded',hurt)
+  const duration=reduced.matches?0:310
+  const begin=performance.now()
+  const roll=new Promise(resolve=>{
+    function tick(){
+      const t=duration?Math.min(1,(performance.now()-begin)/duration):1
+      badge.textContent=Math.round(remaining+(start-remaining)*(1-t)**2)
+      if(t<1)requestAnimationFrame(tick)
+      else resolve()
+    }
+    tick()
+  })
+  await Promise.all([roll,tween(badge,[{scale:1},{scale:1.45,filter:'brightness(1.7)',offset:.23},{scale:1}],380)])
+}
+
+// A shared clock keeps short member arcs and longer partner arcs in sync.
+async function supportFlight(board,origins,entry){
+  if(reduced.matches||!origins.length)return
+  const layer=document.createElement('canvas')
+  layer.className='supportFlight'
+  layer.setAttribute('aria-hidden','true')
+  const bounds=board.getBoundingClientRect()
+  const ratio=Math.min(2,devicePixelRatio)
+  layer.width=Math.ceil(bounds.width*ratio)
+  layer.height=Math.ceil(bounds.height*ratio)
+  const ctx=layer.getContext('2d')
+  if(!ctx)return
+  ctx.scale(ratio,ratio)
+  const center=el=>{
+    const r=el.getBoundingClientRect()
+    return [r.left+r.width/2-bounds.left,r.top+r.height/2-bounds.top]
+  }
+  const [x,y]=center(entry)
+  const size=Math.max(4,Math.min(8,entry.offsetWidth*.085))
+  const paths=origins.map((el,i)=>{
+    const [sx,sy]=center(el)
+    const bend=i===0?(sx<x?-.4:.4):(i-2)*.32
+    const arc=Math.abs(sy-y)*bend
+    return t=>[sx+(x-sx)*t+4*t*(1-t)*arc,sy+(y-sy)*t]
+  })
+  function dot(x,y,r,color){
+    ctx.fillStyle=color
+    ctx.beginPath()
+    ctx.arc(x,y,r,0,Math.PI*2)
+    ctx.fill()
+  }
+  function draw(path,t){
+    const [cx,cy]=path(t)
+    const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,size*3.6)
+    glow.addColorStop(0,'#ffffb8')
+    glow.addColorStop(.32,'#ffdb16dd')
+    glow.addColorStop(1,'#ffae0000')
+    dot(cx,cy,size*3.6,glow)
+    for(let j=36;j>0;j--){
+      const u=t-j*.01
+      if(u<0)continue
+      const [px,py]=path(u),k=1-j/37
+      ctx.globalAlpha=k*.85
+      dot(px,py,size*k,'#ffcd19')
+      dot(px,py,size*k*.46,'#fffdb4')
+      if(j%4===0)dot(px+Math.sin(j*4)*size*1.6,py,size*.24,'#fff59a')
+    }
+    ctx.globalAlpha=1
+    dot(cx,cy,size*.85,'#fffec4')
+  }
+  board.append(layer)
+  try{
+    await new Promise(resolve=>{
+      const start=performance.now()
+      function tick(now){
+        const t=Math.max(0,Math.min(1,(now-start)/640))
+        ctx.clearRect(0,0,bounds.width,bounds.height)
+        for(const path of paths)draw(path,t*t*(2-t))
+        if(t<1&&layer.isConnected)requestAnimationFrame(tick)
+        else resolve()
+      }
+      requestAnimationFrame(tick)
+    })
+  }finally{layer.remove()}
+}
+
+async function strike(board,frame,defeated,before){
   const side=frame.actor?'.away':'.mine'
   const source=board.querySelector(side+' .entry .face')
   const target=board.querySelector((frame.actor?'.mine':'.away')+' .entry .face')
-  const support=board.querySelectorAll(side+' .member')[frame.target]
+  const support=board.querySelectorAll(side+' .member')[frame.target].querySelector('.face')
   if(!source||!target)return
-  await Promise.all([
-    tween(support,[{boxShadow:'0 0 20px #ffdd55'}, {boxShadow:'none'}],timing.attack),
-    tween(source,[{translate:'0 0'},{translate:'0 8%',offset:.23,easing:'ease-in'},
-      {translate:'0 -64%',offset:.46},{translate:'0 -64%',offset:.54,easing:'ease-out'},
-      {translate:'0 0'}],timing.attack,0,'linear'),
-    tween(target,[{filter:'none',offset:.42},{filter:'brightness(1.7)',offset:.47},
-      {filter:'none',offset:.84}],timing.attack,0,'linear')
-  ])
+  const attacker=frame.players[frame.actor].entry
+  const defender=frame.players[1-frame.actor]
+  const mat=source.closest('.mat')
+  const pa=frame.kind==='pa'
+  const origins=[support]
+  if(pa){
+    // Only partners rotated by this attack paid its cost.
+    for(const card of frame.players[frame.actor].energy){
+      if(card.type==='Partner'&&card.rest&&before.get(String(card.key))?.dim===false)
+        origins.push(mat.querySelector(`.power [data-piece="${card.key}"] .face`))
+    }
+  }
+  const src=source.getBoundingClientRect(),dst=target.getBoundingClientRect()
+  const bounds=board.getBoundingClientRect()
+  const quiet=reduced.matches
+  // Both mats use local coordinates, so forward is always negative Y.
+  const reach=Math.max(0,Math.abs(src.top-dst.top)-src.height*.62)
+  const dx=frame.target===2?22:-22
+  const rest={transform:'none',filter:'none'}
+  const hit=quiet?rest:{transform:`translateY(-${reach}px) scale(1.09)`,filter:'brightness(1.24)'}
+  const amount=document.createElement('div')
+  amount.className='damageNumber'
+  amount.textContent='−'+attacker.attack
+  amount.style.left=(dst.left+dst.width/2-bounds.left)+'px'
+  amount.style.top=(dst.top+dst.height/2-bounds.top)+'px'
+  mat.classList.add('striking')
+  source.classList.add('lunging')
+  try{
+    await supportFlight(board,origins.filter(Boolean),source)
+    if(!board.isConnected)return
+    const charged={transform:quiet?'none':pa?'scale(1.3)':'scale(1.06)',
+      filter:'brightness(1.25) drop-shadow(0 0 10px #ffdc37)'}
+    await tween(source,[rest,{...charged,offset:.84},charged],pa?300:160,0,'cubic-bezier(.2,.7,.35,1)')
+    const windup=quiet?[rest,rest]:[
+      {...charged,easing:'cubic-bezier(.18,.7,.22,1)'},
+      {transform:`translate(${dx}%,24%) rotate(${dx/4}deg) scale(${pa?1.26:1.12})`,filter:'drop-shadow(0 9px 7px #001436aa)',offset:.49},
+      {transform:`translate(${dx*1.08}%,26%) rotate(${dx/4}deg) scale(${pa?1.3:1.16})`,filter:'brightness(1.28) drop-shadow(0 0 8px #ffd66b)',offset:.69,easing:'cubic-bezier(.65,0,.9,.5)'},
+      hit]
+    await Promise.all([
+      tween(support,[{boxShadow:'0 0 20px #ffdd55'}, {boxShadow:'none'}],460),
+      tween(source.querySelector('.atk'),[{scale:1},{scale:1.42,offset:.67},{scale:1}],460),
+      tween(source,windup,460,0,'linear')
+    ])
+    board.append(amount)
+    const recoil=[0,7,-6,4,-3,1,0].map((x,i)=>({
+      transform:quiet?'none':`translate(${x}px,${i===1?7:0}px) rotate(${x*.48}deg)`,
+      filter:i===1?'brightness(1.8)':'brightness(1)'}))
+    const receive=async()=>{
+      await tween(target,recoil,320,0,'linear')
+      if(defeated){
+        target.classList.add('defeated')
+        await tween(target,[{filter:'grayscale(0) brightness(1)'},{filter:'grayscale(1) brightness(.65)'}],230)
+      }
+    }
+    await Promise.all([
+      tween(source,[hit,{...hit,offset:.16,easing:'cubic-bezier(.18,.8,.25,1)'},rest],440,0,'linear'),
+      receive(),changeDefense(target,Math.max(0,defender.entry.defense-defender.damage)),
+      tween(amount,[{opacity:0,scale:.65},{opacity:1,scale:1.28,offset:.18},
+        {opacity:1,scale:1,offset:.58},{opacity:0,translate:quiet?'0 0':'0 -30px'}],560,0,'ease-out')
+    ])
+  }finally{
+    amount.remove()
+    mat.classList.remove('striking')
+    source.classList.remove('lunging')
+  }
   await afterMotion()
 }
 
 export async function playFrames(page,initial,frames,phases,paint,active){
   let previous=initial
-  for(const frame of frames){
+  const board=page.querySelector('.tabletop')
+  for(const [i,frame] of frames.entries()){
     if(!active())return
-    let board=page.querySelector('.tabletop')
-    const actor=frame.actor
-    if(frame.turn!==previous.turn)await banner(board,who(actor)+'的回合',actor)
+    if(frame.kind==='openingOrder'){
+      // Keep the result out of the seat labels and log until the card flips.
+      const start=capture(board)
+      paint({...frame,first:null,events:previous.events,phase:'intro'})
+      await transition(board,start,capture(board))
+      if(!active())return
+      await revealOrder(board,frame.first)
+    }
+    if(frame.kind==='openingReveal')await goTitle(board)
+    if(!active())return
+    const firstTurn=frame.turn!==previous.turn
+    if(firstTurn)await banner(board,who(frame.actor)+'的回合',frame.actor)
     if(!active())return
     if(frame.phase!==previous.phase&&frame.turn&&!frame.result)
-      await banner(board,who(actor)+'回合 · '+phases[frame.phase],actor)
+      await banner(board,who(frame.actor)+'回合 · '+phases[frame.phase],frame.actor)
     if(!active())return
-    if(frame.kind==='reveal'||(frame.kind==='step'&&frame.phase==='bonus')){
-      const seat=frame.kind==='reveal'?frame.target:0
-      await banner(board,who(seat)+' · Entry 翻牌',seat)
-    }
+    if(frame.kind==='reveal')await banner(board,who(frame.target)+' · Entry 翻牌',frame.target)
     if(!active())return
+    const attacking=frame.kind==='attack'||frame.kind==='pa'
     const before=capture(board)
-    paint(frame)
-    board=page.querySelector('.tabletop')
+    // The server has already applied damage. Keep the old badge until contact.
+    if(attacking||frame.kind==='cleanup'){
+      paint({...frame,players:frame.players.map((p,index)=>({...p,damage:previous.players[index].damage}))})
+    }else if(frame.kind==='openingDraw')paint({...frame,phase:'openingDraw'})
+    else paint(frame)
     await transition(board,before,capture(board))
-    if(frame.kind==='attack'||frame.kind==='pa')await strike(board,frame)
+    if(!active())return
+    if(attacking)await strike(board,frame,frames[i+1]?.kind==='retire',before)
+    if(frame.kind==='cleanup'){
+      await Promise.all(frame.players.map((p,index)=>changeDefense(
+        board.querySelector((index?'.away':'.mine')+' .entry .face'),p.entry?.defense)))
+    }
     previous=frame
   }
 }

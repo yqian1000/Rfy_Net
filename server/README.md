@@ -16,4 +16,5 @@ src/practice.js 提供登录后的 GET /api/practice 读取快照，POST 到同�
 
 - 开局传 `{"start":true,"deck":0}`，0 代表预设，其余为个人卡组 ID。
 - 行动传 `{"id":"对局 ID","version":3,"index":0}`。手牌角色登场和 Entry 移到后排可附加 `payment` 数组，填写己方能量区中竖置卡的实例 key，数量必须等于行动的 cost 且不能重复。省略时自动优先使用非伙伴。
+- 伙伴攻击（`pa`）通过 `payment` 指定 3 张不同的竖置伙伴，普通能量不能代替。网页在恰好有 3 张竖置伙伴时直接支付，超过 3 张时由玩家选择。机器人省略选牌时自动使用 3 张竖置伙伴。
 - 认输传 `{"id":"对局 ID","version":3,"concede":true}`。

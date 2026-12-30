@@ -176,15 +176,22 @@ export function act(g,seat,version,index,emit,payment) {
       if(!seat) {g.actor=1; break}
       for(const player of g.players) shuffle(g,player.deck)
       g.first=Math.floor(random(g)*2)
-      for(const player of g.players) player.hand.push(...player.deck.splice(-3))
       g.actor=1-g.first
       g.phase='bonus'
       log(g,g.players[g.first],'先攻')
+      emit?.('openingOrder')
       break
     case 'bonus':
       p.energy.push(take(p.hand,a.card))
       emit?.('charge')
+      // Older saves at the bonus prompt already received the opening hand.
+      if(g.players.every(player=>player.deck.length===49)){
+        for(const player of g.players) player.hand.push(...player.deck.splice(-3))
+        emit?.('openingDraw')
+      }
       g.actor=g.first
+      g.phase='intro'
+      emit?.('openingReveal')
       start(g,emit)
       break
     case 'charge':
@@ -249,7 +256,7 @@ export function view(g,seat,frame=false) {
   const players=g.players.map(p=>{
     const own=p.seat===seat
     return {...p,deck:p.deck.length,hand:own?p.hand:p.hand.length,
-      entry:!own && ['opening','bonus'].includes(phase)?null:p.entry,
+      entry:phase==='bonus'||(!own&&phase==='opening')?null:p.entry,
       energy:[...p.energy].sort((a,b)=>Number(partner(b))-Number(partner(a)))
         .map(c=>partner(c)?c:own?{...c,covered:true}:{rest:!!c.rest})}
   })

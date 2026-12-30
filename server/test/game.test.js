@@ -21,13 +21,58 @@ function conserve(g){
   assert.equal(new Set(keys).size,106)
 }
 
+test('second player charges before both draw three and reveal their entries together',()=>{
+  const g=game(7)
+  const frames=[]
+  const emit=kind=>frames.push({kind,...view(g,0,true)})
+  act(g,0,g.version,0,emit)
+  assert.equal(frames.length,0)
+  assert.equal(view(g,1).players[0].entry,null)
+  act(g,1,g.version,0,emit)
+  assert.deepEqual(frames.map(f=>f.kind),['openingOrder','step'])
+  assert.equal(frames[0].first,g.first)
+  assert.ok(frames[0].players.every(p=>p.deck===49))
+  assert.equal(frames[0].players[0].hand.length,3)
+  assert.equal(frames[0].players[1].hand,3)
+  assert.ok(frames[1].players.every(p=>p.deck===49))
+  assert.equal(frames[1].players[0].hand.length,3)
+  assert.equal(frames[1].players[1].hand,3)
+  for(const seat of [0,1])assert.ok(view(g,seat).players.every(p=>p.entry===null))
+  const second=1-g.first
+  assert.equal(g.actor,second)
+  act(g,second,g.version,0,emit)
+  assert.deepEqual(frames.slice(2).map(f=>f.kind),['charge','openingDraw','openingReveal','turn','draw','step'])
+  assert.ok(frames.slice(0,4).every(f=>f.players.every(p=>p.entry===null)))
+  assert.equal(frames[2].players[second].energy[0].type,'Partner')
+  assert.equal(frames[2].players[g.first].energy.length,0)
+  assert.ok(frames[2].players.every(p=>p.deck===49))
+  assert.equal(frames[3].players[0].hand.length,frames[2].players[0].hand.length+3)
+  assert.equal(frames[3].players[1].hand,frames[2].players[1].hand+3)
+  assert.ok(frames[4].players.every(p=>p.entry?.type==='Character'&&p.deck===46))
+  assert.equal(frames[4].turn,0)
+  assert.equal(frames[5].actor,g.first)
+  assert.equal(frames[5].turn,1)
+  assert.equal(view(g,1).players[0].entry.key,g.players[0].entry.key)
+  conserve(g)
+})
+
+test('resuming a pre-dealt bonus save does not draw another three',()=>{
+  const g=game(7)
+  step(g);step(g)
+  for(const p of g.players)p.hand.push(...p.deck.splice(-3))
+  step(g)
+  assert.equal(g.players[g.first].hand.length,7)
+  assert.equal(g.players[1-g.first].hand.length,5)
+  conserve(g)
+})
+
 test('opening, hidden zones, charge limits, stale and out-of-turn actions',()=>{
   const g=game(5)
   step(g)
   assert.equal(view(g,1).players[0].entry,null)
   step(g)
   assert.equal(g.phase,'bonus')
-  assert.equal(g.players[g.actor].hand.length,6)
+  assert.equal(g.players[g.actor].hand.length,3)
   step(g)
   const p=g.players[g.first], other=g.players[1-g.first]
   assert.equal(p.hand.length,7)
@@ -206,4 +251,32 @@ test('duplicate payment keys cannot pay a two-cost character',()=>{
   assert.deepEqual(g,before)
   act(g,seat,g.version,index,undefined,keys)
   assert.ok(p.energy.every(c=>c.rest))
+})
+
+test('partner attacks accept only three distinct ready partners and keep normal energy standing',()=>{
+  const g=start(),seat=g.actor,p=g.players[seat]
+  g.turn=3
+  g.phase='attack'
+  const takeCharacter=()=>p.deck.splice(p.deck.findIndex(c=>c.type==='Character'),1)[0]
+  p.members[0]=takeCharacter()
+  const normal=takeCharacter()
+  p.energy.push(normal,...p.hand.splice(0,3))
+  const keys=p.energy.slice(1).map(c=>c.key)
+  const pa=choices(g).findIndex(a=>a.kind==='pa')
+  assert.equal(choices(g)[pa].cost,3)
+  const before=structuredClone(g)
+  for(const invalid of [keys.slice(1),[keys[0],keys[0],keys[2]],[normal.key,...keys.slice(1)]]){
+    assert.throws(()=>act(g,seat,g.version,pa,undefined,invalid))
+    assert.deepEqual(g,before)
+  }
+  for(const viewer of [seat,1-seat]){
+    const energy=view(g,viewer).players[seat].energy
+    assert.deepEqual(energy.slice(0,3).map(c=>c.key),keys)
+    assert.equal(energy[3].id,viewer===seat?normal.id:undefined)
+  }
+  act(g,seat,g.version,pa,undefined,keys.reverse())
+  assert.ok(p.energy.slice(1).every(c=>c.rest))
+  assert.ok(!normal.rest)
+  assert.ok(p.members[0].rest)
+  conserve(g)
 })

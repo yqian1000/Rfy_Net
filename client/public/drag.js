@@ -55,7 +55,8 @@ export function bindDrag(table,game,begin,drop){
       table.append(ghost)
       drag.ghost=ghost
       card.classList.add('dragSource')
-      for(const z of targets.keys())z.classList.add('dropZone')
+      const targetClass=card.closest('.member')?'dropCard':'dropZone'
+      for(const z of targets.keys())z.classList.add(targetClass)
     }
     drag.ghost.style.left=e.clientX+'px'
     drag.ghost.style.top=e.clientY+'px'
@@ -70,9 +71,10 @@ export function bindDrag(table,game,begin,drop){
     ignoreClick=true
     ghost.remove()
     card.classList.remove('dragSource')
-    for(const z of targets.keys())z.classList.remove('dropZone','dropHere')
-    const index=targets.get(hit(e))
-    if(e.type==='pointerup'&&index!==undefined)drop(index)
+    for(const z of targets.keys())z.classList.remove('dropZone','dropCard','dropHere')
+    const zone=hit(e)
+    const index=targets.get(zone)
+    if(e.type==='pointerup'&&index!==undefined)drop(index,card,zone)
   }
   table.onpointerup=table.onpointercancel=table.onlostpointercapture=finish
   return ()=>{

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reバース for you 官网 UI 设计分析</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#18374b;background:#eff8fc;font:16px/1.7 "Microsoft YaHei",sans-serif;--blue:#28aae1;--ink:#006c98;--pink:#e81956}
+main{max-width:1020px;margin:auto;background:white;padding:4% 5%}header{border-top:7px solid var(--blue);padding:24px 0 14px;background:radial-gradient(circle at 91% 30%,transparent 0 62px,#e4f7ff 63px 70px,transparent 71px 80px,#effaff 81px 85px,transparent 86px)}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(27px,4vw,40px);line-height:1.3}h2{margin:28px 0 16px;font-size:23px;border-bottom:2px solid #d8eff9;padding-bottom:6px}h3{font-size:18px;color:var(--ink)}small,a,b{color:var(--ink)}small{font-weight:bold;letter-spacing:1px}a{margin-right:12px}em{font-style:normal;color:#ab1244;font-weight:bold}
+.palette,.pair,.news{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:15px 0}.palette div{border:1px solid #d6e9f1;border-radius:12px;overflow:hidden;padding-bottom:10px;font-size:14px;text-align:center}.palette i{display:block;height:55px;background:var(--c);border-bottom:1px solid #edf4f7;margin-bottom:9px}.palette b{display:block;font:700 17px/1.7 monospace}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-bottom:14px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #d9e9f0;padding:10px}th{background:#eaf8ff;color:var(--ink)}td:first-child{font-weight:bold;width:22%}
+.pair{grid-template-columns:1fr 1fr;gap:24px}.demo{padding:18px;border:1px solid #c3e4f2;border-radius:17px;background:radial-gradient(#dff5fd 2px,transparent 2px) 0 0/20px 20px}
+.bar,.pill{display:block;text-align:center;border-radius:30px;color:white;background:var(--blue);font-weight:bold;padding:6px 12px;margin:auto;width:70%}.news{gap:7px}.news i{height:74px;border:2px solid var(--blue);border-radius:9px;background:linear-gradient(#eaf8ff 50%,white 50% 63%,var(--blue) 63% 68%,white 68% 85%,var(--blue) 85% 87%,white 87%);box-shadow:inset 0 0 0 6px white}
+.pill{background:white;border:2px solid var(--blue);color:var(--ink);width:fit-content;padding:4px 22px}.tabs{display:flex;gap:8px;margin:15px 0 24px}.tabs span{flex:1}.active{position:relative}.active:after{content:"";position:absolute;top:100%;left:46%;border:9px solid transparent;border-top-color:var(--blue)}.action{background:var(--pink);color:white;border:0;font-size:19px;padding:8px 32px}
+aside{border-left:4px solid var(--blue);background:#f1faff;padding:14px 18px;margin:16px 0}footer{border-top:1px solid #cee5ef;margin-top:24px;padding-top:15px;color:#496577;font-size:14px}
+@media(max-width:680px){.pair{grid-template-columns:1fr}.palette{grid-template-columns:1fr 1fr}td,th{padding:7px 4px;font-size:14px}h2{font-size:20px}.news{grid-template-columns:1fr 1fr}}
+@page{size:A4;margin:15mm}@media print{body,table{font-size:10pt}main{padding:0}*{print-color-adjust:exact}section{break-before:page}tr,.pair,aside{break-inside:avoid}h2{margin-top:18px}header{padding:12px 0}}
+</style>
+<main>
+<header><small>RFY NET　 /　官网设计观察　　2026.12.30</small>
+<h1>Reバース for you 官网 UI 设计分析</h1>
+<p>官网用<strong>白底和天蓝描边</strong>把不同作品的宣传图组织在一起。蓝色标出栏目、入口和当前选项，玫红色把视线引向搜索、轮播切换和最新消息。即使换掉整套宣传图，页面仍然容易辨认。</p></header>
+<h2>01　颜色如何分工</h2>
+<div class="palette">
+<div><i style="--c:#28aae1"></i><b>#28AAE1</b>主蓝 · 标题与边框</div>
+<div><i style="--c:#2fade2"></i><b>#2FADE2</b>近似蓝 · 商品列表细节</div>
+<div><i style="--c:#e81956"></i><b>#E81956</b>玫红 · 搜索按钮</div>
+<div><i style="--c:#fff"></i><b>#FFFFFF</b>白色 · 内容底与反白字</div>
+<div><i style="--c:#555"></i><b>#555555</b>深灰 · 表单文字</div>
+<div><i style="--c:#494949"></i><b>#494949</b>炭灰 · 关键词输入框边线</div>
+<div><i style="--c:#767676"></i><b>#767676</b>中灰 · 下拉框边线</div>
+<div><i style="--c:#000"></i><b>#000000</b>黑色 · 规则说明与输入内容</div>
+</div>
+<p>桌面顶栏用主蓝叠加 80% 不透明度，底图会透出。新闻标签另用紫色区分活动、绿色区分资讯，玫红 NEW 可以和分类同时出现。标签承担两种信息，读者能同时判断消息的类型和新旧。</p>
+<h2>02　背景与图形语言</h2>
+<p><b>远看有方向，近看有纹理。</b> 页面边缘用大号同心圆、三角箭头和斜向圆头短条制造动势。白色空隙内重复浅蓝闪电和圆形星标。大图形可以裁出画面，正文所在的白色面板则遮住纹理，让长文和卡图保持清晰。</p>
+<p><b>轮廓决定层级。</b> 新闻卡用连续蓝线围合，没有投影。栏目标题是横向圆角蓝条，普通入口是白底蓝边胶囊。加载时，页面只留下浅蓝圆环、方向符号与百分比，沿用背景里的图形。</p>
+<aside>色板取自浏览器计算样式。紫绿标签、轮播箭头和底纹按视觉描述，未把图片中的近似颜色当作精确色值。两个蓝色很接近，未观察到它们代表不同操作状态。</aside>
+<section>
+<h2>03　页面布局与阅读顺序</h2>
+<div class="pair">
+<div><h3>首页 · 先看图，再扫标题</h3><div class="demo"><span class="bar">新闻</span><div class="news"><i></i><i></i><i></i><i></i></div><span class="pill">查看全部</span></div></div>
+<div><h3>内页 · 先选类别，再执行操作</h3><div class="demo"><div class="tabs"><span class="bar active">规则</span><span class="pill">Q&amp;A</span></div><span class="pill action">搜索</span></div></div>
+</div>
+<p><small>结构示意　/　右图合并展示规则页标签与卡片页按钮，非官网截图。</small></p>
+<p><b>首页。</b> 固定顶栏左侧是标志，中部提供新闻、介绍、动画、活动、商品、卡表、规则和卡组范例入口，右侧是社交平台。首屏由宣传轮播占据，圆形箭头切换，圆点表示当前位置。下方依次是新闻、查看全部，以及并排的今日卡片与官方 X 动态。</p>
+<p><b>卡片列表。</b> 面包屑和居中页标题下方放检索表单。先输入关键词，限定卡名、能力文本、编号或属性，再选择商品、作品、卡种、费用、ATK、DEF 和异画条件。搜索按钮居中收尾，下方另有最新商品入口，桌面每行三项。</p>
+<p><b>规则页。</b> 页标题下方并排放置规则和 Q&amp;A。当前项用蓝底白字和向下尖角指向内容，另一项用白底蓝框。桌面资料区分两栏，每块用蓝色标题头衔接白底说明，附版本和更新日期，方便比较文档。</p>
+<h2>04　响应式布局实测</h2>
+<table><thead><tr><th>区域</th><th>桌面视口 1271 px</th><th>手机视口 390 px</th></tr></thead><tbody>
+<tr><td>导航与轮播</td><td>固定栏高 102 px，箭头分列大图两侧</td><td>左上标志、右上菜单，箭头和圆点移到图下</td></tr>
+<tr><td>新闻区</td><td>四列，单卡约 293 px，间隔 20 px</td><td>两列，单卡约 175 px，间隔约 9 px</td></tr>
+<tr><td>推荐内容</td><td>今日卡片与 X 并排</td><td>上下排列，各自占一行</td></tr>
+<tr><td>搜索表单</td><td>宽 830 px，左侧标签 125 px，右侧输入 705 px</td><td>宽约 327 px，标签上移，输入框另起一行占满宽度</td></tr>
+<tr><td>搜索按钮</td><td>214 × 88 px</td><td>约 162 × 67 px</td></tr>
+</tbody></table>
+<p>这两组尺寸展示了栏目如何重排。它们是采样视口，不能据此推定官网在哪个宽度切换布局。</p>
+</section>
+<section>
+<h2>05　组件与排版细节</h2>
+<p>官网字体栈以 mplus 开头，后续为 Hiragino Kaku Gothic Pro、Meiryo、Osaka 和无衬线字体。标题条使用醒目的白字，新闻标题使用蓝字，规则正文回到黑字。下表为桌面样本，字号与行高均以 CSS 像素计。</p>
+<table><thead><tr><th>组件</th><th>可观察的做法</th><th>设计作用</th></tr></thead><tbody>
+<tr><td>新闻卡</td><td>白底、3 px 蓝边、17 px 圆角。手机圆角约 9 px</td><td>用边线隔开背景，宣传图周围保留白边</td></tr>
+<tr><td>标题与日期</td><td>标题 16 / 23，日期 15 px、字重 700，分割线下靠右</td><td>同排标题长短不同，日期仍在底部对齐</td></tr>
+<tr><td>规则资料</td><td>标题 30 / 39，说明 18 / 34</td><td>标题允许换行，正文行距较宽，方便阅读长句</td></tr>
+<tr><td>输入与选择</td><td>16 px 字、1 px 灰边、5 px 圆角</td><td>紧凑的输入框与大圆角操作按钮容易区分</td></tr>
+<tr><td>提交搜索</td><td>26 px 白字、44 px 圆角、玫红实底</td><td>长表单以一个醒目的动作结束</td></tr>
+</tbody></table>
+<h2>06　用于 Rfy_Net 的建议</h2>
+<p><em>以下为项目建议，尚未应用到客户端。</em> 保留蓝白轮廓和玫红主操作，按玩家在各界面需要完成的任务控制装饰密度。</p>
+<p><b>大厅。</b> 可以保留外围圆环与闪电底纹。将“开始对战”设为唯一玫红主按钮，“我的卡组”和“规则”用白底蓝框。公告位放在主要操作下方，让回访玩家直接进入对战。</p>
+<p><b>组卡器。</b> 卡名搜索常驻，把费用、攻防和能力筛选收进手机端展开面板。当前卡种用实底和指示角标识。卡图等比显示，张数固定在同一角落，避免长卡名把数量挤出视野。</p>
+<p><b>对战界面。</b> 将纹理限制在场地边缘。常驻卡位使用低对比度细线，可选目标增加亮蓝描边与角标。需要确认时只突出当前阶段按钮，避免每张可操作卡都带玫红标记。</p>
+<aside><b>可读性校验。</b> 主蓝与白色的对比度约为 2.65∶1，手机新闻标题样本约 8.4 px。中文正文建议用 16 px 深灰，辅助文字至少 14 px。小号链接可改用 <strong style="color:#006c98">#006C98</strong>，对白约 5.83∶1。触控热区建议至少 44 × 44 px，图标可以更小。</aside>
+<footer>官网样本　<a href="https://rebirth-fy.com/">首页</a><a href="https://rebirth-fy.com/cardlist/">卡片列表</a><a href="https://rebirth-fy.com/rules/">规则</a><br>使用 Chrome 检查页面与计算样式。卡片列表访问时加载遮罩停在 95%，表单和商品列数取自已排版的页面元素，未验证搜索提交后的结果页。文档内示意图由 CSS 绘制，可离线阅读。</footer>
+</section></main></html>

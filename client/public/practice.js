@@ -1,20 +1,44 @@
 import {bindDrag} from './drag.js'
 import {playFrames} from './motion.js'
 
+// Patch the existing table. Stable instance keys keep decoded card images in
+// place when adjacent cards leave the hand or a partner enters the energy row.
+function patchChildren(parent,next){
+  const keyed=new Map()
+  for(const child of parent.children)if(child.dataset.piece)keyed.set(child.dataset.piece,child)
+  let current=parent.firstChild
+  for(const fresh of [...next.childNodes]){
+    const key=fresh.dataset?.piece
+    let node=key?keyed.get(key):current
+    if(!node||node.nodeName!==fresh.nodeName||node.dataset?.piece!==key){
+      parent.insertBefore(fresh,current)
+      continue
+    }
+    if(node!==current)parent.insertBefore(node,current)
+    current=node.nextSibling
+    if(node.isEqualNode(fresh))continue
+    if(node.nodeType===Node.TEXT_NODE){node.data=fresh.data;continue}
+    for(const name of node.getAttributeNames())if(!fresh.hasAttribute(name))node.removeAttribute(name)
+    for(const {name,value} of fresh.attributes)if(node.getAttribute(name)!==value)node.setAttribute(name,value)
+    patchChildren(node,fresh)
+  }
+  while(current){const next=current.nextSibling;current.remove();current=next}
+}
+
 export async function practice(page,{request,art,esc,tip,active}) {
   const [decks,saved]=await Promise.all([request('decks'),request('practice')])
   if(!active())return
-  let playing=false,menuCard=null
+  let playing=false,menuCard=null,unbindDrag
   let g=saved,busy=false,selected=null,energy=null,partner=null
-  const phases={standby:'待机阶段',end:'结束阶段',opening:'选择起始角色',bonus:'后攻 · 选择一张伙伴放入能量区',energy:'能量阶段',main:'主阶段',attack:'攻击阶段',finished:'对局结束'}
-  let inspected=null,drawer='',pile=null
+  const phases={openingDraw:'双方各抽 3 张手牌',intro:'对局开始',standby:'待机阶段',end:'结束阶段',opening:'选择起始角色',bonus:'后攻 · 选择一张伙伴放入能量区',energy:'能量阶段',main:'主阶段',attack:'攻击阶段',finished:'对局结束'}
+  let inspected=null,drawer=''
   const types={Character:'成员卡',Partner:'伙伴卡',Rebirth:'Rebirth 卡'}
   const visible=new Map()
   const back='<span class="sleeve" aria-label="卡背"><b>R</b></span>'
-  function face(c,attrs='',cls=''){
+  function face(c,attrs='',cls='',overlay=''){
     if(!c?.id)return back
     visible.set(c.key,c)
-    return `<button class="face ${cls}" data-inspect="${c.key}" aria-label="${esc(c.name)}" ${attrs}>${art(c.id,c.name,false)}</button>`
+    return `<button class="face ${cls}${c.type==='Rebirth'?' landscape':''}" data-inspect="${c.key}" aria-label="${esc(c.name)}" ${attrs}>${art(c.id,c.name,false)}${overlay}</button>`
   }
   function inspect(c){
     if(!c)return '<small>点击卡片查看详情</small>'
@@ -36,6 +60,12 @@ export async function practice(page,{request,art,esc,tip,active}) {
     if(!a)return
     closeMenu()
     if(!a.cost)return submit(index)
+    if(a.kind==='pa'){
+      const partners=g.players[0].energy.filter(c=>c.type==='Partner'&&!c.rest)
+      if(partners.length===a.cost)return submit(index,partners.map(c=>c.key))
+      payment={index,cost:a.cost,keys:[],slot:a.slot,pa:true}
+      return render()
+    }
     const ready=g.players[0].energy.filter(c=>!c.rest)
     const keys=ready.sort((a,b)=>Number(a.type==='Partner')-Number(b.type==='Partner'))
       .slice(0,a.cost).map(c=>c.key)
@@ -46,7 +76,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
   }
   function togglePay(key){
     const card=g.players[0].energy.find(c=>c.key===key&&!c.rest)
-    if(!card)return
+    if(!card||(payment.pa&&card.type!=='Partner'))return
     show(card)
     const {keys,cost}=payment
     if(keys.includes(key))keys.splice(keys.indexOf(key),1)
@@ -61,18 +91,24 @@ export async function practice(page,{request,art,esc,tip,active}) {
     })
     const confirm=page.querySelector('[data-confirm]')
     confirm.disabled=keys.length!==cost
-    confirm.textContent=`支付 ${keys.length} / ${cost}`
+    confirm.textContent=`${payment.pa?'攻击':'支付'} ${keys.length} / ${cost}`
   }
   function quickActions(){
     if(playing||g.result)return ''
     if(payment){
-      const {cost,keys,slot}=payment
-      return `<div class="quickActions"><span>${slot<0?'前排':'后排 '+(slot+1)} · 点选能量或伙伴</span>
-        <button class="primary" data-confirm>支付 ${keys.length} / ${cost}</button><button data-cancel>取消</button></div>`
+      const {cost,keys,slot,pa}=payment
+      return `<div class="quickActions"><span>${pa?'选择竖置伙伴':(slot<0?'前排':'后排 '+(slot+1))+' · 点选能量或伙伴'}</span>
+        <button class="primary" data-confirm ${keys.length===cost?'':'disabled'}>${pa?'攻击':'支付'} ${keys.length} / ${cost}</button><button data-cancel>取消</button></div>`
+    }
+    if(g.phase==='bonus'&&g.actor===0){
+      const index=g.actions.findIndex(a=>a.kind==='bonus'&&a.card===partner)
+      return `<div class="quickActions bonusPrompt">
+        <span role="status">${index<0?'你是后攻，请从手牌选择 1 张伙伴卡放入能量区':'已选择 1 张伙伴卡，请确认放入能量区'}</span>
+        ${index<0?'':`<button class="primary" data-action="${index}">确认放置</button>`}
+      </div>`
     }
     if(energy===null&&partner===null)return ''
-    const index=g.actions.findIndex(a=>a.kind==='charge'?a.partner===partner&&a.card===energy:
-      a.kind==='bonus'&&a.card===partner)
+    const index=g.actions.findIndex(a=>a.kind==='charge'&&a.partner===partner&&a.card===energy)
     return `<div class="quickActions"><button class="primary" data-action="${index}">填充</button></div>`
   }
   function phaseButton(){
@@ -82,43 +118,81 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const label=a.kind==='charge'?'跳过填充':a.kind==='battle'&&g.turn>1?'攻击阶段':'结束回合'
     return `<button class="primary advance" data-action="${g.actions.indexOf(a)}">${label} ›</button>`
   }
+  function turnPanel(seat){
+    const order=g.first==null?'':g.first===seat?'先攻':'后攻'
+    const owner=seat?'对手':'我方'
+    const active=!g.result&&g.turn>0&&g.actor===seat
+    if(!active&&(seat||g.turn&&!g.result)){
+      return `<div class="seatLabel idleSeat"><b>${owner}</b><span class="turnOrder">${order}</span></div>`
+    }
+    const phase=g.phase==='bonus'?'伙伴充能':g.phase==='opening'?'选择角色':phases[g.phase]
+    const title=g.result?'对局结束':g.turn?owner+'回合':'对局准备'
+    return `<div class="seatLabel activeTurn">
+      <div class="turnInfo"><b>${title}</b>${g.result?'':`<span>${phase}</span>`}</div>
+      ${!seat&&!g.result?phaseButton():''}
+    </div>`
+  }
   function field(p){
     function zone(name,caption,body='',pileKey='',slot=null){
       const pileAttr=pileKey?`data-zone="${p.seat}:${pileKey}"`:''
       const target=!payment&&!p.seat&&slot!==null?g.actions.find(a=>a.slot===slot&&
         (selected==='move'?a.kind==='move':a.kind==='play'&&a.card===selected)):null
-      const support=!p.seat&&slot>=0&&slot!==null&&g.actions.some(a=>a.kind==='attack'&&a.slot===slot)
-      const slotAttr=slot===null?'':`data-slot="${slot}"`
-      const destination=!p.seat&&payment&&slot===payment.slot?' pendingSlot':''
+      const support=!payment&&!p.seat&&slot>=0&&slot!==null&&g.actions.some(a=>a.kind==='attack'&&a.slot===slot)
+      const slotAttr=name==='rebirth'?'role="button" tabindex="0"':slot===null?'':`data-slot="${slot}"`
+      const destination=!p.seat&&payment&&slot===payment.slot?(payment.pa?' pendingSupport':' pendingSlot'):''
       const mark=target?`data-target="${g.actions.indexOf(target)}" tabindex="0" role="button"`:''
+      const frame=slot!==null||name==='stock'||name==='discard'
+        ?'<span class="slotFrame" aria-hidden="true"></span>':''
       return `<div class="matZone ${name}${destination}${support?' canSupport':''}" ${pileAttr} ${slotAttr} ${mark}>
-        <span class="matCaption">${caption}</span>${body}</div>`
+        ${frame}<span class="matCaption">${caption}</span>${body}</div>`
     }
     const stack=(key,label)=>{
       const cards=p[key]
-      const body=cards.map(c=>key==='retire'?`<div class="loss">${face(c)}</div>`:face(c)).join('')
+      let body
+      if(key==='rebirth'){
+        // The whole row opens the pile. Faces have no independent focus or menu.
+        body='<div class="reRow">'+cards.map(c=>
+          `<span class="face" data-inspect="${c.key}" aria-hidden="true">${art(c.id,c.name,false)}</span>`
+        ).join('')+'</div>'
+      }else if(key==='retire'){
+        body=Array.from({length:7},(_,i)=>
+          `<div class="loss"><span class="lossLine"><b>${i+1}</b></span>${cards[i]?face(cards[i]):''}</div>`
+        ).join('')
+      }else{
+        const top=cards.at(-1)
+        body=top?face(top,'',top.type==='Rebirth'?'verticalRe':''):''
+      }
       return zone(key==='waiting'?'discard':key,label+' '+cards.length+(key==='retire'?'/7':''),body,key)
     }
-    const energyCards=p.energy.map(c=>{
+    let hidden=0
+    const lane=cards=>'<div class="energyLane">'+cards.map(c=>{
+      const piece=c.key??'hidden-'+hidden++
       const tile=c.covered?back.replace('class=',`data-cover="${c.key}" class=`):face(c)
-      const canPay=payment&&!p.seat&&!c.rest
+      const preview=!p.seat&&c.covered&&c.id
+        ?`<span class="energyFront${c.type==='Rebirth'?' wideArt':''}" aria-hidden="true">${art(c.id,'',false)}</span>`:''
+      const canPay=payment&&!p.seat&&!c.rest&&(!payment.pa||c.type==='Partner')
       const payAttr=canPay?`data-pay="${c.key}" tabindex="0" role="button" aria-label="${esc(c.name)}" aria-pressed="${payment.keys.includes(c.key)}"`:''
       const highlight=canPay&&payment.keys.includes(c.key)?' payPicked':''
-      return `<div ${payAttr} class="spread ${highlight}${c.rest?'rested':''}">${tile}</div>`
-    }).join('')
+      return `<div data-piece="${piece}" ${payAttr} class="spread ${highlight}${c.rest?'rested':''}">${tile}${preview}</div>`
+    }).join('')+'</div>'
+    const energyCards=lane(p.energy.filter(c=>c.type==='Partner'))+lane(p.energy.filter(c=>c.type!=='Partner'))
     const ready=p.energy.filter(c=>!c.rest)
-    const status=`<div class="seatLabel">${p.seat?'对手':'我方'} · ${g.first==null?'准备中':g.first===p.seat?'先攻':'后攻'}${p.seat?'':phaseButton()}</div>`
-    const entry=p.entry?face(p.entry):g.phase==='bonus'?back:''
-    const caption=p.entry?.type==='Character'?`${p.entry.attack} / ${p.entry.defense} · 伤 ${p.damage}`:'Entry'
-    return `<section class="mat ${p.seat?'away':'mine'}">
-      ${stack('rebirth','Rebirth')}
-      ${zone('entry',caption,entry,'',-1)}
+    const stats=p.entry?.type==='Character'?`<span class="battleStats">
+      <b class="cost" aria-label="费用">${p.entry.cost}</b>
+      <b class="atk" aria-label="攻击力">${p.entry.attack}</b>
+      <b class="def${p.damage?' wounded':''}" aria-label="剩余防御力">${Math.max(0,p.entry.defense-p.damage)}</b></span>`:''
+    const entryState=!p.seat&&selected==='move'?'picked':''
+    const covered=['bonus','openingDraw'].includes(g.phase)
+    const entry=covered||(!p.entry&&g.phase==='intro')?back:p.entry?face(p.entry,'',entryState,stats):''
+    return `<section class="mat ${p.seat?'away':'mine'}"><div class="playArea">
+      ${stack('rebirth','Reバース置場')}
+      ${zone('entry',entry?'':'エントリー',entry,'',-1)}
       ${zone('stock','牌库 '+p.deck,back)}
-      ${stack('retire','退场')}
-      ${p.members.map((c,i)=>zone('member'+(c?.rest?' rested':''),'成员 '+(i+1)+(c?.rest?' 横':''),c?face(c):'','',i)).join('')}
+      ${stack('retire','リタイア置場')}
+      ${p.members.map((c,i)=>zone('member'+(c?.rest?' rested':''),c?esc(c.name):'メンバー',c?face(c):'','',i)).join('')}
       ${stack('waiting','休息室')}
-      ${zone('power',`能量 ${ready.length}/${p.energy.length} · 竖置伙伴 ${ready.filter(c=>c.type==='Partner').length}`,energyCards,'energy')}
-      ${status}</section>`
+      ${zone('power',`エネルギー置場 · ${ready.length}/${p.energy.length} · 竖置伙伴 ${ready.filter(c=>c.type==='Partner').length}`,energyCards,'energy')}
+      ${turnPanel(p.seat)}</div></section>`
   }
   function show(c){
     if(!c||inspected===c)return
@@ -131,17 +205,28 @@ export async function practice(page,{request,art,esc,tip,active}) {
   }
   function showPile(value){
     const [seat,key]=value.split(':')
-    pile=value
     const box=page.querySelector('.pileBox')
     const cards=g.players[seat][key]
-    box.innerHTML=`<button data-closepile>关闭</button><h2>${seat==='0'?'我方':'对手'} · ${piles[key]} (${cards.length})</h2>
+    box.innerHTML=`<button class="dialogClose" data-closepile aria-label="关闭">×</button><h2>${seat==='0'?'我方':'对手'} · ${piles[key]} (${cards.length})</h2>
       <div class="options">${cards.map(c=>`<div>${face(c)}<small>${!c.id?'盖放':c.covered?'己方盖放':esc(c.name)}${c.rest?' · 横置':''}</small></div>`).join('')||'暂无卡片'}</div>`
-    box.open=true
+    box.showModal()
   }
   function closeMenu(){
     page.querySelector('.menuLift')?.classList.remove('menuLift')
     page.querySelector('.cardMenu')?.remove()
     page.querySelector('.supporting')?.classList.remove('supporting')
+  }
+  function onDrop(index,card,zone){
+    if(busy||!active())return
+    const action=g.actions[index]
+    if(action.kind!=='attack')return chooseAction(index)
+    const partnerIndex=g.actions.findIndex(a=>a.kind==='pa'&&a.slot===action.slot)
+    if(partnerIndex<0)return chooseAction(index)
+    card.classList.add('supporting')
+    showMenu(zone,[
+      `<button data-action="${index}">普通攻击</button>`,
+      `<button data-action="${partnerIndex}">伙伴攻击</button>`
+    ])
   }
   function menu(el,c){
     closeMenu()
@@ -149,7 +234,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
     menuCard=c
     const p=g.players[0],slot=p.members.indexOf(c)
     const hand=p.hand.includes(c),entry=p.entry===c
-    if(hand)el.classList.add('menuLift')
+    el.classList.add('menuLift')
     const options=['<button data-view>查看</button>']
     const action=(a,label)=>`<button data-action="${g.actions.indexOf(a)}">${label}</button>`
     if(el.closest('.picker'))options.push(action(g.actions.find(a=>a.card===c.key),'选择起始角色'))
@@ -168,10 +253,14 @@ export async function practice(page,{request,art,esc,tip,active}) {
       }
       options.push('<button disabled title="暂未开放">发动效果</button>')
     }
+    showMenu(el,options)
+  }
+  function showMenu(el,options){
     const pop=document.createElement('div')
     pop.className='cardMenu'
     pop.innerHTML=options.join('')
-    page.querySelector('.duel').append(pop)
+    const host=el.closest('dialog')||page.querySelector('.duel')
+    host.append(pop)
     const r=el.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight
     pop.style.left=Math.max(5,Math.min(innerWidth-w-5,r.x+(r.width-w)/2))+'px'
     pop.style.top=Math.max(5,Math.min(innerHeight-h-5,r.top>h+8?r.top-h-5:r.bottom+5))+'px'
@@ -190,31 +279,34 @@ export async function practice(page,{request,art,esc,tip,active}) {
   function render(){
     const p=g.players[0], actions=g.actions
     const opening=g.phase==='opening'
+    const phaseLabel=g.phase==='bonus'&&g.actor===1?'对手后攻 · 选择伙伴充能':phases[g.phase]
     visible.clear()
     const starters=opening?actions.map(a=>g.starters.find(c=>c.key===a.card)):[]
     const tiles=p.hand.map(c=>{
-      const enabled=actions.some(a=>a.card===c.key||a.partner===c.key)
+      const enabled=!payment&&actions.some(a=>a.card===c.key||a.partner===c.key)
       const picked=[selected,energy,partner].includes(c.key)
-      return `<div class="spread">${face(c,enabled?`data-card="${c.key}"`:'',picked?'picked':enabled?'usable':'')}
+      return `<div class="spread" data-piece="${c.key}">${face(c,enabled?`data-card="${c.key}"`:'',picked?'picked':'')}
         <span>${c.type==='Character'?c.cost+'费':types[c.type]}</span></div>`
     }).join('')
     let controls=''
     if(!playing){
       if(opening)controls='选择后随机决定先后攻'
       if(g.phase==='energy')controls=`已选伙伴 ${+ (partner!==null)}/1 · 非伙伴 ${+ (energy!==null)}/1　点击手牌选择或取消`
-      if(g.phase==='main')controls=selected!==null?'点击高亮位置放置，再点空白取消':'点击或拖动手牌、Entry 至目标位置'
-      if(g.phase==='attack')controls=actions.length>1?'点击高亮成员或拖至前排普攻':'暂无可支援成员'
-      if(payment)controls='金色为已选费用 · 点选可替换或取消'
+      if(g.phase==='main')controls=selected!==null?'点击目标位置放置，点击空白处取消':'点击或拖动手牌、Entry 至目标位置'
+      if(g.phase==='attack')controls=actions.length>1?'点击高亮成员或拖至前排攻击':'暂无可支援成员'
+      if(payment)controls=payment.pa?'选择 3 张竖置伙伴后确认攻击':'金色为已选费用 · 点选可替换或取消'
       if(g.result)controls=`<h2>${g.result.winner===0?'胜利':'败北'} · ${g.result.winner===0?'对方':'我方'}${g.result.reason}</h2><button data-go="practice">返回练习厅</button>`
     }
     const opponent=g.players[1]
     inspected??=starters[0]||p.entry||p.hand[0]
-    const picker=opening?`<dialog open class="picker" aria-label="选择起始角色">
+    const picker=opening?`<dialog class="picker" aria-label="选择起始角色">
+      <button class="dialogClose" data-go="practice" aria-label="关闭">×</button>
       <h2>选择起始角色</h2><small>选择一张费用 ≤ 2 的角色放入 Entry</small>
       <div class="options">${starters.map(c=>`<div>${face(c,`data-card="${c.key}"`)}<b>${c.cost} 费 · ${c.attack} / ${c.defense}</b></div>`).join('')}</div></dialog>`:''
     const scrollLeft=page.querySelector('.own')?.scrollLeft||0
-    page.innerHTML=`<div class="duel" aria-busy="${playing}" data-drawer="${drawer}">
-      <div class="turnBar"><strong>${g.turn?'第 '+g.turn+' 回合 · ':''}${phases[g.phase]}</strong>
+    const template=document.createElement('template')
+    template.innerHTML=`<div class="duel" aria-busy="${playing}" data-drawer="${drawer}">
+      <div class="turnBar"><strong>${g.turn?'第 '+g.turn+' 回合 · ':''}${phaseLabel}</strong>
         <button data-drawer="info">卡片详情</button><button data-drawer="log">对局记录</button>
         ${g.turn&&!g.result?'<button data-concede>认输</button>':''}<button data-go="home">保存并返回</button></div>
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
@@ -222,17 +314,32 @@ export async function practice(page,{request,art,esc,tip,active}) {
       <div class="tabletop">
         <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({length:opponent.hand},()=>`<div class="spread">${back}</div>`).join('')}</div>
         ${field(opponent)}${field(p)}
-        <div class="controls">${controls||phases[g.phase]}</div>
+        <div class="controls">${controls||phaseLabel}</div>
         <div class="grip own"><small>我方手牌 ${p.hand.length}</small>${tiles}</div>
         ${quickActions()}${picker}<dialog class="cardInfo" aria-label="卡片详情"></dialog><dialog class="pileBox" aria-label="查看区域"></dialog>
       </div>
       <aside class="chronicle"><div class="panelTitle">对局记录<button data-drawer="log">收起</button></div>
         ${g.events.slice().reverse().map(e=>`<p><b>${e.turn} · ${e.seat?'对手':'我方'}</b> ${esc(e.text)}</p>`).join('')||'<small>等待选择起始角色</small>'}</aside>
     </div>`
+    unbindDrag?.()
+    unbindDrag=null
+    patchChildren(page,template.content)
+    // Set layout variables through CSSOM, including after a keyed DOM patch.
+    for(const row of page.querySelectorAll('.reRow,.energyLane')){
+      row.style.setProperty('--gaps',Math.max(1,row.children.length-1))
+      Array.from(row.children).forEach((el,i)=>el.style.setProperty('--index',i))
+    }
     page.querySelector('.own').scrollLeft=scrollLeft
-    if(pile)showPile(pile)
+    if(opening){
+      const box=page.querySelector('.picker')
+      box.oncancel=e=>{
+        e.preventDefault()
+        box.querySelector('.dialogClose').click()
+      }
+      box.showModal()
+    }
     if(!playing&&!payment&&['main','attack'].includes(g.phase))
-      bindDrag(page.querySelector('.tabletop'),g,closeMenu,chooseAction)
+      unbindDrag=bindDrag(page.querySelector('.tabletop'),g,closeMenu,onDrop)
   }
   async function send(data){
     busy=true
@@ -242,7 +349,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       const {frames=[],...snapshot}=await request('practice','POST',data)
       final=snapshot
       if(!active())return
-      payment=selected=energy=partner=pile=inspected=menuCard=null
+      payment=selected=energy=partner=inspected=menuCard=null
       drawer=''
       if(!data.start&&frames.length){
         playing=true
@@ -270,13 +377,13 @@ export async function practice(page,{request,art,esc,tip,active}) {
   page.onkeydown=e=>{
     if(!active()||busy)return
     if(e.key==='Escape'){
-      if(page.querySelector('.cardMenu'))return closeMenu()
-      if(page.querySelector('dialog[open].cardInfo'))return
-      payment=selected=pile=null
+      if(page.querySelector('.cardMenu')){e.preventDefault();return closeMenu()}
+      if(page.querySelector('dialog[open]'))return
+      payment=selected=null
       drawer=''
       if(page.querySelector('.duel'))render()
     }
-    if(['Enter',' '].includes(e.key)&&e.target.matches('[data-target],[data-pay]')){
+    if(['Enter',' '].includes(e.key)&&e.target.matches('[data-target],[data-pay],.rebirth')){
       e.preventDefault()
       e.target.click()
     }
@@ -297,20 +404,20 @@ export async function practice(page,{request,art,esc,tip,active}) {
     if(target)return chooseAction(Number(target.dataset.target))
     if(!e.target.closest('.cardMenu'))closeMenu()
     if('drawer' in d)return toggleDrawer(d.drawer)
-    if('closepile' in d){
-      pile=null
-      return page.querySelector('.pileBox').close()
-    }
+    if('closepile' in d)return page.querySelector('.pileBox').close()
     if('view' in d){
       closeMenu()
       const dialog=page.querySelector('.cardInfo')
-      dialog.innerHTML=`<form method="dialog"><button>关闭</button></form><div class="reading">${inspect(menuCard)}</div>`
+      dialog.innerHTML=`<form method="dialog"><button class="dialogClose" aria-label="关闭">×</button></form><div class="reading">${inspect(menuCard)}</div>`
       return dialog.showModal()
     }
     if('list' in d){closeMenu();return showPile(d.list)}
     if('move' in d||'place' in d){
       selected='move' in d?'move':menuCard.key
-      return render()
+      render()
+      // Removing the menu otherwise leaves Escape outside the table's key handler.
+      page.querySelector('.face.picked')?.focus({preventScroll:true})
+      return
     }
     if('card' in d&&['energy','bonus'].includes(g.phase)){
       const key=Number(d.card),c=visible.get(key)
@@ -332,7 +439,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       return send({start:true,deck:Number(page.querySelector('select').value)})
     }
     if('action' in d)return chooseAction(Number(d.action))
-    if(selected!==null){selected=null;render()}
+    if(selected!==null&&!e.target.closest('dialog')){selected=null;render()}
   }
   lobby()
 }

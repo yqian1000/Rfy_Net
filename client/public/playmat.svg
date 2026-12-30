@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410">
+ <g transform="translate(400 -15)" fill="none" stroke="white" opacity=".18">
+  <circle r="377" stroke-width="5"/><circle r="351" stroke-width="10" stroke-dasharray="183 11 54 8"/>
+  <circle r="316" stroke-width="35" stroke-dasharray="6 16"/><circle r="290" stroke-width="6"/>
+  <circle r="256" stroke-width="37" stroke-dasharray="12 49"/><circle r="215" stroke-width="9"/>
+ </g>
+</svg>
