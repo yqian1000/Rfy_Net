@@ -7,6 +7,26 @@ const cards=Array.from({length:53},(_,id)=>({
   cost:1,attack:3,defense:5
 }))
 const game=seed=>createGame([cards,cards],seed)
+test('VA main phase exposes activation and restores a pending selection',()=>{
+  const g=start()
+  g.va=true
+  const p=g.players[g.actor]
+  g.phase='main'
+  p.entry.id='KGND/001T-011[VA]'
+  p.energy.push(...p.deck.splice(-2))
+  pick(g,'skill')
+  assert.equal(p.entry.key,g.players[g.actor].entry.key)
+  assert.equal(g.players[g.actor].entry.plus,2)
+  const u=g.players[g.actor]
+  u.entry.id='KGND/001B-037[VA]'
+  u.energy.push(...u.deck.splice(-4))
+  u.hand.push(...u.deck.splice(-2).map(c=>({...c,type:'Character'})))
+  pick(g,'skill')
+  assert.ok(g.pending)
+  const copy=JSON.parse(JSON.stringify(g))
+  step(copy);step(g)
+  assert.deepEqual(JSON.parse(JSON.stringify(g)),copy)
+})
 const step=(g,index=0)=>act(g,g.actor,g.version,index)
 const pick=(g,kind)=>step(g,choices(g).findIndex(a=>a.kind===kind))
 function start(seed=42) {

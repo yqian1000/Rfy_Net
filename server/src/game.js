@@ -1,3 +1,4 @@
+import {isVA,extras,resolve} from './va.js'
 const partner = c => c.type === 'Partner'
 const ready = c => c && !c.rest
 const slots = [0,1,2]
@@ -28,11 +29,14 @@ export function createGame(decks, seed) {
       throw Error('需要 50 张主卡、3 张伙伴和至少一张费用 ≤ 2 的角色')
     return {seat,deck,hand,entry:null,members:[null,null,null],energy:[],rebirth:[],waiting:[],retire:[],damage:0}
   })
-  return {players,seed,turn:0,actor:0,phase:'opening',events:[],version:0,result:null}
+  const va=decks.every(cards=>cards.filter(c=>!partner(c)).every(isVA))
+  return {players,va,seed,turn:0,actor:0,phase:'opening',events:[],version:0,result:null}
 }
 function starter(c) { return c.type==='Character' && c.cost<=2 }
 
 export function choices(g) {
+  if(g.result)return []
+  if(g.pending)return g.pending.labels.map((label,index)=>({kind:'answer',index,label}))
   const p=g.players[g.actor], partners=p.hand.filter(partner)
   switch(g.phase) {
     case 'opening':
@@ -43,7 +47,7 @@ export function choices(g) {
       return [null,...partners].flatMap(a=>[null,...p.hand.filter(c=>!partner(c))]
         .map(b=>({kind:'charge',partner:a?.key??null,card:b?.key??null})))
     case 'main': {
-      const actions=[{kind:'battle'}]
+      const actions=[{kind:'battle'},...g.va?extras(g,p):[]]
       const available=p.energy.filter(ready).length
       for(const c of p.hand) {
         if(c.type==='Rebirth') actions.push({kind:'set',card:c.key})
@@ -55,7 +59,7 @@ export function choices(g) {
       return actions
     }
     case 'attack': {
-      const actions=[{kind:'end'}]
+      const actions=[{kind:'end'},...g.va?extras(g,p):[]]
       const pa=p.energy.filter(c=>partner(c)&&ready(c)).length>=3
       for(const slot of slots) if(ready(p.members[slot])) {
         actions.push({kind:'attack',slot})
@@ -168,6 +172,7 @@ export function act(g,seat,version,index,emit,payment) {
   const p=g.players[seat]
   if(payment!==undefined && a.cost===undefined)throw Error('此操作无需支付能量')
   const paid=a.cost===undefined?[]:paymentCards(p,a,payment)
+  if(g.va&&!['open','bonus'].includes(a.kind))return resolve(g,a,paid,emit,{top,lose,shuffle})
   g.version++
   for(const c of paid)c.rest=true
   switch(a.kind) {
@@ -238,11 +243,13 @@ export function bot(g) {
   const list=choices(g), p=g.players[g.actor]
   const find=kind=>list.find(a=>a.kind===kind)
   let action=list[0]
+  if(g.pending)return g.pending.preferPass?list.length-1:0
   if(g.phase==='energy') {
     action=list.find(a=>a.partner!==null && a.card!==null) ??
       list.find(a=>a.partner!==null || a.card!==null) ?? action
   } else if(g.phase==='main') {
-    action=find('set') ?? find('move') ?? list.find(a=>a.kind==='play' && a.slot>=0 && !p.members[a.slot]) ?? action
+    const skill=g.va&&g.lastSkillTurn!==g.turn?find('skill'):undefined
+    action=find('set') ?? skill ?? find('move') ?? list.find(a=>a.kind==='play' && a.slot>=0 && !p.members[a.slot]) ?? action
   } else if(g.phase==='attack') {
     const d=g.players[1-g.actor]
     const lethal=p.entry.attack+d.damage>=d.entry.defense
@@ -262,5 +269,6 @@ export function view(g,seat,frame=false) {
   })
   if(frame)return structuredClone({phase,turn,actor,first,players,events:g.events.slice(-40),result})
   return {phase,version,turn,actor,first,result,players,events:g.events.slice(-40),
+    va:!!g.va,prompt:actor===seat&&!result?g.pending?.title:undefined,
     actions:actor===seat?choices(g):[],starters:phase==='opening'?g.players[seat].deck.filter(starter):[]}
 }

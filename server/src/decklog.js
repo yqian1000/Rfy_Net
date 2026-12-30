@@ -47,21 +47,21 @@ function parse(html,code){
 
 async function download(code){
   const url='https://decklog.bushiroad.com/view/'+code
+  const deadline=Date.now()+8000
   // Static and server-rendered responses can be read directly.
   try {
-    const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(6000)})
+    const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(1800)})
     if(res.ok){
       const html=await res.text()
       if(html.includes('card-view-item'))return parse(html,code)
     }
   } catch { /* A browser may use the system proxy or require client rendering. */ }
-  const deadline=Date.now()+30000
   let failure='DeckLog 需要在服务器安装 Chrome 或 Edge，或配置 DECKLOG_BROWSER。'
   for(const browser of installed){
     const remaining=deadline-Date.now()
     if(remaining<=0)break
     try{
-      const html=await render(browser,url,Math.min(remaining,15000))
+      const html=await render(browser,url,remaining)
       return parse(html,code)
     }catch(err){
       failure=err.code?'无法启动服务器浏览器，请检查安装和权限。':err.message
@@ -84,23 +84,24 @@ async function render(browser,url,timeout){
     child.once('exit',()=>{exited=true})
     let port,sequence=0,reason='服务器浏览器未能启动，请检查浏览器配置。'
     while(Date.now()<deadline && !exited){
-      await delay(200)
+      await delay(120)
       if(!socket){
         port??=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8').catch(()=>'')).split('\n')[0])||undefined
         if(!port)continue
-        const targets=await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(1200)})
+        const targets=await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(Math.max(1,Math.min(800,deadline-Date.now())))})
           .then(r=>r.json()).catch(()=>[])
-        const page=targets.find(t=>t.type==='page' && t.url===url &&
+        const page=targets.find(t=>t.type==='page' && (t.url===url || t.url===url+'/') &&
           t.webSocketDebuggerUrl?.startsWith('ws://127.0.0.1:'+port+'/devtools/page/'))
         if(!page)continue
         socket=new WebSocket(page.webSocketDebuggerUrl)
         socket.onerror=()=>{}
-        reason='DeckLog 页面未加载完成，请检查服务器网络或稍后重试。'
+        reason='DeckLog 读取超时，未取得完整的 53 张卡片，请检查服务器网络或稍后重试。'
       }
+      if(socket.readyState===WebSocket.CLOSED)throw Error('服务器浏览器连接已关闭，请重试。')
       if(socket.readyState!==WebSocket.OPEN)continue
       const id=++sequence
       const result=await new Promise(resolve=>{
-        const timer=setTimeout(()=>resolve(null),800)
+        const timer=setTimeout(()=>resolve(null),Math.min(800,deadline-Date.now()))
         socket.onmessage=event=>{
           const message=JSON.parse(event.data)
           if(message.id!==id)return
@@ -108,17 +109,23 @@ async function render(browser,url,timeout){
           resolve(message.result?.result?.value)
         }
         socket.send(JSON.stringify({id,method:'Runtime.evaluate',params:{
-          expression:"location.href === "+JSON.stringify(url)+" && document.querySelector('.card-container.card-view img.card-view-item[title]') && document.documentElement.outerHTML",
+          expression:`document.documentURI.startsWith('chrome-error://') ? 'network-error' :
+            location.origin+location.pathname.replace(/\\/$/,'') === ${JSON.stringify(url)}
+            && [...document.querySelectorAll('.card-container.card-view')]
+              .reduce((n,el)=>n+(el.querySelector('img.card-view-item[title]')?
+                Number(el.querySelector('.num')?.textContent??1):0),0)===53
+            && document.documentElement.outerHTML`,
           returnByValue:true
         }}))
       })
+      if(result==='network-error')throw Error('服务器浏览器无法连接 DeckLog，请检查网络或代理。')
       if(typeof result==='string' && result.includes('card-view-item'))return result
     }
     throw Error(reason)
   } finally {
     socket?.close()
     if(child && !exited)child.kill()
-    await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{})
+    void rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>{})
   }
 }
 

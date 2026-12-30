@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { db } from './store.js'
+import { belongsToPool } from './pool.js'
 import { importDecklog } from './decklog.js'
 import { attributes, sync } from './attributes.js'
 import { inspectDeck } from './deck-rules.js'
@@ -33,8 +34,7 @@ const series = titles.map(({titleid:id,seriesName:name,seriesIds,extraCardsNumbe
   const extras = new Set(extraCardsNumber)
   const pool = new Map()
   for (const {row,card} of catalog.values()) {
-    if (seriesIds.includes(row.workId) || row.titleIds.includes(id) || row.isCpSpecial ||
-        extras.has(card.id) || extras.has(row.originalNumber) || row.workId==='ex') pool.set(card.id,card)
+    if (belongsToPool(row,id,seriesIds,extras)) pool.set(card.id,card)
   }
   pools.set(id,pool)
   const own = [...pool.values()].filter(c=>catalog.get(c.id).row.workId===id && c.image && c.type==='Character')
@@ -131,17 +131,10 @@ export async function decks(req, url, uid, json) {
 export { read as readBody }
 
 export function practiceDeck(uid,id) {
-  let title='ba', cards
-  if(id===0) {
-    cards=['002S','004S','005SP','006S','007S','008S','009S','010S','011S','012SP','013S','093S','094S','P002PP','P003PP','P004PP']
-      .map((suffix,i)=>['BA/004B-'+suffix,i>=13?1:i===10?2:4])
-  } else {
-    if(!Number.isSafeInteger(id)) throw Error('请选择卡组')
-    const row=db.prepare('SELECT title,cards FROM decks WHERE id=? AND uid=?').get(id,uid)
-    if(!row) throw Error('卡组不存在')
-    title=row.title
-    cards=JSON.parse(row.cards)
-  }
+  if(!Number.isSafeInteger(id)||id<=0) throw Error('请选择卡组')
+  const row=db.prepare('SELECT title,cards FROM decks WHERE id=? AND uid=?').get(id,uid)
+  if(!row) throw Error('卡组不存在')
+  const {title}=row, cards=JSON.parse(row.cards)
   const pool=pools.get(title)
   const {errors}=inspectDeck(pool,cards,limits(title))
   if(errors.length) throw Error(errors.join('；'))

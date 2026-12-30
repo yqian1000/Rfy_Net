@@ -1,5 +1,12 @@
 For any game-development task, load the `router` skill first and follow the skill it points to.
 
+## 对局开发入口
+
+涉及开局、回合、战斗、卡效、练习存档或对战盘交互时，在上述路由之后读取 [rfy-practice](docs/skills/rfy-practice/SKILL.md)。这是仓库内的专项工作流程，按路径读取即可。纯登录和组卡器任务按原路由处理。
+
+- 已验收行为见 [MVP 基线](docs/MVP.md)，代码边界见 [开发地图](docs/ARCHITECTURE.md)，验证入口见 [回归清单](docs/REGRESSION.md)。
+- [PLAN.md](PLAN.md) 描述后续目标。区分已验收的本地练习能力、规则资料与规划功能，避免把未实现的卡效当成已有行为。
+
 ## UI 设计基准（2026-12-30 已验收）
 
 后续新增或调整界面，默认沿用当前网页客户端的视觉与交互方案。优先复用 `client/public/theme.css` 的变量、组件和响应式布局。官网分析 `docs/Rebirth-UI.html` 作为参考，细节有差异时以已验收的客户端为准。

@@ -59,7 +59,7 @@ function tip(text){
   toastTimer=setTimeout(()=>{if($('toast')) $('toast').textContent=''},2800)
 }
 async function request(path,method='GET',data){
-  const res=await api('/api/'+path,method,data)
+  const res=await api('/api/'+path,method,data,path==='decks/import'?AbortSignal.timeout(10000):undefined)
   if(res.status===401){location.reload();throw Error('请重新登录')}
   const result=await res.json()
   if(!res.ok) throw Error(result.error||'请求未完成')
@@ -181,6 +181,7 @@ async function go(next,source){
         const button=$('importDeck'),input=$('decklog'),status=$('importStatus')
         if(button.disabled)return
         button.disabled=input.readOnly=true
+        button.setAttribute('aria-busy','true')
         status.textContent='正在读取 DeckLog 公开卡组，请稍候…'
         try{
           const draft=await request('decks/import','POST',{code:input.value.trim()})
@@ -191,8 +192,9 @@ async function go(next,source){
           }
           await go('edit',draft)
         }catch(err){
-          if(stamp===epoch)status.textContent=err.message
+          if(stamp===epoch)status.textContent=err.name==='TimeoutError'?'DeckLog 读取超时，请重试。':err.message
         }finally{
+          button.removeAttribute('aria-busy')
           button.disabled=input.readOnly=false
         }
       }
@@ -265,14 +267,15 @@ function editor(page){
   <div class="traits">${[['normal','普通'],['block','阻挡'],['cancel','取消'],['spark','闪光']].map(([v,l])=>`<label><input type="checkbox" name="trait" value="${v}">仅${l}卡</label>`).join('')}</div>
   </details></form>
   <div id="cardTabs" role="tablist" aria-label="卡片类型">${Object.entries(types).map(([key,label])=>`<button type="button" role="tab" id="tab-${key}" aria-controls="results" data-kind="${key}">${label}<span></span></button>`).join('')}</div>
-  <div id="results" class="grid" role="tabpanel" tabindex="0"></div><div class="paging"><button id="prev">上一页</button><span id="pages"></span><button id="next">下一页</button></div></aside>
+  <div id="results" class="grid" role="tabpanel" tabindex="0"></div></aside>
   </div><dialog id="detail"><form method="dialog"><button class="close" aria-label="关闭">×</button></form><div id="detailStatus" role="status"></div><div id="mobilePreview"></div></dialog>`
   const stamp=epoch
   fitFilters()
   selected=null
-  let matches=[],p=0,kind='Character'
+  let kind='Character'
   const tabs=[...$('cardTabs').children]
-  const size=32
+  const byNumber=new Intl.Collator('ja',{numeric:true})
+  const compare=(a,b)=>(a.type==='Character'?b.cost-a.cost:0)||byNumber.compare(a.id,b.id)
   const rules=title(deck.title).rules
   function restriction(c){
     const limit=copyLimit(c,rules)
@@ -292,14 +295,6 @@ function editor(page){
     const info=c.name+' · '+c.id+(label?' · '+label:'')
     const badge=label?`<span class="limitBadge ${copyLimit(c,rules)===0?'banned':'limited'}">${label}</span>`:''
     return `<button type="button" class="tile" data-card="${esc(c.id)}" title="${esc(info)}" aria-label="${esc(info)}">${art(c.id,c.name)}${badge}</button>`
-  }
-  function showPage(){
-    const pages=Math.max(1,Math.ceil(matches.length/size))
-    $('results').innerHTML=matches.slice(p*size,(p+1)*size).map(c=>tile(c)).join('')||'<p>没有匹配的卡片</p>'
-    $('results').scrollTop=0
-    $('pages').textContent=(p+1)+' / '+pages
-    $('prev').disabled=p===0
-    $('next').disabled=p+1>=pages
   }
   let syncState='idle', syncTimer
   const normalize=value=>value.normalize('NFKC').trim().toLowerCase()
@@ -352,9 +347,9 @@ function editor(page){
       tab.querySelector('span').textContent=filtered.filter(c=>c.type===tab.dataset.kind).length
       if(active)$('results').setAttribute('aria-labelledby',tab.id)
     }
-    matches=filtered.filter(c=>c.type===kind)
-    p=0
-    showPage()
+    const matches=filtered.filter(c=>c.type===kind).sort(compare)
+    $('results').innerHTML=matches.map(tile).join('')||'<p>没有匹配的卡片</p>'
+    $('results').scrollTop=0
     if(!$('detail').open && !matches.includes(selected)){
       selected=null
       if(matches.length)preview(matches[0])
@@ -378,12 +373,6 @@ function editor(page){
       tabs[next].click()
     }
   })
-  function paginate(delta){
-    p+=delta
-    showPage()
-  }
-  $('prev').onclick=()=>paginate(-1)
-  $('next').onclick=()=>paginate(1)
   function counts(){
     const n={Character:0,Rebirth:0,Partner:0}
     for(const [id,qty] of deck.cards)n[pool.get(id).type]+=qty
@@ -397,12 +386,25 @@ function editor(page){
     $('status').title=errors.join('；')
     $('status').textContent=(errors.length?'⚠ 不符合规则':'符合规则')+' · '+(dirty||!deck.id?'未保存':'已保存')
   }
+  const stack=new ResizeObserver(entries=>{
+    if(stamp!==epoch)return stack.disconnect()
+    for(const {target:grid} of entries){
+      const target=grid.firstElementChild
+      const steps=Number(grid.style.getPropertyValue('--steps'))
+      const height=target.offsetHeight
+      grid.style.setProperty('--stride',Math.max(0,Math.min(height+3,(grid.clientHeight-height)/Math.max(1,steps)))+'px')
+    }
+  })
   function board(){
+    stack.disconnect()
     const n=counts()
     for(const k of Object.keys(types)){
       const rules=title(deck.title).rules
       $('n'+k).textContent=n[k]+({Character:' 张',Rebirth:' / '+rules.maxRebirth,Partner:' / '+rules.partners})[k]
-      $(k).innerHTML=[...deck.cards].filter(([id])=>pool.get(id).type===k).map(([id,q])=>tile(pool.get(id)).repeat(q)).join('')||'<small>尚未加入'+types[k]+'</small>'
+      $(k).style.setProperty('--steps',Math.max(0,Math.ceil(n[k]/10)-1))
+      $(k).innerHTML=[...deck.cards].filter(([id])=>pool.get(id).type===k)
+        .sort(([a],[b])=>compare(pool.get(a),pool.get(b))).map(([id,q])=>tile(pool.get(id)).repeat(q)).join('')||'<small>尚未加入'+types[k]+'</small>'
+      if(n[k])stack.observe($(k))
     }
     status()
   }

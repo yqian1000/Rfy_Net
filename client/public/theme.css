@@ -42,7 +42,7 @@ button{font-family:inherit}
 #arena .duel .quickActions button.primary,#arena .duel .controls button:last-child{
   background:var(--action);border-color:var(--action);color:white;box-shadow:none;border-radius:999px
 }
-#arena :is(.waiting,.instructions,.paging,.cardTraits,.grid>small,.grid>p){color:var(--muted)}
+#arena :is(.waiting,.instructions,.cardTraits,.grid>small,.grid>p){color:var(--muted)}
 #arena .waiting{padding:20vh 10px}
 #arena #toast:not(:empty),#detailStatus:not(:empty){background:#075e83;color:white;border-radius:16px}
 #arena .duel dialog,#account,#detail,#arena .cardMenu,.quickActions{
@@ -199,12 +199,10 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
 #arena .zone h2{color:var(--accent)}
 #arena button.tile{background:var(--wash)}
 #arena .tile:hover{outline-color:var(--blue)}
-#arena .paging button{min-height:34px}
 #arena #library input[type=checkbox]{width:17px;height:17px;padding:0}
 @media(max-width:700px){
  .workspace{gap:5px;padding:4px}
  .workspace aside,#board{border-radius:10px}
- #arena .paging button{min-height:42px}
  #arena #filters input:not([type=checkbox]){font-size:16px}
  #arena .bar button{font-size:14px}
 }
@@ -253,3 +251,31 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
 .announcement.enemy{background:linear-gradient(100deg,transparent,#a83557f7 22% 78%,transparent)}
 .orderFace.first{--light:#28aae1;--dark:#006c98}
 .orderFace.second{--light:#e9718a;--dark:#af2955}
+
+/* Ten columns. Keep the last card visible when preceding rows overlap. */
+#board{display:grid;overflow:hidden;grid-template-rows:26px minmax(0,2.8fr) repeat(2,minmax(0,1fr)) 20px}
+#board .zone{display:grid;margin:0}
+#board .grid{
+  container-type:size;overflow:clip;scrollbar-gutter:auto;padding:0;
+  grid-template-columns:repeat(10,minmax(0,1fr));gap:0 2px;
+  grid-auto-rows:var(--stride,auto)
+}
+#arena #board .tile{width:min(100%,calc(70cqh / (1 + var(--steps) * .12)));justify-self:center}
+#board .tile:focus-visible{z-index:1}
+#decklogForm:has([aria-busy=true]) #importStatus{color:var(--blue)}
+#importDeck[aria-busy=true]::before{content:"";display:inline-block;width:1em;height:1em;margin-right:6px;vertical-align:middle;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+ #importDeck[aria-busy=true]::before{animation:deckSpin .7s linear infinite}
+}
+@keyframes deckSpin{to{transform:rotate(1turn)}}
+@media(max-width:700px),(max-height:600px){
+ #board{gap:3px;padding:3px;grid-template-rows:22px minmax(0,2fr) repeat(2,minmax(0,1fr))}
+ #board .instructions{display:none}
+ #board .zone{padding:1px 4px;grid-template-rows:18px minmax(0,1fr)}
+ #arena #board h2{font-size:13px;margin:0}
+ #arena #board small{padding:0}
+ .workspace{grid-template-rows:minmax(285px,42%) minmax(288px,1fr);overflow:auto}
+}
+@media(min-width:701px),(max-height:470px) and (orientation:landscape){
+ .workspace{grid-template-rows:minmax(0,1fr)}
+}

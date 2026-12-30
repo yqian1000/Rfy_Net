@@ -71,7 +71,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       .slice(0,a.cost).map(c=>c.key)
     if(ready.length===a.cost)return submit(index,keys)
     selected=a.kind==='move'?'move':a.card
-    payment={index,cost:a.cost,keys,slot:a.slot}
+    payment={index,cost:a.cost,keys,slot:a.slot,skill:a.kind==='skill'}
     render()
   }
   function togglePay(key){
@@ -94,10 +94,15 @@ export async function practice(page,{request,art,esc,tip,active}) {
     confirm.textContent=`${payment.pa?'攻击':'支付'} ${keys.length} / ${cost}`
   }
   function quickActions(){
+    const skills=g.actions.filter(a=>a.label&&(a.kind!=='skill'||['waiting','rebirth'].includes(a.zone)))
+    if(!payment&&skills.length)return `<div class="quickActions vaChoices" role="group" aria-label="卡片效果">
+      ${g.prompt?`<strong>${esc(g.prompt)}</strong>`:''}
+      ${skills.map(a=>`<button class="primary" data-action="${g.actions.indexOf(a)}">${esc(a.label)}${a.cost?' · '+a.cost+' 能量':''}</button>`).join('')}
+    </div>`
     if(playing||g.result)return ''
     if(payment){
-      const {cost,keys,slot,pa}=payment
-      return `<div class="quickActions"><span>${pa?'选择竖置伙伴':(slot<0?'前排':'后排 '+(slot+1))+' · 点选能量或伙伴'}</span>
+      const {cost,keys,slot,pa,skill}=payment
+      return `<div class="quickActions"><span>${skill?'发动效果 · 选择能量':pa?'选择竖置伙伴':(slot<0?'前排':'后排 '+(slot+1))+' · 点选能量或伙伴'}</span>
         <button class="primary" data-confirm ${keys.length===cost?'':'disabled'}>${pa?'攻击':'支付'} ${keys.length} / ${cost}</button><button data-cancel>取消</button></div>`
     }
     if(g.phase==='bonus'&&g.actor===0){
@@ -252,7 +257,8 @@ export async function practice(page,{request,art,esc,tip,active}) {
         el.classList.add('supporting')
         options.push(action(a,a.kind==='pa'?'支援 · 伙伴攻击':'支援 · 普通攻击'))
       }
-      options.push('<button disabled title="暂未开放">发动效果</button>')
+      const skill=g.actions.find(a=>a.kind==='skill'&&a.source===c.key)
+      if(skill)options.push(action(skill,'发动效果'))
     }
     showMenu(el,options)
   }
@@ -270,12 +276,13 @@ export async function practice(page,{request,art,esc,tip,active}) {
         {duration:250,easing:'cubic-bezier(.33,1,.68,1)'})
   }
   function lobby(){
+    const ready=decks.some(d=>!d.errors.length)
     page.innerHTML=`<section class="shelf"><h1>AI 对战</h1>
-    <p>双方使用同一套卡组，分别洗牌。所有卡片均无效果，练习不计战绩。</p>
+    <p>双方使用同一套卡组，分别洗牌。新局主卡全部属于 VA 时启用卡片效果，练习不计战绩。</p>
     <div class="line">${g?'<button data-resume>'+(g.result?'查看上局结果':'继续第 '+g.turn+' 回合')+'</button>':''}
-    <select aria-label="练习卡组"><option value="0">预设练习卡组 · BA</option>
+    <select aria-label="练习卡组">${ready?'':'<option disabled selected>请先完成一套卡组</option>'}
     ${decks.map(d=>`<option value="${d.id}" ${d.errors.length?'disabled':''}>${esc(d.name)}${d.errors.length?'（构筑未完成）':''}</option>`).join('')}</select>
-    <button class="primary" data-start>开始新对局</button></div></section>`
+    <button class="primary" data-start ${ready?'':'disabled'}>开始新对局</button>${ready?'':'<button data-go=hub>卡组构筑</button>'}</div></section>`
   }
   function render(){
     const p=g.players[0], actions=g.actions
@@ -311,7 +318,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
         <button data-drawer="info">卡片详情</button><button data-drawer="log">对局记录</button>
         ${g.turn&&!g.result?'<button data-concede>认输</button>':''}<button data-go="home">保存并返回</button></div>
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
-        <div class="reading">${inspect(inspected)}</div><small>练习模式 · 不发动卡片效果</small></aside>
+        <div class="reading">${inspect(inspected)}</div><small>练习模式 · ${g.va?'VA 卡片效果已启用':'无效果'}</small></aside>
       <div class="tabletop">
         <div class="matBackdrop" aria-hidden="true"></div>
         <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({length:opponent.hand},()=>`<div class="spread">${cardBack(1)}</div>`).join('')}</div>
@@ -340,7 +347,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       }
       box.showModal()
     }
-    if(!playing&&!payment&&['main','attack'].includes(g.phase))
+    if(!playing&&!payment&&!g.prompt&&['main','attack'].includes(g.phase))
       unbindDrag=bindDrag(page.querySelector('.tabletop'),g,closeMenu,onDrop)
   }
   async function send(data){
@@ -358,7 +365,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
         closeMenu()
         page.querySelectorAll('.tabletop dialog').forEach(d=>d.close())
         await playFrames(page,g,frames,phases,frame=>{
-          g={...frame,actions:[],starters:[],details:snapshot.details}
+          g={...frame,va:snapshot.va,actions:[],starters:[],details:snapshot.details}
           render()
         },active)
       }

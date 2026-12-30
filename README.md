@@ -1,6 +1,13 @@
 # Rfy_Net
 
-阶段 0 提供本地卡池、规则快照和只读数据服务。首版 MVP 优先交付登录与卡组构筑，验收后进入核心游戏规则开发。详见 [PLAN.md](PLAN.md)。
+纯网页卡牌对战项目。已验收无效果练习对局和网页 UI。登录后进入「AI 对战」，选择已保存的完整卡组即可体验完整对局。当前练习不计战绩，尚未开放真人房间、排位或卡片能力结算。
+
+| 需要了解 | 入口 |
+| --- | --- |
+| 玩法、规则简化和验收范围 | [MVP 基线](docs/MVP.md) |
+| 代码入口、数据流和扩展点 | [开发地图](docs/ARCHITECTURE.md) · [练习 API](server/README.md) |
+| 启动后如何验证 | [自动测试与手动回归](docs/REGRESSION.md) |
+| 后续开发 | [路线图](PLAN.md) · [项目约定](AGENTS.md) · [对局开发流程](docs/skills/rfy-practice/SKILL.md) |
 
 ## 本地启动
 
@@ -58,7 +65,7 @@ node tools/catalog.mjs --serve
 
 单次盘点使用 `node tools/catalog.mjs`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
 
-当前快照需要完整的 44 个 data 子目录。初始提交 49b6f6a 仅含 ag，其余 43 个目录仍在本地。仅克隆该提交无法复现完整清单。请保持 vα 目录中的希腊字母 α 和图片文件名大小写。
+当前仓库已跟踪 44 个系列的数据文件。首次克隆请确认 Git LFS 已拉取卡图，保留 vα 目录中的希腊字母 α 和图片文件名大小写。
 
 ## 数据约定
 
@@ -86,14 +93,14 @@ node tools/catalog.mjs --serve
 
 登录后进入首页，打开卡组构筑，选择我的卡组列表或新建卡组。新建时可搜索系列名称与代号，也可输入日本站 DeckLog 公开代码（如 `4RXUN`）或完整分享链接。导入后自动匹配系列并打开草稿，点击保存才写入个人卡组。
 
-登录后的 `POST /api/decks/import` 接收 `{"code":"4RXUN"}`。服务器须能访问 decklog.bushiroad.com，动态页面需要本机安装 Chrome、Edge 或 Chromium，可通过环境变量 `DECKLOG_BROWSER` 指定浏览器可执行文件的绝对路径。成功读取的卡表缓存 5 分钟。缺少本地卡号、无法匹配系列或未读到 50 张主卡和 3 张伙伴卡时会停止导入并提示。
+登录后的 `POST /api/decks/import` 接收 `{"code":"4RXUN"}`。服务器须能访问 decklog.bushiroad.com，动态页面需要本机安装 Chrome、Edge 或 Chromium，可通过环境变量 `DECKLOG_BROWSER` 指定浏览器可执行文件的绝对路径。在线抓取共用约 8 秒，客户端 10 秒超时。成功读取的卡表缓存 5 分钟。缺少本地卡号、无法匹配系列或未读到 50 张主卡和 3 张伙伴卡时会停止导入并提示。
 
 桌面端悬停预览，点击卡库加一张，点击已选卡减一张。手机端点击卡片后通过详情框的加减按钮编辑。名字、卡片编号、特征和效果文本均支持包含匹配，忽略大小写和全半角差异。卡库默认显示成员卡，切换到 Rebirth 卡或伙伴卡时保留筛选条件，各页签显示匹配数量。重置后回到成员卡。攻防与费用可只填一端。普通卡排除阻挡、取消与闪光。多选能力时取并集，其他条件同时满足。
 
-主卡组含角色和 Rebirth，最多 50 张，同名最多 4 张，Rebirth 最多 8 张。伙伴另存最多 3 张。允许保存未满数量的草稿。服务端按当前用户管理卡组，支持 GET、POST /api/decks 和 PUT、DELETE /api/decks/:id，更新和删除须携带 version。数量已齐只代表 50+3，正式比赛准入和特殊限制仍待核对。
+主卡组含角色和 Rebirth，最多 50 张，同名最多 4 张，Rebirth 最多 8 张。伙伴可跨系列选择，另存最多 3 张。允许保存未满数量的草稿。服务端按当前用户管理卡组，支持 GET、POST /api/decks 和 PUT、DELETE /api/decks/:id，更新和删除须携带 version。数量已齐只代表 50+3，正式比赛准入和特殊限制仍待核对。
 
 ## 技术决策
 
 - 前端用原生 HTML、CSS 和 ES modules。PC 与手机共用协议和视图状态，所有拖动操作提供点击入口。
-- Node.js 24 使用内置 HTTP、fetch、crypto 和 node:sqlite。API 服务独立于静态网页。后续对局规则使用独立 JavaScript 模块，实时通信采用 WebSocket。
+- Node.js 24 使用内置 HTTP、fetch、crypto 和 node:sqlite。API 服务独立于静态网页。练习对局使用独立规则模块和 HTTP 请求，WebSocket 属于后续真人联机规划。
 - 未来 Unity 原生客户端复用后端玩家身份和业务 API。登录需另接系统浏览器授权与一次性凭据兑换，不能依赖浏览器 Cookie 自动传给原生应用。客户端不保存平台密钥。

@@ -11,7 +11,7 @@ export async function practice(req,uid,json) {
   const row=db.prepare('SELECT state FROM practice WHERE uid=?').get(uid)
   let g=row && JSON.parse(row.state)
   const frames=[]
-  const emit=(kind,target)=>frames.push({...view(g,0,true),kind,target})
+  const emit=(kind,target,state=g)=>frames.push({...view(state,0,true),kind,target})
   if(req.method==='POST') {
     try {
       if(body?.start===true) {
