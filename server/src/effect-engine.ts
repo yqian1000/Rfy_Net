@@ -1,4 +1,5 @@
 import type { Game, Side, Piece, Emit, Action } from './game.ts'
+import type { Eligible } from './effect-selectors.ts'
 export type Maybe = Piece | null | undefined
 export type Trigger = [Side, Piece, string, (Piece | number | null)?, Piece?]
 export type Destination = 'deck' | 'entry' | 'energy' | 'hand' | 'waiting' | 'retire' | 'rebirth' | 'bottom'
@@ -17,6 +18,18 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     queue: Trigger[] = []
   const prompts = !g.pending || g.pending.prompts === true
   const fieldPrompts = !g.pending || g.pending.fieldPrompts === true
+
+  // Only the first optional target commits a direct ability. Replaying a saved
+  // command walks the same choices and suppresses previously emitted frames.
+  let pendingStart: (() => void) | undefined
+  function onChoice(start: () => void, run: () => void) {
+    pendingStart = start
+    try {
+      run()
+    } finally {
+      pendingStart = undefined
+    }
+  }
   let cursor = 0
   function frame(kind: string, target?: unknown) {
     if (cursor === answers.length) emit?.(kind, target, s)
@@ -31,6 +44,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     preferPass = false,
     response = '',
     ability: Action['ability'] = null,
+    hideEnergy = false,
   ): T | undefined {
     if (!options.length) return
     if (
@@ -44,10 +58,10 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
       return options[0]
     const labels = options.map((x) => {
       if (typeof x === 'string') return x
-      const zone = other(p).energy
+      const zone = (hideEnergy ? p : other(p)).energy
       if (zone.includes(x) && x.type !== 'Partner')
         return (
-          '对方盖放能量 ' +
+          (hideEnergy ? '己方盖放能量 ' : '对方盖放能量 ') +
           (zone.filter((c) => c.type === 'Character' || c.type === 'Rebirth').indexOf(x) + 1)
         )
       const slot = p.members.indexOf(x)
@@ -60,7 +74,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     if (cursor === answers.length) {
       const candidates = options.map((x) => {
         if (typeof x === 'string') return null
-        if (other(p).energy.includes(x) && x.type !== 'Partner') return { hidden: true }
+        if ((hideEnergy ? p : other(p)).energy.includes(x) && x.type !== 'Partner') return { hidden: true }
         const field = s.players.some((u) => u.entry === x || u.members.includes(x))
         return { key: x.key, id: x.id, name: x.name, type: x.type, field, mask: !!x.mask }
       })
@@ -81,7 +95,14 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
       s.actor = p.seat
       throw pause
     }
-    return options[answers[cursor++]]
+
+    const selected = options[answers[cursor++]]
+    if (optional && selected !== undefined && pendingStart) {
+      const start = pendingStart
+      pendingStart = undefined
+      start()
+    }
+    return selected
   }
   function execute(command: () => void, refresh: (g: Game) => void) {
     try {
@@ -95,7 +116,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     Object.assign(g, s)
     emit?.('step')
   }
-  return { s, P, D, a, keys, ask, queue, prompts, frame, other, log, execute }
+  return { onChoice, s, P, D, a, keys, ask, queue, prompts, frame, other, log, execute }
 }
 export type Session = ReturnType<typeof beginCommand>
 export function nextTrigger(
@@ -117,29 +138,67 @@ export function nextTrigger(
 
 export type Step<C> = (context: C) => unknown
 
+// Independent clauses continue after a short result. Pauses, game end and errors propagate.
+export function sequence<C>(...steps: Step<C>[]): Step<C> {
+  return (ctx) => {
+    for (const step of steps) step(ctx)
+  }
+}
+
 // Registry entries contain code only. Suspensions persist the command and answers, never closures.
 export class EffectRegistry<C> {
-  private readonly programs = new Map<string, readonly Step<C>[]>()
+  private readonly programs = new Map<string, Step<C>>()
   register(keys: string, ...steps: Step<C>[]) {
     if (!steps.length) throw Error('空效果')
     const ids = keys.split(' ')
     if (new Set(ids).size !== ids.length || ids.some((id) => !id || this.programs.has(id)))
       throw Error('重复或无效能力 ' + keys)
-    for (const id of ids) this.programs.set(id, steps)
+    const program = sequence(...steps)
+    for (const id of ids) this.programs.set(id, program)
   }
   has(key: string) {
     return this.programs.has(key)
   }
   resolve(key: string, context: C) {
-    const steps = this.programs.get(key)
-    if (!steps) throw Error('未配置能力 ' + key)
-    for (const step of steps) step(context)
+    const program = this.programs.get(key)
+    if (!program) throw Error('未配置能力 ' + key)
+    program(context)
   }
 }
 
 export function when<C>(condition: (ctx: C) => boolean, ...steps: Step<C>[]): Step<C> {
+  const run = sequence(...steps)
   return (ctx) => {
-    if (condition(ctx)) for (const step of steps) step(ctx)
+    if (condition(ctx)) run(ctx)
+  }
+}
+
+export interface StepResult {
+  readonly requested: number
+  readonly affected: number
+}
+type CountedStep<C> = (ctx: C) => StepResult
+
+// Resolve the prerequisite exactly once per replay. Its result belongs only to
+// this clause, so nested abilities and later independent steps cannot reuse it.
+export function after<C>(
+  prerequisite: CountedStep<C>,
+  requirement: 'all' | 'any',
+  ...dependent: Step<C>[]
+): Step<C> {
+  const run = sequence(...dependent)
+  return (ctx) => {
+    const { requested, affected } = prerequisite(ctx)
+    if (affected > 0 && (requirement === 'any' || affected === requested)) run(ctx)
+  }
+}
+
+function counted<C>(count: number | ((ctx: C) => number), applyOne: (ctx: C) => boolean): CountedStep<C> {
+  return (ctx) => {
+    const requested = typeof count === 'number' ? count : count(ctx)
+    let affected = 0
+    while (affected < requested && applyOne(ctx)) affected++
+    return { requested, affected }
   }
 }
 
@@ -187,12 +246,16 @@ export const effects = {
     (ctx) => {
       for (const card of select(ctx)) if (card) card.rest = false
     },
-  remove:
-    <C extends Operations>(count: number | ((ctx: C) => number), select: (ctx: C) => Maybe): Step<C> =>
-    (ctx) => {
-      const limit = typeof count === 'number' ? count : count(ctx)
-      for (let i = 0; i < limit; i++) if (!ctx.kill(select(ctx))) break
-    },
+  remove: <C extends Operations>(count: number | ((ctx: C) => number), select: (ctx: C) => Maybe) =>
+    counted<C>(count, (ctx) => {
+      const target = select(ctx)
+      return !!target && !!ctx.kill(target)
+    }),
+  discardOne: <C extends Operations>(select: (ctx: C) => Maybe) =>
+    counted<C>(1, (ctx) => {
+      const target = select(ctx)
+      return !!target && !!ctx.discard(target)
+    }),
 }
 
 export interface Aura {
@@ -216,6 +279,8 @@ export interface Context
   e: Maybe
   r: number
   behind: boolean
+  eligible: Eligible
+  pickCost: (cards: Piece[], optional?: boolean) => Piece | undefined
   own: (optional?: boolean) => Maybe
   enemy: (optional?: boolean, list?: Maybe[]) => Maybe
   pay: (n: number) => boolean
@@ -232,12 +297,30 @@ export interface Context
   remove: (player: Side, c: Maybe) => void
   targets: (player: Side, list: Maybe[], character?: boolean) => Piece[]
   yes: (player: Side, title: string) => boolean
+
+  optionalSlot: (empty: boolean, rest?: boolean) => void
+  hasSpark: (card: Piece) => boolean
+  sparkKeys: (original: Piece) => string[]
+  enqueueSpark: (p: Side, c: Piece, original?: Piece, key?: string) => void
   mode?: string
   modes: string[]
   refresh: (game: Game) => void
 }
 
-type Hooks = Pick<Context, 'draw' | 'move' | 'place' | 'remove' | 'targets' | 'yes' | 'refresh'> & {
+type Hooks = Pick<
+  Context,
+  | 'eligible'
+  | 'sparkKeys'
+  | 'enqueueSpark'
+  | 'hasSpark'
+  | 'draw'
+  | 'move'
+  | 'place'
+  | 'remove'
+  | 'targets'
+  | 'yes'
+  | 'refresh'
+> & {
   top: (game: Game, player: Side) => Piece
 }
 export function createContext(
@@ -261,21 +344,33 @@ export function createContext(
     e = p.entry,
     r = p.retire.length,
     behind = r > d.retire.length
+  const { eligible } = hooks
   const pick = <T extends Piece | string>(l: (T | null | undefined)[], opt = false, t = '选择目标') =>
     ask(
       p,
       c.name + ' · ' + t,
-      l.filter((x): x is T => !!x),
+      l.filter((x): x is T => !!x && (typeof x === 'string' || eligible(x))),
       opt,
     )
+  const pickCost = (cards: Piece[], optional = false) => ask(p, c.name + ' · 选择费用', cards, optional)
   const own = (opt = false) => pick(mem(p), opt),
-    enemy = (opt = false, l: Maybe[] = mem(d)) => pick(targets(d, l, ch(c)), opt)
+    enemy = (opt = false, l: Maybe[] = mem(d)) =>
+      ask(
+        p,
+        c.name + ' · 选择目标',
+        targets(
+          d,
+          l.filter((x) => x && eligible(x)),
+          ch(c),
+        ),
+        opt,
+      )
   const discard = (x: Maybe) => move(p, x, 'waiting'),
     kill = (x: Maybe) => move(d, x, 'waiting'),
     revive = (opt = false) => place(p, pick(w.filter(ch), opt))
   const pay = (n: number) => {
     if (p.energy.filter((x) => !x.rest).length < n || !yes(p, '支付 ' + n + ' 能量？')) return false
-    while (n--) pick(p.energy.filter((x) => !x.rest))!.rest = true
+    while (n--) pickCost(p.energy.filter((x) => !x.rest))!.rest = true
     return true
   }
   const reveal = (u: Side, n: number) => {
@@ -305,6 +400,8 @@ export function createContext(
     e,
     r,
     behind,
+    eligible,
+    pickCost,
     pick,
     own,
     enemy,
@@ -325,6 +422,15 @@ export function createContext(
     yes,
     frame,
     log,
+
+    sparkKeys: hooks.sparkKeys,
+    enqueueSpark: hooks.enqueueSpark,
+    hasSpark: hooks.hasSpark,
+    optionalSlot(empty, rest = false) {
+      const slots = p.members.flatMap((m, i) => (empty && m ? [] : ['成员 ' + (i + 1)]))
+      const selected = ask(p, c.name + ' · 选择成员位', slots, true)
+      if (selected) place(p, c, empty, rest, Number(selected.slice(-1)) - 1)
+    },
     mode,
     modes,
     refresh,
@@ -356,6 +462,7 @@ export function emitActivation(frame: Session['frame'], p: Side, c: Piece, origi
 }
 
 interface Activation {
+  direct?: boolean
   once: boolean
   manual: boolean
   spark: boolean
@@ -375,19 +482,29 @@ export function resolveAbility(
   const { s, frame, ask, log, prompts } = session
   const { once, modes, manual, spark, line, info } = definition
   if (once && c.used === s.turn) return
-  let mode
+  let mode: string | undefined
   // Manual skills are confirmed before payment. Legacy snapshots retain their answer order.
-  if (!manual) {
+  if (!manual && !definition.direct) {
     if (prompts && p.seat === 0 && info) {
       mode = ask(p, c.name, modes.length ? modes : ['发动'], info.optional, false, '', info)
       if (!mode) return
     } else if (once && !hooks.yes(p, '发动 ' + c.name + '？')) return
   }
-  if (once) c.used = s.turn
-  emitActivation(frame, p, c, original, line)
-  log(p, '发动 · ' + c.name)
+
+  const start = () => {
+    if (once) c.used = s.turn
+    emitActivation(frame, p, c, original, line)
+    log(p, '发动 · ' + c.name)
+  }
+  const run = () => programs.resolve(k, createContext(session, hooks, p, c, k, reference, mode, modes))
+  if (definition.direct) {
+    if (spark && cancel(p, c)) return
+    session.onChoice(start, run)
+    return
+  }
+  start()
   if (spark && cancel(p, c)) return
-  programs.resolve(k, createContext(session, hooks, p, c, k, reference, mode, modes))
+  run()
 }
 
 export type AuraRule = (game: Game, owner: Side, source: Piece) => Aura | undefined

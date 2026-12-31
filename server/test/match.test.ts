@@ -18,6 +18,15 @@ const deck = [
     .slice(0, 3)
     .map(card),
 ]
+test('a catalog trait containing punctuation stays a single attribute', async () => {
+  const { attributes } = await import('../src/attributes.ts')
+  const pool: import('../src/types.ts').Row[] = JSON.parse(
+    readFileSync(new URL('../data/gp/cards.json', import.meta.url), 'utf8'),
+  )
+  const row = pool.find((x) => x.cardNumber === 'BD/001B-061')!
+  assert.deepEqual(attributes(row), ['ハロー、ハッピーワールド！', '音楽'])
+})
+
 test('two-seat VA projection, stale action isolation and verified archive', () => {
   let g = startMatch([deck, deck], 123)
   const id = g.id

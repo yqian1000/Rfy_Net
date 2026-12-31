@@ -8,6 +8,7 @@ export interface Definition {
 }
 export interface Piece extends Definition {
   key: number
+  readyOnAttack?: number
   rest?: boolean
   mask?: [number, number, number]
   used?: number
@@ -70,6 +71,7 @@ export interface Action {
 export interface Game {
   id?: string
   players: Side[]
+  directChoices?: boolean
   va: boolean
   seed: number
   version: number
@@ -156,7 +158,7 @@ export function createGame(decks: Definition[][], seed: number): Game {
     }
   })
   const va = decks.every((cards) => cards.filter((c) => !partner(c)).every(isVA))
-  return { players, va, seed, turn: 0, actor: 0, phase: 'opening', events: [], version: 0, result: null }
+  return { players, va, ...(va ? { directChoices: true } : {}), seed, turn: 0, actor: 0, phase: 'opening', events: [], version: 0, result: null }
 }
 function starter(c: Piece) {
   return c.type === 'Character' && c.cost <= 2

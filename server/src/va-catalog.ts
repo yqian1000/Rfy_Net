@@ -4,6 +4,7 @@ export interface Print extends Omit<import('./game.ts').Definition, 'id'> {
   entityNumber: string
   effect: string
   titleIds: string[]
+  attributes?: string[] | null
 }
 const prints: Print[] = JSON.parse(readFileSync(new URL('../data/va/cards.json', import.meta.url), 'utf8'))
 export const db = new Map(prints.filter((c) => c.titleIds.includes('va')).map((c) => [c.cardNumber, c]))

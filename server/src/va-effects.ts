@@ -1,9 +1,9 @@
 import { lv, ch, re, energy, mem, board, named, distinct, spark, chOrRe } from './effect-selectors.ts'
-import { id } from './va-catalog.ts'
 
 import type { Piece } from './game.ts'
 import {
   EffectRegistry,
+  after,
   effects,
   when,
   type Aura,
@@ -28,8 +28,36 @@ export const cancels = new Map<string, 'characterSpark' | 'sparkOrCancel'>([
   ['101', 'sparkOrCancel'],
 ])
 
+// Optional target or payment comes first. Other effects still require their own confirmation.
+export const directTargets = new Set([
+  's15',
+  '59',
+  's54',
+  '4',
+  '16',
+  's26',
+  's34',
+  's61',
+  's65',
+  's98',
+  's100',
+  '97',
+  's5',
+  's7',
+  's8',
+  's33',
+  's42',
+  's48',
+  's56',
+  'sT9',
+  's63',
+  's76',
+  '2b',
+  '18',
+])
 export const programs = new EffectRegistry<Context>()
 const removeMember = effects.remove<Context>(1, (ctx) => ctx.enemy())
+const discardMember = effects.discardOne<Context>(({ own }) => own(true))
 const waitingBonus = ({ p }: Operations) => p.waiting.length >> 1
 const energyBonus = ({ p }: Operations) => energy(p).length
 const entry = ({ p }: Operations) => p.entry
@@ -62,8 +90,9 @@ programs.register(
 
 programs.register(
   's48',
-  when<Context>(
-    ({ discard, own }) => !!discard(own(true)),
+  after<Context>(
+    discardMember,
+    'all',
     effects.draw(),
     effects.buff(waitingBonus, waitingBonus),
   ),
@@ -81,7 +110,8 @@ programs.register('s5', ({ p, c, pick, discard, place }) => {
   if (discard(pick(energy(p), true))) place(p, c)
 })
 
-programs.register('s15', ({ p, c, place, yes, mode }) => {
+programs.register('s15', ({ s, p, c, place, yes, mode, optionalSlot }) => {
+  if (s.directChoices) return optionalSlot(true)
   if (p.members.includes(null) && (mode || yes(p, '移至空席？'))) place(p, c, true)
 })
 
@@ -148,7 +178,7 @@ programs.register('s54', ({ P, D, c, buff, move, ask }) => {
 
 programs.register(
   's56 sT9',
-  when<Context>(({ discard, own }) => !!discard(own(true)), effects.buff(0, 2)),
+  after<Context>(discardMember, 'all', effects.buff(0, 2)),
 )
 
 programs.register('s61', ({ p, pick, own, move, place }) => {
@@ -171,20 +201,17 @@ programs.register(
   when<Context>(({ w }) => w.length >= 7, removeMember),
 )
 
-programs.register('s65', ({ p, d, pick, enemy, kill, move, targets }) => {
-  let x: Maybe
-  if (
-    kill(
-      enemy(
-        true,
-        mem(d).filter((z) => z.rest),
-      ),
-    )
-  ) {
-    x = pick([...mem(p), ...targets(d, mem(d))])
-    move(x && mem(p).includes(x) ? p : d, x, 'waiting')
-  }
-})
+programs.register(
+  's65',
+  after<Context>(
+    effects.remove<Context>(1, ({ d, enemy }) => enemy(true, mem(d).filter((z) => z.rest))),
+    'all',
+    ({ p, d, pick, move, targets }) => {
+      const x = pick([...mem(p), ...targets(d, mem(d))])
+      move(x && mem(p).includes(x) ? p : d, x, 'waiting')
+    },
+  ),
+)
 
 programs.register('s74', ({ p, d, c, reveal, buff, move }) => {
   let l: Piece[], n: number
@@ -361,8 +388,8 @@ programs.register('a57w', ({ p, c, w, place }) => {
   if (w.length >= 18) place(p, c, true)
 })
 
-programs.register('a68', ({ s, p, e, queue }) => {
-  if (spark(e)) queue.push([p, e!, 's' + id(e)])
+programs.register('a68', ({ p, e, enqueueSpark, hasSpark }) => {
+  if (e && hasSpark(e)) enqueueSpark(p, e)
 })
 
 programs.register('a69', ({ p, c, revive, move }) => {
@@ -390,7 +417,7 @@ programs.register('a84', ({ s, p, d, h, pick, enemy, place }) => {
   for (const z of [enemy(), pick(energy(d))]) if (z) z.freeze = s.turn + 1
 })
 
-programs.register('a94', ({ s, p, e, pick, discard, reveal, remove, queue }) => {
+programs.register('a94', ({ s, p, e, pick, discard, reveal, remove, enqueueSpark, hasSpark }) => {
   let x: Maybe, y: Maybe, l: Piece[]
   l = reveal(p, 2)
   x = pick(l, true)
@@ -405,9 +432,9 @@ programs.register('a94', ({ s, p, e, pick, discard, reveal, remove, queue }) => 
       remove(p, z)
       ;(e!.souls ??= []).push(z)
     } else discard(z)
-  l = l.filter((z) => (z === x || z === y) && spark(z))
+  l = l.filter((z) => (z === x || z === y) && hasSpark(z))
   while ((x = pick(l, true, '发动魂闪光'))) {
-    queue.push([p, e!, 's' + id(x), null, x])
+    enqueueSpark(p, e!, x)
     l.splice(l.indexOf(x), 1)
   }
 })
@@ -439,7 +466,8 @@ programs.register('2b', ({ p, c, w, pick, discard, place }) => {
   if (discard(pick(energy(p), true)) && w.includes(c)) place(p, c, true)
 })
 
-programs.register('4', ({ p, c, w, place, yes, mode }) => {
+programs.register('4', ({ s, p, c, w, place, yes, mode, optionalSlot }) => {
+  if (s.directChoices && w.includes(c)) return optionalSlot(false, true)
   if (w.includes(c) && (mode || yes(p, '横置登场？'))) place(p, c, false, true)
 })
 
@@ -545,10 +573,16 @@ programs.register('53', ({ p, c, w, pick, move, yes }) => {
   }
 })
 
-programs.register('59', ({ p, ref, w, h, behind, pick, move, place, yes }) => {
-  place(p, pick(h.filter(ch), true))
-  if (behind && ref && w.includes(ref) && yes(p, '回收 ' + ref.name + '？')) move(p, ref, 'hand')
-})
+// Q235: the recovery is independent of whether a character was placed.
+programs.register(
+  '59',
+  ({ p, h, pick, place }) => place(p, pick(h.filter(ch), true)),
+  ({ s, p, ref, w, behind, pick, move, yes }) => {
+    if (!behind || !ref || !w.includes(ref)) return
+    if (s.directChoices) move(p, pick([ref], true), 'hand')
+    else if (yes(p, '回收 ' + ref.name + '？')) move(p, ref, 'hand')
+  },
+)
 
 programs.register('70', ({ p, c, w, e, pick, buff, move, place, yes }) => {
   if (yes(p, '回牌底发动？')) {
@@ -574,7 +608,7 @@ programs.register('73', ({ P, D, p, revive, pay, reveal, move, ask }) => {
 programs.register('80', effects.buff(1, 0, entry))
 
 programs.register('81', ({ c, ref }) => {
-  if (named(ref, '瑚太朗 ポチ 小鳥 篝')) c.hit = (c.hit || 0) + 3
+  if (named(ref, '瑚太朗', 'ポチ', '小鳥', '篝')) c.hit = (c.hit || 0) + 3
 })
 
 programs.register('89', ({ s, d, pick }) => {

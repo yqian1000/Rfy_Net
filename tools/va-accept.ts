@@ -8,6 +8,8 @@ const files = [
   'server/src/match.ts',
   'server/src/va.ts',
   'server/src/effect-engine.ts',
+  'server/src/effect-templates.ts',
+  'server/test/effect-templates.test.ts',
   'server/src/effect-selectors.ts',
   'server/src/va-effects.ts',
   'server/test/effect-engine.test.ts',

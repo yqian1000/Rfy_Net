@@ -170,7 +170,8 @@ const server = createServer(async (req, res) => {
       const test = fixture(),
         [p, d] = test.players
       d.members = [d.deck.pop()!, d.deck.pop()!, null]
-      const row = rows.find((c) => c.entityNumber === 'KGND/001B-035')!
+      const optional = data.fieldTest === 'optional'
+      const row = rows.find((c) => c.entityNumber === (optional ? 'KGND/001B-034' : 'KGND/001B-035'))!
       Object.assign(p.deck.at(-1)!, card(row))
       act(
         test,
@@ -178,7 +179,7 @@ const server = createServer(async (req, res) => {
         test.version,
         choices(test).findIndex((a) => a.kind === 'move'),
       )
-      act(test, 0, test.version, 0)
+      if (!optional) act(test, 0, test.version, 0)
       const pending = structuredClone({ ...view(test, 0), id: 'field', details: {} })
       return res.end(JSON.stringify([pending, await execute(test, 1)]))
     }

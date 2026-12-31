@@ -146,6 +146,10 @@ test('all VA spark and activation routes including parallel prints', () => {
         p = g.players[0],
         c = card(row)
       if (line.startsWith('【スパーク】')) {
+        if (row.entityNumber === 'KGND/001B-015') p.members[1] = null
+        if (row.entityNumber === 'KGND/001B-007') g.players[1].retire.pop()
+        if (row.entityNumber === 'KGND/001B-026') p.hand.push(b(18))
+        if (row.entityNumber === 'KGND/001B-065') g.players[1].members[0]!.rest = true
         p.deck.push(c)
         choose(g, 'move')
         finish(g)
@@ -278,18 +282,22 @@ test('spark prompts distinguish mandatory, optional and branching effects', () =
   for (const n of [21, 15, 49]) {
     const g = setup(),
       c = b(n)
+    if (n === 15) g.players[0].members[1] = null
     g.players[0].deck.push(c)
     choose(g, 'move')
     const saved = JSON.parse(JSON.stringify(g))
     const actions = view(saved, 0).actions
-    assert.equal(actions[0].ability!.id, c.id)
-    assert.match(actions[0].ability!.text, /【スパーク】/)
+    if (n === 15) assert.ok(!actions[0].ability)
+    else {
+      assert.equal(actions[0].ability!.id, c.id)
+      assert.match(actions[0].ability!.text, /【スパーク】/)
+    }
     assert.deepEqual(
       actions.map((a) => a.label),
       n === 21
         ? ['发动']
         : n === 15
-          ? ['发动', '不发动']
+          ? ['成员 3', '跳过']
           : ['从休息室选择一名角色登场到成员区', '本回合此角色 ATK +4'],
     )
     const frames: string[] = []
@@ -506,4 +514,81 @@ test('VA main phase exposes activation and restores a pending selection', () => 
   step(copy)
   step(g)
   assert.deepEqual(JSON.parse(JSON.stringify(g)), copy)
+})
+
+test('optional VA targets skip without payment or activation, old pending answers retain order', () => {
+  for (const legacy of [false, true]) {
+    const g = setup()
+    if (legacy) delete g.directChoices
+    const p = g.players[0]
+    const before = p.energy.length
+    p.deck.push(b(34))
+    choose(g, 'move')
+    const saved: Game = JSON.parse(JSON.stringify(g))
+    if (legacy) assert.deepEqual(saved.pending?.labels, ['发动', '不发动'])
+    else {
+      assert.equal(saved.pending?.labels.at(-1), '跳过')
+      assert.equal(saved.pending?.candidates?.length, 3)
+      assert.equal(view(saved, 1).actions.length, 0)
+    }
+    const frames: string[] = []
+    act(saved, 0, saved.version, saved.pending!.labels.length - 1, (k) => frames.push(k))
+    assert.equal(frames.includes('activate'), false)
+    assert.equal(saved.players[0].energy.length, before)
+    assert.equal(saved.players[0].members.filter(Boolean).length, 3)
+    assert.ok(!saved.pending)
+  }
+})
+
+test('Q235 B059 offers recovery independently of placement and spends its use only on acceptance', () => {
+  for (const first of ['unavailable', 'skip', 'skipBoth', 'equalRetire']) {
+    const g = setup()
+    const [p, d] = g.players
+    d.entry = b(59)
+    const member = d.members[0]!
+    if (first !== 'equalRetire') p.retire.pop()
+    if (first === 'unavailable') d.hand = [b(96)]
+    p.deck.push(b(20))
+    choose(g, 'move')
+    choose(g, 'answer') // B020
+    assert.equal(choices(g)[0].candidate?.key, member.key)
+    choose(g, 'answer')
+    const pass = () => act(g, g.actor, g.version, choices(g).length - 1)
+    if (first !== 'unavailable') {
+      assert.equal(g.actor, 1)
+      assert.ok(g.players[1].hand.some((x) => x.key === choices(g)[0].candidate?.key))
+      pass()
+    }
+    if (first !== 'equalRetire') {
+      assert.equal(g.actor, 1)
+      assert.equal(choices(g)[0].candidate?.key, member.key)
+      assert.equal(g.players[1].entry!.used, undefined)
+      if (first === 'skipBoth') pass()
+      else finish(g)
+    }
+    const accepted = first === 'unavailable' || first === 'skip'
+    assert.ok(!g.pending)
+    assert.equal(g.players[1].entry!.used, accepted ? g.turn : undefined)
+    assert.equal(g.players[1].hand.some((x) => x.key === member.key), accepted)
+    assert.equal(g.players[1].waiting.some((x) => x.key === member.key), !accepted)
+  }
+})
+
+test('B065 offers the second removal only after the first movement succeeds', () => {
+  for (const first of ['missing', 'declined', 'moved']) {
+    const g = setup()
+    const [p, d] = g.players
+    const target = d.members[0]!
+    target.rest = first !== 'missing'
+    p.deck.push(b(65))
+    choose(g, 'move')
+    if (first !== 'missing') {
+      assert.equal(choices(g)[0].candidate?.key, target.key)
+      act(g, g.actor, g.version, first === 'declined' ? 1 : 0)
+    }
+    assert.equal(!!g.pending, first === 'moved')
+    assert.equal(g.players[1].waiting.some((c) => c.key === target.key), first === 'moved')
+    finish(g)
+    assert.equal(g.players[0].members.filter(Boolean).length, first === 'moved' ? 2 : 3)
+  }
 })

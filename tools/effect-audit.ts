@@ -105,15 +105,24 @@ for (const dir of readdirSync(root).sort()) {
     entities.get(card.entityNumber)!.add((card.effect || '').normalize('NFKC').replace(/\s/g, ''))
   }
 }
+// Preserve literal names and whole traits before NFKC and whitespace removal.
+// A reference may constrain a cost, trigger or count rather than the chosen card.
+function restrictionHints(raw: string) {
+  const names = [...raw.matchAll(/《([^《》\n]+)》/gu)].map((m) => m[1])
+  const attributes = [...raw.matchAll(/〔([^〔〕\n]+)〕/gu)].map((m) => m[1])
+  const stats = raw.match(/(?:コスト|ATK|DEF)\s*[０-９0-9]+(?:以上|以下|より大きい|より小さい|未満)?/gu) ?? []
+  if (!names.length && !attributes.length && !stats.length) return undefined
+  return { names, attributes, stats }
+}
 const rows = Array.from(variants.values(), ({ card, prints }) => {
   const { entityNumber: id, type, name, effect } = card
-  const normalized = (effect || '').normalize('NFKC').replace(/\r/g, '').trim()
+  const original = (effect || '').replace(/\r/g, '').trim()
   const flags: string[] = []
   if (entities.get(id)!.size > 1) flags.push('同实体异文')
-  if (/使用できません|使用不可|使用することができない/.test(normalized)) flags.push('核查禁用范围')
-  const parts = normalized
-    ? normalized.split(/\n(?=\s*【(?:スパーク|自|永|起|ブロッカー|キャンセル|のびしろ)】)/).map((raw) => {
-        const text = raw.replace(/\s+/g, '')
+  if (/使用できません|使用不可|使用することができない/.test(original)) flags.push('核查禁用范围')
+  const parts = original
+    ? original.split(/\n(?=\s*【(?:スパーク|自|永|起|ブロッカー|キャンセル|のびしろ)】)/).map((raw) => {
+        const text = raw.normalize('NFKC').replace(/\s+/g, '')
         const kind = heads[text.match(/^【([^】]+)】/)?.[1] ?? ''] ?? '未识别'
         const family = families.find(([, r]) => r.test(text))?.[0]
         if (kind !== '未识别') add(exact, text, card)
@@ -125,7 +134,12 @@ const rows = Array.from(variants.values(), ({ card, prints }) => {
         if (/※|使用できません/.test(text)) review.push('核对附注')
         if (!family && /能力|発動させ|追加で|代わり|以下|サプライズ/.test(text))
           review.push('核对嵌套、替代或多步结算')
-        return { kind, text, family, ops, review }
+        const restrictions = restrictionHints(raw)
+        if (/[《》〔〕]/u.test(raw.replace(/《[^《》\n]+》|〔[^〔〕\n]+〕/gu, '')))
+          review.push('对象括号不配对，按印刷原文复核')
+        if (/[｛{][^｛{}｝\n]+[｝}]/u.test(raw)) review.push('非标准花括号，核对卡名或属性')
+        if (restrictions) review.push('核对限制所属对象及并且、或者、排除关系')
+        return { kind, text, family, ops, restrictions, review }
       })
     : []
   return { title: card.titleIds[0], id, type, name, effect, prints, flags, parts }
@@ -180,6 +194,29 @@ const report = [
   ...[...reusable]
     .sort((a, b) => b[1].ids.size - a[1].ids.size)
     .map(([k, g]) => '|' + [k, g.ids.size, g.titles.size, g.example].join('|') + '|'),
+  '',
+  '## 对象限制线索',
+  '',
+  '逐卡明细的 restrictions 保留原文字段。核对每项限制属于发动条件、费用、目标还是后续判断，禁止直接把同段提及的字段合成筛选条件。各行按实体去重，可重叠。',
+  '',
+  '|原文线索|实体|筛选规则|',
+  '|---|---:|---|',
+  '|《卡名》|' +
+    count((p) => !!p.restrictions?.names.length) +
+    '|完整字段是当前卡名的连续子串，保留内部空格|',
+  '|〔属性〕|' + count((p) => !!p.restrictions?.attributes.length) + '|与某一条完整属性精确相等|',
+  '|费用、ATK、DEF 数字|' + count((p) => !!p.restrictions?.stats.length) + '|核对比较符、数值来源和判断时点|',
+  '',
+  '### 对象括号待复核',
+  '',
+  '|实体编号|印刷号|原因|',
+  '|---|---|---|',
+  ...rows.flatMap((row) => {
+    const reasons = new Set(row.parts.flatMap((part) => part.review.filter((r) => r.includes('括号'))))
+    return reasons.size
+      ? ['|' + [row.id, Object.keys(row.prints).join('、'), [...reasons].join('；')].join('|') + '|']
+      : []
+  }),
   '',
   '## 能力与操作线索',
   '',

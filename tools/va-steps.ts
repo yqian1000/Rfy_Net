@@ -209,6 +209,16 @@ try {
       await click('.targetBar .primary')
       for (let i = 0; i < 180 && page.querySelector('.duel[aria-busy=true]'); i++) await wait(40)
       if (picked !== 1 || page.querySelector('.targetBar')) throw Error('Field selection failed')
+      const [optional, skipped] = await api({ fieldTest: 'optional' })
+      let skippedIndex: number | undefined
+      await mount(optional, (data) => {
+        skippedIndex = data.index
+        return skipped
+      })
+      if (page.querySelector('.abilityButtons')) throw Error('Redundant activation prompt')
+      await click('[data-minimize]')
+      await click('.targetBar [data-action="1"]')
+      if (skippedIndex !== 1) throw Error('Optional target did not skip')
       for (const responseTest of ['block', 'cancel']) {
         const { pending, result } = await api({ responseTest })
         await mount(pending, () => result)

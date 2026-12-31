@@ -1,5 +1,24 @@
+import {
+  binding,
+  definition,
+  eligibility,
+  matches,
+  templateActions,
+  templateAuras,
+  templatePrograms,
+  unbound,
+  type Book,
+} from './effect-templates.ts'
 import { ch, re, mem, lv, has, named, lines, spark, chOrRe } from './effect-selectors.ts'
-import { programs, continuousRules, active, blockers, cancels, triggers } from './va-effects.ts'
+import {
+  directTargets,
+  programs,
+  continuousRules,
+  active,
+  blockers,
+  cancels,
+  triggers,
+} from './va-effects.ts'
 import {
   resolveAbility,
   emitActivation,
@@ -39,19 +58,20 @@ function valid(p: Side, c: Piece, line?: string) {
   return (!n || lv(p) >= +n[1]) && (!line?.includes('【Reコンボ】') || p.rebirth.length > 0)
 }
 
-function continuous(g: Game, p: Side) {
-  return collectAuras(g, p, continuousRules, id)
+function continuous(g: Game, p: Side, book: Book) {
+  return [...collectAuras(g, p, continuousRules, id), ...templateAuras(book, g, p)]
 }
-export function continuousKeys(g: Game, p: Side) {
-  return g.turn && !g.result ? continuous(g, p).map((x) => x.source.key) : []
+export function continuousKeys(g: Game, p: Side, book = unbound) {
+  return g.turn && !g.result ? continuous(g, p, book).map((x) => x.source.key) : []
 }
-export function refresh(g: Game) {
+export function refresh(g: Game, book = unbound) {
   for (const p of g.players) {
     const c = p.entry
     if (!ch(c)) continue
-    let a = c.mask?.[1] ?? db.get(c.id)?.attack ?? c.attack,
-      d = c.mask?.[2] ?? db.get(c.id)?.defense ?? c.defense
-    for (const { aura } of continuous(g, p)) {
+    const printed = db.get(c.id) ?? book.get(c.id)?.printed
+    let a = c.mask?.[1] ?? printed?.attack ?? c.attack,
+      d = c.mask?.[2] ?? printed?.defense ?? c.defense
+    for (const { aura } of continuous(g, p, book)) {
       a += aura.attack
       d += aura.defense
     }
@@ -59,9 +79,9 @@ export function refresh(g: Game) {
     c.defense = d + (c.def || 0)
   }
 }
-export function extras(g: Game, p: Side): Action[] {
+export function extras(g: Game, p: Side, book = unbound): Action[] {
   if (g.phase === 'attack') return p.entry?.solo && !g.count ? [{ kind: 'solo', label: '无需支援攻击' }] : []
-  const out = []
+  const out = templateActions(book, g, p)
   for (const [zone, ids] of Object.entries(active) as [keyof typeof active, string][])
     for (const c of [p[zone]].flat().filter((x): x is Piece => !!x)) {
       if (!has(c, ids)) continue
@@ -101,9 +121,59 @@ export function extras(g: Game, p: Side): Action[] {
   return out
 }
 
-export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | undefined, api: Rules) {
+export function resolve(
+  g: Game,
+  action: Action,
+  paid: Piece[],
+  emit: Emit | undefined,
+  api: Rules,
+  book = unbound,
+) {
   const session = beginCommand(g, action, paid, emit)
   const { s, P, D, a, keys, ask, queue, frame, other, log, execute } = session
+
+  const recompute = (state: Game) => refresh(state, book)
+  function trigger(event: Parameters<typeof matches>[2], p: Side, c: Piece, ref?: Piece) {
+    for (const key of matches(book, c, event)) {
+      if (ref && !eligibility(book, c, key)(ref, 'reference')) continue
+      queue.push([p, c, key, ref])
+    }
+  }
+  const hasSpark = (card: Piece) => spark(card) || matches(book, card, 'spark').length > 0
+  function sparkKeys(original: Piece) {
+    const keys: string[] = matches(book, original, 'spark')
+    if (spark(original)) keys.push('s' + id(original))
+    return keys
+  }
+  function enqueueSpark(p: Side, c: Piece, original = c, key?: string) {
+    const keys = key ? [key] : sparkKeys(original)
+    // Snapshot extra sources once per original activation. Copies start their own batch.
+    const count = 1 + p.rebirth.filter((r) => matches(book, r, 'continuous').includes('extra')).length
+    for (const key of keys) for (let i = 0; i < count; i++) queue.push([p, c, key, null, original])
+  }
+  const growth = (p: Side) =>
+    !!binding(book, p.entry)?.growth ||
+    !!(
+      p.entry &&
+      !p.entry.mask &&
+      db
+        .get(p.entry.id)
+        ?.effect.split('\n')
+        .some((line) => line.startsWith('【のびしろ】'))
+    )
+  function canBlock(p: Side, c: Piece) {
+    const rule = binding(book, c)
+    return (
+      (blockers.has(id(c)) || !!rule?.blocker || !!rule?.templates.includes('growthBlock')) &&
+      (!rule?.templates.includes('growthBlock') || growth(p))
+    )
+  }
+  function canCancel(p: Side, c: Piece, card: Piece, isCancel: boolean) {
+    const rule = binding(book, c)
+    if (rule?.templates.includes('growthCancel') && !growth(p)) return false
+    const kind = rule?.cancel ?? cancels.get(id(c))
+    return kind === 'sparkOrCancel' || (!isCancel && ch(card) && kind === 'characterSpark')
+  }
   let steps = 0
   const yes = (p: Side, t: string) => !!ask(p, t, ['确认'], true)
   function draw(p: Side, n = 1, effect = true) {
@@ -129,6 +199,8 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       }
     if (c.souls) p.waiting.push(...c.souls)
     const row = db.get(c.id)
+    const printed = book.get(c.id)?.printed
+    if (printed) Object.assign(c, printed)
     for (const k of [
       'rest',
       'used',
@@ -147,6 +219,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       'souls',
       'blocks',
       'attacks',
+      'readyOnAttack',
     ] as const)
       delete c[k]
     if (row) Object.assign(c, { name: row.name, attack: row.attack, defense: row.defense, cost: row.cost })
@@ -172,8 +245,9 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       if (ch(c)) {
         buff(c, p.next || 0)
         p.next = 0
+        if (hand) trigger('fromHand', p, c)
         if (hand && id(c) === '13') queue.push([p, c, '13'])
-        if (hand && id(c) === '67' && named(prev, '瑚太朗 ポチ')) queue.push([p, c, '67', atk])
+        if (hand && id(c) === '67' && named(prev, '瑚太朗', 'ポチ')) queue.push([p, c, '67', atk])
         if (named(c, '栞')) for (const m of mem(p)) if (id(m) === '11') queue.push([p, m, '11'])
       }
     } else if (z === 'rebirth') {
@@ -188,7 +262,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       if (z === 'energy')
         c.rest = rest || (chOrRe(c) && mem(other(p)).some((m) => id(m) === '83' && lv(other(p)) >= 6))
     }
-    refresh(s)
+    recompute(s)
     if (z === 'hand') frame('gain', shown ? { seat: p.seat, id: c.id } : { seat: p.seat })
     return c
   }
@@ -232,7 +306,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       (fromHand && triggers.memberFromHand.includes(id(c)))
     )
       queue.push([p, c, id(c)])
-    refresh(s)
+    recompute(s)
     if (front) frame('move', p.seat)
     return true
   }
@@ -247,11 +321,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       const x = ask(
         player,
         '取消 ' + card.name + '？',
-        player.hand.filter(
-          (c) =>
-            cancels.get(id(c)) === 'sparkOrCancel' ||
-            (!isCancel && ch(card) && cancels.get(id(c)) === 'characterSpark'),
-        ),
+        player.hand.filter((c) => canCancel(player, c, card, isCancel)),
         true,
         player === p,
         '取消',
@@ -266,6 +336,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
         )
         move(player, x, 'waiting')
         log(player, '取消 · ' + x.name)
+        trigger('cancel', player, x)
         if (id(x) === '4') queue.push([player, x, '4'])
         if (cancel(player, x, true)) return false
         frame('cancelled', { seat: p.seat, key: card.key, id: card.id, name: card.name })
@@ -277,19 +348,40 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
 
   function run(p: Side, c: Piece, k: string, reference?: Piece | number | null, original = c) {
     source = p
-    const line = effectLine(original, k)
+    const rule = definition(k)
+    const eligible = eligibility(book, original, k)
+    if (reference && typeof reference !== 'number' && !eligible(reference, 'reference')) return
+    if (rule && lv(p) < (rule.level ?? 0)) return
+    const line = rule?.text ?? effectLine(original, k)
     if (!valid(p, original, line)) return
     resolveAbility(
       session,
-      programs,
-      { draw, move, place, remove, targets, yes, refresh, top: api.top },
+      rule ? templatePrograms : programs,
+      {
+        eligible,
+        draw,
+        move,
+        place,
+        remove,
+        targets,
+        yes,
+        refresh: recompute,
+        top: api.top,
+        hasSpark,
+        enqueueSpark,
+        sparkKeys,
+      },
       [p, c, k, reference, original],
       {
         line,
-        info: line ? ability(original, line) : undefined,
-        once: !!line?.includes('【ターン１】'),
-        manual: k.startsWith('a'),
-        spark: k.startsWith('s'),
+        info:
+          line && rule?.event !== 'attackDelay' && !(s.directChoices && k === 's87')
+            ? ability(original, line)
+            : undefined,
+        once: rule ? rule.event === 'skill' : !!line?.includes('【ターン１】'),
+        direct: rule ? rule.direct : !!s.directChoices && directTargets.has(k),
+        manual: rule ? rule.event === 'skill' : k.startsWith('a'),
+        spark: rule ? rule.event === 'spark' : k.startsWith('s'),
         modes: k === 's49' ? ['从休息室选择一名角色登场到成员区', '本回合此角色 ATK +4'] : [],
       },
       cancel,
@@ -298,7 +390,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
   function check() {
     while (!s.result) {
       if (++steps > 300) throw Error('效果循环超限')
-      refresh(s)
+      recompute(s)
       for (const p of [P, D])
         if (!p.deck.length) {
           if (!p.waiting.length) {
@@ -309,7 +401,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
           api.shuffle(s, p.deck)
         }
       if (queue.length) {
-        run(...nextTrigger(queue, P, D, ask, effectLine))
+        run(...nextTrigger(queue, P, D, ask, (c, key) => definition(key)?.text ?? effectLine(c, key)))
         continue
       }
       const p = [P, D].find((u) => !ch(u.entry))
@@ -324,7 +416,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
         move(p, c, 'entry')
         log(p, '补位 ' + c.name)
         frame('reveal', p.seat)
-        if (spark(c)) queue.push([p, c, 's' + id(c)])
+        if (hasSpark(c)) enqueueSpark(p, c)
       }
     }
     for (const p of [P, D])
@@ -335,6 +427,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
   }
   function battle() {
     s.phase = 'attack'
+    for (const owner of [P, D]) if (owner.entry) trigger('battleStart', owner, owner.entry)
     if (id(P.entry) === '17') queue.push([P, P.entry!, '17'])
     check()
     if (s.turn === 1) end()
@@ -362,7 +455,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
                 const row = db.get(x.id)!
                 delete x.mask
                 Object.assign(x, { name: row.name, cost: row.cost, attack: row.attack, defense: row.defense })
-                refresh(s)
+                recompute(s)
                 frame('flip', x.key)
               }
             } else move(p, x, 'waiting')
@@ -385,6 +478,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
           'noPA',
           'fixed',
           'attacks',
+          'readyOnAttack',
           'blocks',
           'next',
           'shield',
@@ -393,7 +487,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
           if (c) delete c[k]
     }
     P.waiting.push(...P.rebirth.splice(0))
-    refresh(s)
+    recompute(s)
     frame('cleanup')
     s.actor = D.seat
     s.count = 0
@@ -419,8 +513,12 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
     delete t.noPA
     if (m) {
       if (!(id(m) === '62' && lv(P) >= 3 && s.count === 1 && mem(P).length < 3)) m.rest = true
+      trigger('support', P, m, c)
       if (triggers.support.includes(id(m))) queue.push([P, m, id(m), c])
     }
+    const ready = c.readyOnAttack ?? 0
+    delete c.readyOnAttack
+    for (let i = 0; i < ready; i++) queue.push([P, c, 'readyMember'])
     if (triggers.attack.includes(id(c))) queue.push([P, c, id(c), m])
     check()
     let block
@@ -433,8 +531,7 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
         D,
         c.name + ' 攻击 ' + c.attack + (pa ? ' · 伙伴攻击' : '') + '，选择阻挡',
         D.hand.filter(
-          (z) =>
-            blockers.has(id(z)) || (ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2),
+          (z) => canBlock(D, z) || (ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2),
         ),
         true,
         false,
@@ -448,8 +545,9 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
           block,
           lines(block).find((line) => line.startsWith('【ブロッカー】')) || '【ブロッカー】',
         )
-        if (!blockers.has(id(block))) t.blocks = (t.blocks || 0) + 1
+        if (!canBlock(D, block)) t.blocks = (t.blocks || 0) + 1
         move(D, block, 'waiting')
+        trigger('block', D, block, t)
         if (id(block) === '16') queue.push([D, block, '16'])
         check()
       }
@@ -497,7 +595,9 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
         s.lastSkillTurn = s.turn
         const c = a.zone && [P[a.zone]].flat().find((z) => z?.key === a.source)
         if (!c) throw Error('找不到发动来源')
-        run(P, c, 'a' + id(c) + (id(c) === '57' && a.zone === 'waiting' ? 'w' : ''))
+        const skill = matches(book, c, 'skill').find((key) => definition(key)?.text === a.ability?.text)
+        if (skill) run(P, c, skill)
+        else run(P, c, 'a' + id(c) + (id(c) === '57' && a.zone === 'waiting' ? 'w' : ''))
         break
       }
       case 'battle':
@@ -514,5 +614,5 @@ export function resolve(g: Game, action: Action, paid: Piece[], emit: Emit | und
       delete s.force
       battle()
     }
-  }, refresh)
+  }, recompute)
 }

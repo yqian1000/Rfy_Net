@@ -21,9 +21,9 @@ const clean = (value: string) =>
     .replace(/&nbsp;/g, ' ')
     .trim()
 function split(value: unknown) {
-  return (Array.isArray(value) ? value : [value])
-    .flatMap((s) => String(s).split(/[、，,／/]/))
-    .map((t) => t.trim())
+  // Array entries are whole traits, including punctuation in band names.
+  return (Array.isArray(value) ? value : String(value).split(/[、，,／/]/))
+    .map((t) => String(t).trim())
     .filter((t) => t && !/^[-ー－—]$/.test(t))
 }
 export function attributes(row: Row) {
@@ -79,7 +79,7 @@ async function load(title: string, catalog: Catalog) {
         ...item.matchAll(/<dt\b[^>]*>\s*(?:属性|特徴)\s*<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi),
       ]
       if (!matches.length) continue
-      const values = split(matches.map((m) => clean(m[1])))
+      const values = matches.flatMap((m) => split(clean(m[1])))
       save.run(id, JSON.stringify(values))
       cached.set(id, values)
       record.card.attributes = attributes(record.row)

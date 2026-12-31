@@ -1,8 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { beginCommand, EffectRegistry, effects, when, buff, type Operations } from '../src/effect-engine.ts'
+import {
+  after,
+  beginCommand,
+  EffectRegistry,
+  effects,
+  when,
+  buff,
+  type Operations,
+} from '../src/effect-engine.ts'
 import type { Game, Piece, Side } from '../src/game.ts'
 import { db, id } from '../src/va-catalog.ts'
+import { matchesCard, named } from '../src/effect-selectors.ts'
 import { programs } from '../src/va-effects.ts'
 import { createGame } from '../src/game.ts'
 
@@ -42,6 +51,32 @@ function game(): Game {
   }
 }
 
+test('names use literal substrings, traits use whole entries, stat bounds are inclusive', () => {
+  const c = { ...piece(1), name: '夏の 赫の涙月 菫の暁風 SP', cost: 4, attack: 6, defense: 8 }
+  assert.ok(named(c, '赫の涙月 菫の暁風'))
+  assert.ok(!named(c, '赫の涙月 別名'))
+  assert.ok(named(c, '別名', '菫の暁風'))
+  assert.ok(!named(c, ''))
+  const rule = {
+    nameAny: ['菫の暁風'],
+    attributeAny: ['重桜'],
+    cost: { min: 4 },
+    attack: 6,
+    defense: { max: 8 },
+  }
+  assert.ok(matchesCard(c, rule, ['音楽', '重桜']))
+  assert.ok(!matchesCard(c, rule, ['重桜学園']))
+  assert.ok(!matchesCard(c, rule, ['重桜 ']))
+  assert.ok(!matchesCard(c, rule, null))
+  assert.ok(!matchesCard({ ...c, cost: 3 }, rule, ['重桜']))
+  assert.ok(!matchesCard({ ...c, name: '別名' }, rule, ['重桜']))
+  assert.ok(!matchesCard({ ...c, mask: [1, 1, 1] }, rule, ['重桜']))
+  assert.ok(!matchesCard(c, { attributeAll: ['音楽', '重桜'] }, ['重桜']))
+  const va = { ...c, id: 'KGND/001B-003[VA]' }
+  assert.ok(matchesCard(va, { attributeAny: ['かぎなど学園'] }))
+  assert.ok(!matchesCard(va, { attributeAny: ['学園'] }))
+})
+
 test('registration rejects duplicates atomically and fails closed for unknown abilities', () => {
   const registry = new EffectRegistry<number[]>()
   registry.register(
@@ -54,6 +89,35 @@ test('registration rejects duplicates atomically and fails closed for unknown ab
   const log: number[] = []
   registry.resolve('alias', log)
   assert.deepEqual(log, [1, 2])
+})
+
+test('only dependent clauses stop on failure; partial and zero results are explicit', () => {
+  for (const [requested, affected] of [
+    [0, 0],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ]) {
+    for (const requirement of ['all', 'any'] as const) {
+      const registry = new EffectRegistry<string[]>()
+      registry.register(
+        'example',
+        after<string[]>(
+          (events) => {
+            events.push('attempt')
+            return { requested, affected }
+          },
+          requirement,
+          (events) => events.push('dependent'),
+        ),
+        (events) => events.push('independent'),
+      )
+      const events: string[] = []
+      registry.resolve('example', events)
+      const applied = affected === 2 || (requirement === 'any' && affected === 1)
+      assert.deepEqual(events, applied ? ['attempt', 'dependent', 'independent'] : ['attempt', 'independent'])
+    }
+  }
 })
 
 test('member reset, dynamic modifiers and bounded removal compose without a series', () => {
@@ -80,13 +144,19 @@ test('member reset, dynamic modifiers and bounded removal compose without a seri
       effects.buff((x) => x.p.members.filter(Boolean).length, 2),
     ),
     effects.remove(3, () => enemy[0]),
+    when<Operations>(() => false, effects.buff(100)),
+    effects.buff(2),
   )
   registry.resolve('example', ctx)
   assert.equal(p.members[0]?.rest, false)
   assert.equal(c.rest, true)
-  assert.equal(c.plus, 1)
+  assert.equal(c.plus, 3)
   assert.equal(c.def, 2)
   assert.equal(enemy.length, 0)
+  const selected = piece(43)
+  assert.deepEqual(effects.remove(1, () => selected)(ctx), { requested: 1, affected: 0 })
+  enemy.push(selected)
+  assert.deepEqual(effects.remove(3, () => enemy[0])(ctx), { requested: 3, affected: 1 })
 })
 
 test('two waits replay the same command without duplicate frames or partial commits', () => {

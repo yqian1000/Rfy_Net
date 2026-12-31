@@ -91,9 +91,11 @@ export async function practice(
   const modalChoice = () => pendingAbility() || cardChoices().length > 0
   function targetBar() {
     const chosen = g.actions[fieldIndex ?? -1]?.candidate
+    const skip = g.actions.findIndex((a) => a.kind === 'answer' && a.label === '跳过')
     return `<div class="targetBar" role="group" aria-label="场上选择">
       <span title="${esc(g.prompt)}">${esc(g.prompt)}</span>
       ${chosen ? `<button class="primary" data-action="${fieldIndex}">选中</button>` : ''}
+      ${skip >= 0 ? `<button data-action="${skip}">跳过</button>` : ''}
       <button data-expand aria-label="放大选卡列表">⤢ 放大</button>
     </div>`
   }

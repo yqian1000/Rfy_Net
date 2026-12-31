@@ -27,3 +27,35 @@ VA 当前使用显式注册。新卡先核对触发、区域、费用、对象�
 - VA 适配层负责从移动、阶段和战斗产生事件，并提供区域移动、登场、保护、响应与胜负检查。引擎提供选择、支付、公开、抽取目标、修正与顺序执行。持续效果由 collectAuras 统一给出来源及修正，供 refresh 和 continuousKeys 使用。零数值持续规则的实际限制仍在对应规则点生效。
 - 注册重复键或执行未知键会报错。等待点仅保存可序列化的原始命令和答案，不保存函数。保留旧 prompts 和 fieldPrompts 行为。修改步骤顺序前检查旧答案是否仍对应同一候选，尤其是复制闪光、可选费用和多次选取。
 - 回归执行 node --test server/test/effect-engine.test.ts server/test/va.test.ts。迁移时对照原版 80 局固定种子，逐步比较合法动作和状态序列摘要相同。该检查用于行为对照，逐卡官方裁定仍见专项验收。
+
+## 可选目标与模板扩展
+
+### 对象筛选
+
+[选择器](../../../server/src/effect-selectors.ts) 的 matchesCard 按当前数值、卡名和完整属性筛选。nameAny 是卡名包含任一完整字段，attributeAny 是至少一项属性完全相等，attributeAll 要求列出的每项都存在。不同字段同时生效。卡名中的空格和属性中的顿号都是原文的一部分。属性未知或卡片已变为里侧替代角色时，不借用隐藏的印刷属性满足限制。
+
+在 [Binding](../../../server/src/effect-templates.ts) 的 filters 中按模板键区分 target、memberCost、handCost、reference。复制效果读取原能力的筛选规则，候选牌属性从它自己的绑定或 VA 印刷表读取。以下为合成配置示例。
+
+```ts
+filters: {
+  deploy: {
+    target: { type: 'Character', cost: { max: 4 }, nameAny: ['水瀬 名雪'], attributeAny: ['音楽'] },
+  },
+}
+```
+
+复杂的跨字段或、排除和特殊计数仍需按原文显式编码。登记及验证步骤见[卡牌效果自动化流程](automation-workflow.md)。
+
+### 发动与恢复
+
+新 VA 局保存 directChoices。旧局没有该标志，继续按旧版询问和重放。新局中，以可选目标为第一步的能力直接选目标，第一次接受时才发出发动帧、写入日志和记录使用次数。跳过首项后仍检查后续独立选项。已付费或已公开牌顶后的可选步骤只跳过该步骤。闪光取消窗口依然先于选目标。玩家主动起动仍走客户端弹窗确认，零费用同样确认。
+
+注册表和模板用 `sequence` 顺序执行独立步骤，`when` 检查局面条件。按 [Q235](../../../server/rules/card-qa.md#q235)，B059 即使没从手牌登场，在己方退场数更多且该成员仍在休息室时也可以回收它。
+
+用 `after` 声明[结算依赖](automation-workflow.md)。前置操作返回 StepResult，requested 记录要求数量，affected 记录实际完成数量。all 要求全部完成且大于零，any 要求至少完成一项。零目标、跳过或只选中但未移动均不算成功。结果只对本次依赖生效，恢复时按命令和答案重算。暂停、终局和异常仍交由命令层处理。
+
+VA B048、B056、T009 用 discardOne 检查弃置成员是否成功，B065 用 remove 检查首次移除结果。普通模板 removeRest 和因果模板 removeRestThenBuff 共用同一移除操作。实卡绑定时按原文明确选择，不能仅凭操作相同合并。
+
+[模板库](../../../server/src/effect-templates.ts) 用稳定语义键定义能力，印刷号通过只读 Book 显式绑定。extras、resolve、refresh 和 continuousKeys 默认使用空绑定表，生产准入仍仅为 VA。[独立测试](../../../server/test/effect-templates.test.ts) 传入合成绑定和印刷数值，覆盖[确认单](va-template-review.md)。禁止将统计编号当作运行时键。后续接入实卡时应将同一张审核表传给上述四个入口。
+
+readyOnAttack 记录来源实例的待触发次数。攻击时支援先横置，再消费计数并入队。即使没有合法目标也会消费；离场和回合结束清零。准备阶段限制 freeze 仅用于准备阶段，其他禁止直立文本需单独核对。
