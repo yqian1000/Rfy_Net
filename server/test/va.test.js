@@ -64,14 +64,17 @@ test('response prompts expose only legal hand cards to the decision maker',()=>{
         assert.equal(actions[0].response,block?'阻挡':'取消')
         assert.equal(actions[0].candidate.key,c.key)
         assert.equal(actions[0].candidate.field,false)
+        assert.equal(actions[0].candidate.zone,'hand')
         assert.equal(actions[1].candidate,undefined)
         assert.deepEqual(view(g,0).actions,[])
-        const frames=[]
-        act(g,1,g.version,0,(kind,target)=>{if(kind==='activate'){
+        const frames=[],effects=[]
+        act(g,1,g.version,0,(kind,target)=>{if(kind==='blocked'||kind==='cancelled')effects.push(kind)
+        if(kind==='activate'){
             assert.ok(target.effectText.startsWith(block?'【ブロッカー】':'【キャンセル】'))
             frames.push(target.key)
         }})
         assert.deepEqual(frames,[c.key])
+        assert.deepEqual(effects,[block?'blocked':'cancelled'])
     }
 })
 test('waiting and Rebirth skills use instance keys; single off-board choice survives reload',()=>{
@@ -84,6 +87,7 @@ test('waiting and Rebirth skills use instance keys; single off-board choice surv
     act(g,0,g.version,choices(g).findIndex(a=>a.source===y.key))
     const saved=JSON.parse(JSON.stringify(g))
     assert.equal(view(saved,0).actions[0].candidate.key,p.energy.at(-1).key)
+    assert.equal(view(saved,0).actions[0].candidate.zone,'energy')
     assert.equal(view(saved,1).prompt,undefined)
 })
 test('all VA spark and activation routes including parallel prints', () => {
@@ -249,4 +253,96 @@ test('declining a once-per-turn trigger preserves the use and the opposing membe
     act(g,0,g.version,1)
     assert.equal(g.players[0].entry.used,undefined)
     assert.equal(g.players[1].members.filter(Boolean).length,2)
+})
+
+test('VA move shows an empty entry before revealing its replacement',()=>{
+    const g=setup(), p=g.players[g.actor], frames=[]
+    p.entry=b(12)
+    const key=p.entry.key
+    p.deck.push(b(12))
+    const index=choices(g).findIndex(a=>a.kind==='move')
+    assert.ok(index>=0)
+    act(g,g.actor,g.version,index,(kind,target,state)=>{
+        const u=(state??g).players[p.seat]
+        frames.push({kind,entry:u.entry?.key,moved:u.members.some(c=>c?.key===key)})
+    })
+    const i=frames.findIndex(f=>f.kind==='reveal')
+    assert.equal(frames[0].kind,'move')
+    assert.ok(i>0)
+    assert.equal(frames[i-1].entry,undefined)
+    assert.ok(frames[i-1].moved)
+    assert.ok(frames[i].entry!=null)
+})
+test('B077 publicly returns both sides one card per hand animation',()=>{
+    const g=setup(),p=g.players[0],frames=[]
+    p.retire.push(b(12))
+    p.deck.push(b(77))
+    choose(g,'move')
+    act(g,0,g.version,0,(kind,target,state=g)=>{
+        if(kind==='gain'){
+            const last=state.players[target.seat].hand.at(-1)
+            assert.equal(target.id,last.id)
+            frames.push(target.seat)
+        }
+    })
+    assert.deepEqual(frames,[0,0,0,1,1])
+})
+test('B021 effect draw does not expose a private card in the gain frame',()=>{
+    const g=setup(),frames=[]
+    g.players[0].deck.push(b(21))
+    choose(g,'move')
+    act(g,0,g.version,0,(kind,target,state=g)=>{
+        if(kind==='gain'){
+            assert.equal(typeof view(state,1,true).players[0].hand,'number')
+            frames.push(target)
+        }
+    })
+    assert.deepEqual(frames,[{seat:0}])
+})
+test('B035 offers a single legal member and restores the same field choice',()=>{
+    const g=setup(),p=g.players[0],d=g.players[1]
+    d.members=[b(12),null,null]
+    p.deck.push(b(35))
+    choose(g,'move')
+    act(g,0,g.version,0)
+    const saved=JSON.parse(JSON.stringify(g))
+    const list=view(saved,0).actions
+    assert.equal(list.length,1)
+    assert.equal(list[0].candidate.field,true)
+    assert.equal(list[0].candidate.zone,'members')
+    assert.equal(list[0].candidate.key,d.members[0].key)
+    assert.equal(view(saved,1).actions.length,0)
+    act(saved,0,saved.version,0)
+    assert.ok(saved.players[1].members[0].rest)
+})
+test('saved candidates resolve source by instance and leave covered energy anonymous',()=>{
+    const g=setup(),[p,d]=g.players
+    p.entry.souls=[b(12)]
+    const cards=[p.entry,d.members[0],p.waiting[0],d.retire[0],p.rebirth[0],p.hand[0],p.deck[0],p.entry.souls[0]]
+    const candidates=cards.map(({key,id})=>({key,id})).concat({hidden:true})
+    g.pending={labels:candidates.map(()=> '选择'),candidates}
+    const actions=view(JSON.parse(JSON.stringify(g)),0).actions
+    assert.deepEqual(actions.map(a=>a.candidate.zone),['entry','members','waiting','retire','rebirth','hand','deck','souls','energy'])
+    assert.deepEqual(actions.at(-1).candidate,{hidden:true,zone:'energy'})
+})
+test('continuous indicators follow zone, level, waiting count and first attack',()=>{
+    const g=setup(),p=g.players[0]
+    p.entry=b(22)
+    p.members=[b(58),b(90),null]
+    p.rebirth=[b(96),b(99)]
+    const active=()=>view(g,0).players[0].continuous
+    assert.deepEqual(active().sort(),[p.entry.key,p.members[1].key,p.rebirth[0].key].sort())
+    p.waiting.push(b(12),b(12),b(12))
+    g.fight=1
+    assert.ok(active().includes(p.members[0].key))
+    assert.ok(active().includes(p.rebirth[1].key))
+    p.retire=[]
+    p.members[1].mask=[1,1,1]
+    g.fight=2
+    assert.deepEqual(active().sort(),[p.members[0].key,p.rebirth[0].key].sort())
+})
+test('placement answers keep legal member slots across reload',()=>{
+    const g=setup()
+    g.pending={labels:['成员 1','成员 3'],title:'放置 测试',candidates:[null,null]}
+    assert.deepEqual(view(JSON.parse(JSON.stringify(g)),0).actions.map(a=>a.slot),[0,2])
 })

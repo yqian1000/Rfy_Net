@@ -29,19 +29,18 @@ export async function practice(req,uid,json) {
   } else if(req.method!=='GET') return json(405,{error:'method'})
   if(!g)return json(200,null)
   const snapshot=view(g,0)
-  // Attach text only for identities already visible in this snapshot.
+  // A public card may leave the table before playback ends. Use only seat-filtered views.
   const ids=new Set(snapshot.starters.map(c=>c.id))
   for(const a of snapshot.actions)if(a.candidate?.id)ids.add(a.candidate.id)
-  for(const frame of frames){
+  for(const frame of [...frames,snapshot]){
     if(frame.kind==='activate'){
       ids.add(frame.target.id)
       ids.add(frame.target.effectId)
     }
-    for(const p of frame.players)if(p.entry?.id)ids.add(p.entry.id)
-  }
-  for(const p of snapshot.players){
-    for(const c of [p.entry,...p.members,...p.energy,...p.rebirth,...p.retire,...p.waiting,
-      ...(Array.isArray(p.hand)?p.hand:[])]) if(c?.id)ids.add(c.id)
+    for(const p of frame.players){
+      for(const c of [p.entry,...(p.entry?.souls||[]),...p.members,...p.energy,...p.rebirth,...p.retire,...p.waiting,
+        ...(Array.isArray(p.hand)?p.hand:[])]) if(c?.id&&!c.mask)ids.add(c.id)
+    }
   }
   snapshot.details=Object.fromEntries([...ids].map(id=>[id,cardDetails(id)]))
   return json(200,{id:g.id,...snapshot,frames})

@@ -30,14 +30,24 @@ export async function practice(page,{request,art,esc,tip,active}) {
   if(!active())return
   let playing=false,menuCard=null,unbindDrag
   let g=saved,busy=false,selected=null,energy=null,partner=null
+  let chargeState=null
   const phases={openingDraw:'双方各抽 3 张手牌',intro:'对局开始',standby:'待机阶段',end:'结束阶段',opening:'选择起始角色',bonus:'后攻 · 选择一张伙伴放入能量区',energy:'能量阶段',main:'主阶段',attack:'攻击阶段',finished:'对局结束'}
-  let inspected=null,drawer=''
+  let inspected=null,hoverKey=null,drawer=''
   const types={Character:'成员卡',Partner:'伙伴卡',Rebirth:'Rebirth 卡'}
   const visible=new Map()
   const skillFor=c=>!payment&&g.actions.find(a=>a.kind==='skill'&&a.source===c.key)
   const cardChoices=()=>g.actions.filter(a=>a.candidate)
   const pendingAbility=()=>g.actions.find(a=>a.kind==='answer'&&a.ability)?.ability
-  const modalChoice=()=>pendingAbility()||cardChoices().some(a=>!a.candidate.field)
+  let minimized=false,fieldIndex=null
+  const modalChoice=()=>pendingAbility()||cardChoices().length>0
+  function targetBar(){
+    const chosen=g.actions[fieldIndex]?.candidate
+    return `<div class="targetBar" role="group" aria-label="场上选择">
+      <span title="${esc(g.prompt)}">${esc(g.prompt)}</span>
+      ${chosen?`<button class="primary" data-action="${fieldIndex}">选中</button>`:''}
+      <button data-expand aria-label="放大选卡列表">⤢ 放大</button>
+    </div>`
+  }
   function delta(c,key){
     const base=g.details?.[c.id]?.[key]
     return base==null||base===c[key]?'':c[key]>base?' statUp':' statDown'
@@ -47,7 +57,10 @@ export async function practice(page,{request,art,esc,tip,active}) {
     if(!c?.id)return cardBack(0)
     visible.set(c.key,c)
     const target=g.actions.find(a=>a.candidate?.field&&a.candidate.key===c.key)
-    if(target)attrs+=` data-target="${g.actions.indexOf(target)}"`
+    if(target){
+      const i=g.actions.indexOf(target)
+      attrs+=` data-target="${i}" aria-pressed="${i===fieldIndex}"`
+    }
     const side=g.players[1]
     const image=c.mask?cardBack(side.entry===c||side.members.includes(c)):art(c.id,c.name,false)
     return `<button class="face ${cls}${skillFor(c)?' skillReady':''}${target?' effectTarget':''}${c.type==='Rebirth'?' landscape':''}" data-inspect="${c.key}" aria-label="${esc(c.name)}" ${attrs}>${image}${overlay}</button>`
@@ -63,6 +76,22 @@ export async function practice(page,{request,art,esc,tip,active}) {
       <p>${esc(g.details?(c.effectText||info.effect||'无效果文本'):'请重启服务端以加载卡片资料')}</p>`
   }
   const piles={energy:'能量区',retire:'退场区',waiting:'休息室',rebirth:'Rebirth 区'}
+  const sourceNames={...piles,entry:'参赛区',members:'成员区',hand:'手牌',deck:'牌库',souls:'魂'}
+  function sourceLabel(c){
+    if(c.hidden)return sourceNames.energy
+    if(sourceNames[c.zone])return sourceNames[c.zone]
+    // Older practice servers send only the instance key. Match copies by key, never by name.
+    const same=x=>x!=null&&x.key===c.key
+    for(const p of g.players){
+      if(same(p.entry))return sourceNames.entry
+      if(p.entry?.souls?.some(same))return sourceNames.souls
+      for(const zone of ['members','waiting','retire','energy','rebirth','hand']){
+        if(Array.isArray(p[zone])&&p[zone].some(same))return sourceNames[zone]
+      }
+    }
+    // The deck is represented by a count even when an effect reveals its top cards.
+    return sourceNames.deck
+  }
   let payment=null
   function submit(index,keys){
     return send({index,id:g.id,version:g.version,payment:keys})
@@ -111,7 +140,6 @@ export async function practice(page,{request,art,esc,tip,active}) {
   function quickActions(){
     if(modalChoice())return ''
     const skills=g.actions.filter(a=>a.label&&a.kind!=='skill'&&!a.candidate)
-    if(cardChoices().length)return `<div class="quickActions vaChoices"><strong>${esc(g.prompt)}</strong>${skills.map(a=>`<button data-action="${g.actions.indexOf(a)}">${esc(a.label)}</button>`).join('')}</div>`
     if(!payment&&skills.length)return `<div class="quickActions vaChoices" role="group" aria-label="卡片效果">
       ${g.prompt?`<strong>${esc(g.prompt)}</strong>`:''}
       ${skills.map(a=>`<button class="primary" data-action="${g.actions.indexOf(a)}">${esc(a.label)}${a.cost?' · '+a.cost+' 能量':''}</button>`).join('')}
@@ -140,20 +168,24 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const label=a.kind==='charge'?'跳过填充':a.kind==='battle'&&g.turn>1?'攻击阶段':'结束回合'
     return `<button class="primary advance" data-action="${g.actions.indexOf(a)}">${label} ›</button>`
   }
+  function turnDivider(){
+    // A response prompt can temporarily give control to the other player.
+    const owner=g.first==null?g.actor:(g.first+g.turn-1)%2
+    const phase=g.result?'对局结束':g.phase==='bonus'?'伙伴充能':phases[g.phase]
+    return `<div class="turnDivider${g.turn&&owner?' opponentTurn':''}" role="status">
+      <div class="turnText">
+        <span>${g.turn?'第 '+g.turn+' 回合':'对局准备'}</span>
+        ${g.turn&&!g.result?`<span class="turnOwner">${owner?'对手':'我方'}回合</span>`:''}
+        <span>${phase}</span>
+      </div>
+    </div>`
+  }
   function turnPanel(seat){
-    const order=g.first==null?'':g.first===seat?'先攻':'后攻'
-    const owner=seat?'对手':'我方'
     const p=g.players[seat]
-    const count=`<span class="talent">本领 ${p.members.filter(Boolean).length+p.retire.length}</span>`
-    const active=!g.result&&g.turn>0&&g.actor===seat
-    if(!active&&(seat||g.turn&&!g.result)){
-      return `<div class="seatLabel idleSeat"><b>${owner}</b><span class="turnOrder">${order}</span>${count}</div>`
-    }
-    const phase=g.phase==='bonus'?'伙伴充能':g.phase==='opening'?'选择角色':phases[g.phase]
-    const title=g.result?'对局结束':g.turn?owner+'回合':'对局准备'
-    return `<div class="seatLabel activeTurn">
-      <div class="turnInfo"><b>${title}</b>${g.result?'':`<span>${phase}</span>`}${count}</div>
-      ${!seat&&!g.result?phaseButton():''}
+    const level=p.members.filter(Boolean).length+p.retire.length
+    return `<div class="seatLabel">
+      <span class="talent">本领发挥 Lv.${level}</span>
+      ${!seat&&g.actor===seat?phaseButton():''}
     </div>`
   }
   function field(p){
@@ -176,6 +208,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       const cards=p[key]
       let body
       if(key==='rebirth'){
+        for(const c of cards)visible.set(c.key,c)
         // The whole row opens the pile. Faces have no independent focus or menu.
         body='<div class="reRow">'+cards.map(c=>
           `<span class="face" data-inspect="${c.key}" aria-hidden="true">${art(c.id,c.name,false)}</span>`
@@ -192,6 +225,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
     }
     let hidden=0
     const lane=cards=>'<div class="energyLane">'+cards.map(c=>{
+      if(c.covered&&c.id&&!p.seat)visible.set(c.key,c)
       const piece=c.key??'hidden-'+hidden++
       const tile=c.covered?sleeve.replace('class=',`data-cover="${c.key}" class=`):c.id?face(c):sleeve
       const preview=!p.seat&&c.covered&&c.id
@@ -223,7 +257,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
   function show(c){
     if(!c||inspected===c)return
     inspected=c
-    page.querySelector('.reading').innerHTML=inspect(c)
+    page.querySelector('.reader .reading').innerHTML=inspect(c)
   }
   function toggleDrawer(which){
     drawer=drawer===which?'':which
@@ -248,7 +282,9 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const buttons=manual
       ?`<button class="primary" data-activate="${index}">发动</button>${info.optional?'<button data-closepile>不发动</button>':''}`
       :g.actions.map((a,i)=>`<button class="${i?'':'primary'}" data-action="${i}">${esc(a.label)}</button>`).join('')
-    box.innerHTML=`<h2>${esc(g.prompt||info.name)}</h2>
+    box.setAttribute('aria-label','发动效果 · '+info.name)
+    box.innerHTML=`<div class="effectHeader"><small>发动效果 · ${esc(info.id)}</small>
+      <h2>${esc(g.prompt||info.name)}</h2></div>
       <div class="abilityBody">${art(info.id,info.name,false)}<p>${esc(info.text)}</p></div>
       <div class="abilityButtons">${buttons}</div>`
     box.oncancel=manual?null:e=>e.preventDefault()
@@ -260,12 +296,25 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const box=page.querySelector('.pileBox')
     const options=cardChoices()
     const response=options[0].response
-    box.innerHTML=`<h2>${esc(g.prompt)}</h2><div class="options targetCards">${options.map(a=>{
+    const field=options.some(a=>a.candidate.field)
+    box.setAttribute('aria-label',g.prompt)
+    box.innerHTML=`<div class="effectHeader"><small>${response||'选择目标'} · ${options.length} 张可选</small>
+      <h2>${esc(g.prompt)}</h2>${field?'<button data-minimize aria-label="最小化选卡列表">− 收起</button>':''}</div>
+      <div class="options targetCards">${options.map(a=>{
       const c=a.candidate
-      return `<div><button class="face${c.type==='Rebirth'?' landscape':''}" data-action="${g.actions.indexOf(a)}" aria-label="${esc(a.label)}">${c.hidden||c.mask?cardBack(c.hidden?1:0):art(c.id,c.name,false)}</button><small>${esc(a.label)}</small></div>`
+      const i=g.actions.indexOf(a)
+      const source=sourceLabel(c)
+      return `<div><button class="face${c.type==='Rebirth'?' landscape':''}" data-action="${i}" aria-pressed="${i===fieldIndex}" aria-label="${source} · ${esc(a.label)}">
+        ${c.hidden||c.mask?cardBack(c.hidden?1:0):art(c.id,c.name,false)}
+        <span class="sourceTag">${source}</span></button><small>${esc(a.label)}</small></div>`
     }).join('')}</div>${g.actions.map((a,i)=>a.candidate?'':`<button data-action="${i}">${response?'不'+response:esc(a.label)}</button>`).join('')}`
-    box.oncancel=e=>e.preventDefault()
+    box.oncancel=e=>{e.preventDefault();if(field)collapseTargets()}
     box.showModal()
+  }
+  function collapseTargets(){
+    page.querySelector('.pileBox').close()
+    minimized=true
+    render()
   }
   function closeMenu(){
     page.querySelector('.menuLift')?.classList.remove('menuLift')
@@ -336,6 +385,12 @@ export async function practice(page,{request,art,esc,tip,active}) {
   }
   function render(){
     const p=g.players[0], actions=g.actions
+    if(!playing&&['energy','bonus'].includes(g.phase)&&g.actor===0&&chargeState!==g){
+      chargeState=g
+      partner=p.hand.find(c=>c.type==='Partner'&&actions.some(a=>
+        g.phase==='bonus'?a.kind==='bonus'&&a.card===c.key:
+          a.kind==='charge'&&a.partner===c.key&&a.card===null))?.key??null
+    }
     const opening=g.phase==='opening'
     const phaseLabel=g.phase==='bonus'&&g.actor===1?'对手后攻 · 选择伙伴充能':phases[g.phase]
     visible.clear()
@@ -372,8 +427,8 @@ export async function practice(page,{request,art,esc,tip,active}) {
       <div class="tabletop">
         <div class="matBackdrop" aria-hidden="true"></div>
         <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({length:opponent.hand},()=>`<div class="spread">${cardBack(1)}</div>`).join('')}</div>
-        ${field(opponent)}${field(p)}
-        <div class="controls">${controls||phaseLabel}</div>
+        ${field(opponent)}${turnDivider()}${field(p)}
+        <div class="controls">${minimized?targetBar():controls||phaseLabel}</div>
         <div class="grip own"><small>我方手牌 ${p.hand.length}</small>${tiles}</div>
         ${quickActions()}${picker}<dialog class="cardInfo" aria-label="卡片详情"></dialog><dialog class="pileBox" aria-label="查看区域"></dialog>
       </div>
@@ -383,8 +438,9 @@ export async function practice(page,{request,art,esc,tip,active}) {
     unbindDrag?.()
     unbindDrag=null
     patchChildren(page,template.content)
+    if(hoverKey!==null&&busy)show(visible.get(hoverKey))
     if(g.kind==='activate')page.querySelector('.chronicle').scrollTop=0
-    if(!playing&&modalChoice())showCandidates()
+    if(!playing&&!minimized&&modalChoice())showCandidates()
     // Set layout variables through CSSOM, including after a keyed DOM patch.
     for(const row of page.querySelectorAll('.reRow,.energyLane')){
       row.style.setProperty('--gaps',Math.max(1,row.children.length-1))
@@ -409,6 +465,8 @@ export async function practice(page,{request,art,esc,tip,active}) {
     try{
       const {frames=[],...snapshot}=await request('practice','POST',data)
       final=snapshot
+      minimized=false
+      fieldIndex=null
       if(!active())return
       payment=selected=energy=partner=inspected=menuCard=null
       drawer=''
@@ -420,7 +478,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
           g={...frame,va:snapshot.va,actions:[],starters:[],details:snapshot.details}
           if(frame.kind==='activate')inspected=frame.target
           render()
-        },active)
+        },active,art)
       }
     }catch(err){
       if(active())tip(err.message)
@@ -433,9 +491,10 @@ export async function practice(page,{request,art,esc,tip,active}) {
     }
   }
   page.onpointerover=e=>{
-    if(!active()||busy||e.buttons||e.pointerType!=='mouse')return
-    const target=e.target.closest('[data-inspect]')
-    if(target)show(visible.get(Number(target.dataset.inspect)))
+    if(!active()||e.buttons||e.pointerType!=='mouse')return
+    const target=e.target.closest('[data-inspect],[data-cover]')
+    hoverKey=target?Number(target.dataset.inspect??target.dataset.cover):null
+    if(target)show(visible.get(hoverKey))
   }
   page.onkeydown=e=>{
     if(!active()||busy)return
@@ -456,6 +515,16 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const b=e.target.closest('button')
     if(b?.disabled)return
     const d=b?.dataset||{}
+    if('minimize' in d)return collapseTargets()
+    if('expand' in d){minimized=false;return render()}
+    if(minimized&&'target' in d){
+      const index=Number(d.target)
+      if(!g.actions[index]?.candidate?.field)return
+      fieldIndex=index
+      inspected=visible.get(Number(d.inspect))
+      return render()
+    }
+    if(minimized&&'inspect' in d)return show(visible.get(Number(d.inspect)))
     if('activate' in d&&!payment)return chooseAction(Number(d.activate),true)
     if('action' in d&&!payment)return chooseAction(Number(d.action))
     const pile=e.target.closest('.discard[data-zone],.rebirth[data-zone]')

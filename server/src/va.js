@@ -22,6 +22,28 @@ function valid(p, c, line) {
     const n = line?.normalize('NFKC').match(/本領発揮Lv(\d+)/);
     return (!n || lv(p) >= +n[1]) && (!line?.includes('【Reコンボ】') || p.rebirth.length > 0);
 }
+const uniqueMembers=p=>lv(p)>=5 && distinct(mem(p))===mem(p).length
+export function continuousKeys(g,p){
+    if(!g.turn||g.result)return []
+    const turn=g.pending?.base?.actor??g.actor
+    const active=[]
+    const c=p.entry,w=p.waiting.length
+    if(ch(c)){
+        if((id(c)==='22' && lv(p)>=5 && p.hand.length) ||
+           (id(c)==='47' && w>=2) || (id(c)==='T10' && p.rebirth.length && w>=2))active.push(c.key)
+        for(const r of p.rebirth){
+            if(has(r,'96 P1 100 101 T17 P3') || (g.fight===1 && has(r,'99 95 P2 P5 T18')))active.push(r.key)
+        }
+    }
+    for(const m of mem(p)){
+        const n=id(m)
+        if((n==='6' && ch(c) && uniqueMembers(p)) ||
+           (n==='58' && ch(c) && w>=5) ||
+           (n==='62' && g.fight===1 && g.supportKey===m.key && lv(p)>=3 && mem(p).length<3) ||
+           (n==='83' && lv(p)>=6) || (n==='85' && turn===p.seat) || n==='90')active.push(m.key)
+    }
+    return active
+}
 export function refresh(g) {
     for (const p of g.players) {
         const c = p.entry;
@@ -46,7 +68,7 @@ export function refresh(g) {
                 d += Number(w >= 5);
                 a += Number(w >= 7);
             }
-            if (id(m) === '6' && lv(p) >= 5 && distinct(mem(p)) === mem(p).length) {
+            if (id(m) === '6' && uniqueMembers(p)) {
                 d++;
                 a += Number(distinct(board(p)) === lv(p));
             }
@@ -89,6 +111,7 @@ export function resolve(g, action, paid, emit, api) {
     const a = g.pending?.a ?? action, keys = g.pending?.keys ?? paid.map(c => c.key);
     const s = structuredClone(base), turn = s.actor, P = s.players[turn], D = s.players[1 - turn], queue = [];
     const prompts = !g.pending || g.pending.prompts === true;
+    const fieldPrompts = !g.pending || g.pending.fieldPrompts === true;
     let cursor = 0, steps = 0;
     function frame(kind, target) {
         if (cursor === answers.length)
@@ -99,7 +122,7 @@ export function resolve(g, action, paid, emit, api) {
         if (!options.length)
             return;
         if (!ability && !optional && options.length === 1 && (typeof options[0]==='string' ||
-            s.players.some(u=>u.entry===options[0]||u.members.includes(options[0]))))
+            (!fieldPrompts && s.players.some(u=>u.entry===options[0]||u.members.includes(options[0])))))
             return options[0];
         const labels = options.map(x => {
             if (typeof x === 'string')
@@ -121,17 +144,18 @@ export function resolve(g, action, paid, emit, api) {
                 const field=s.players.some(u=>u.entry===x||u.members.includes(x))
                 return {key:x.key,id:x.id,name:x.name,type:x.type,field,mask:!!x.mask}
             })
-            s.pending = { base, a, keys, answers, title, labels, preferPass, candidates,response,ability,prompts };
+            s.pending = { base, a, keys, answers, title, labels, preferPass, candidates,response,ability,prompts,fieldPrompts };
             s.actor = p.seat;
             throw pause;
         }
         return options[answers[cursor++]];
     }
     const yes = (p, t) => !!ask(p, t, ['确认'], true);
-    function draw(p, n = 1) { while (n--) {
+    function draw(p, n = 1, effect = true) { while (n--) {
         p.hand.push(api.top(s, p));
         if (s.result)
             throw finished;
+        if (effect) frame('gain', {seat:p.seat});
     } }
     function remove(p, c) {
         if (!c)
@@ -158,7 +182,7 @@ export function resolve(g, action, paid, emit, api) {
         if (row)
             Object.assign(c, { name: row.name, attack: row.attack, defense: row.defense, cost: row.cost });
     }
-    function move(p, c, z, rest = false, effect = true) {
+    function move(p, c, z, rest = false, effect = true, revealed = false) {
         if (!c)
             return;
         const old = p.members.includes(c), front = p.entry === c, hand = p.hand.includes(c), prev = p.entry, atk = prev?.attack;
@@ -171,6 +195,7 @@ export function resolve(g, action, paid, emit, api) {
             if (old && id(c) === '2' && source !== p)
                 queue.push([p, c, '2b']);
         }
+        const shown = z === 'hand' && !c.mask && (old || front || p.waiting.includes(c) || revealed);
         remove(p, c);
         if (z === 'bottom')
             p.deck.unshift(c);
@@ -207,6 +232,7 @@ export function resolve(g, action, paid, emit, api) {
                 c.rest = rest || chOrRe(c) && mem(other(p)).some(m => id(m) === '83' && lv(other(p)) >= 6);
         }
         refresh(s);
+        if (z === 'hand') frame('gain', shown ? {seat:p.seat,id:c.id} : {seat:p.seat});
         return c;
     }
     const chOrRe = c => ch(c) || re(c);
@@ -230,6 +256,7 @@ export function resolve(g, action, paid, emit, api) {
         if (front && id(c) === '44' || !front && has(c, '37 72 73 80 87') || fromHand && id(c) === '93')
             queue.push([p, c, id(c)]);
         refresh(s);
+        if (front) frame('move',p.seat);
         return true;
     }
     function buff(c, a, d = 0) { if (c) {
@@ -251,7 +278,9 @@ export function resolve(g, action, paid, emit, api) {
                 log(player, '取消 · ' + x.name);
                 if (id(x) === '4')
                     queue.push([player, x, '4']);
-                return !cancel(player, x, true);
+                if (cancel(player, x, true)) return false;
+                frame('cancelled',{seat:p.seat,key:card.key,id:card.id,name:card.name});
+                return true;
             }
         }
         return false;
@@ -728,7 +757,7 @@ export function resolve(g, action, paid, emit, api) {
                     if (!x)
                         break;
                     log(p, '展示 ' + x.name);
-                    move(p, x, 'hand');
+                    move(p, x, 'hand', false, true, true);
                     l.splice(l.indexOf(x), 1);
                 }
                 while (l.length) {
@@ -858,6 +887,7 @@ export function resolve(g, action, paid, emit, api) {
                 frame('set');
             }
             else {
+                frame('vacate', p.seat);
                 const c = api.top(s, p);
                 if (s.result)
                     throw finished;
@@ -939,7 +969,7 @@ export function resolve(g, action, paid, emit, api) {
         for (const c of [...mem(D), ...D.energy, D.entry])
             if (c.freeze !== s.turn)
                 c.rest = false;
-        draw(D);
+        draw(D, 1, false);
         frame('draw');
         s.phase = 'energy';
     }
@@ -947,6 +977,7 @@ export function resolve(g, action, paid, emit, api) {
         const c = P.entry, m = P.members[a.slot], t = D.entry;
         s.count = (s.count || 0) + 1;
         s.fight = s.count;
+        if(m)s.supportKey=m.key;
         c.attacks = (c.attacks || 0) + 1;
         const pa = (a.kind === 'pa' || c.next) && !t.noPA;
         delete c.next;
@@ -977,8 +1008,8 @@ export function resolve(g, action, paid, emit, api) {
         if (!block)
             D.damage += Math.max(0, c.attack);
         log(P, (pa ? '伙伴攻击' : '攻击') + (block ? ' · 阻挡' : ' · ' + c.attack));
-        if (m && !block)
-            frame(pa ? 'pa' : 'attack', a.slot);
+        if (m)
+            frame(block ? 'blocked' : pa ? 'pa' : 'attack', block ? {slot:a.slot,pa} : a.slot);
         if (pa || D.damage >= t.defense) {
             move(D, t, 'retire');
             frame('retire');
@@ -988,6 +1019,7 @@ export function resolve(g, action, paid, emit, api) {
         }
         delete c.hit;
         delete s.fight;
+        delete s.supportKey;
     }
     try {
         for (const x of P.energy)
@@ -1014,7 +1046,7 @@ export function resolve(g, action, paid, emit, api) {
                 break;
             case 'set':
                 move(P, card, 'rebirth');
-                draw(P);
+                draw(P, 1, false);
                 break;
             case 'skill': {
                 s.lastSkillTurn = s.turn;

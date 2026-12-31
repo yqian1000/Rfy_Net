@@ -226,7 +226,7 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
 .duel .mat.away{--sea:var(--away-mat);--paper:#ffe8eb}
 /* One background across grid rows 2 and 3, below both sets of pieces. */
 .matBackdrop{
-  position:absolute;grid-column:1;grid-row:2 / 4;inset:0;overflow:hidden;
+  position:absolute;grid-column:1;grid-row:2 / 5;inset:0;overflow:hidden;
   pointer-events:none;isolation:isolate;container-type:size;
   background:linear-gradient(var(--away-mat) 50%,var(--home-mat) 50%)
 }

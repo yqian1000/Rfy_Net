@@ -1,4 +1,4 @@
-import {isVA,extras,resolve} from './va.js'
+import {isVA,extras,resolve,continuousKeys} from './va.js'
 const partner = c => c.type === 'Partner'
 const ready = c => c && !c.rest
 const slots = [0,1,2]
@@ -34,10 +34,26 @@ export function createGame(decks, seed) {
 }
 function starter(c) { return c.type==='Character' && c.cost<=2 }
 
+// Resolve from the paused position so older saves also get source labels.
+function locatedCandidate(players,candidate) {
+  if(!candidate)return candidate
+  if(candidate.hidden)return {hidden:true,zone:'energy'}
+  const matches=c=>c?.key===candidate.key
+  for(const p of players){
+    if(matches(p.entry))return {...candidate,zone:'entry'}
+    if(p.entry?.souls?.some(matches))return {...candidate,zone:'souls'}
+    for(const zone of ['members','hand','waiting','retire','rebirth','energy','deck']){
+      if(p[zone].some(matches))return {...candidate,zone}
+    }
+  }
+  return candidate
+}
+
 export function choices(g) {
   if(g.result)return []
   if(g.pending)return g.pending.labels.map((label,index)=>({kind:'answer',index,label,
-    candidate:g.pending.candidates?.[index],response:g.pending.response,ability:g.pending.ability}))
+    ...(/^成员 [123]$/.test(label)?{slot:Number(label.at(-1))-1}:{}),
+    candidate:locatedCandidate(g.players,g.pending.candidates?.[index]),response:g.pending.response,ability:g.pending.ability}))
   const p=g.players[g.actor], partners=p.hand.filter(partner)
   switch(g.phase) {
     case 'opening':
@@ -263,7 +279,7 @@ export function view(g,seat,frame=false) {
   const {phase,version,turn,actor,first,result}=g
   const players=g.players.map(p=>{
     const own=p.seat===seat
-    return {...p,deck:p.deck.length,hand:own?p.hand:p.hand.length,
+    return {...p,continuous:g.va?continuousKeys(g,p):[],deck:p.deck.length,hand:own?p.hand:p.hand.length,
       entry:phase==='bonus'||(!own&&phase==='opening')?null:p.entry,
       energy:[...p.energy].sort((a,b)=>Number(partner(b))-Number(partner(a)))
         .map(c=>partner(c)?c:own?{...c,covered:true}:{rest:!!c.rest})}
