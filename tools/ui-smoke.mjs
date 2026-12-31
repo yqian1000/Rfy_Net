@@ -71,13 +71,15 @@ try {
       data: { name: 'VA', title: 'va', cards },
     })
     assert.equal(response.status(), 200)
-    await p.click('.menus [data-go=practice]')
-    await shot('practice', '#page select, #page .shelf')
-    await p.click('[data-start]')
+    await p.click('.menus [data-go=rooms]')
+    await shot('lobby', '.roomTools')
+    await p.click('.roomTools [data-go=create]')
+    await p.getByText('单机测试', { exact: true }).click()
+    await p.click('.roomForm .primary')
+    await shot('room', '[data-ready]')
+    await p.click('[data-ready]')
     await shot('opening', '.picker[open]')
     await p.reload()
-    await p.click('.menus [data-go=practice]')
-    await p.click('[data-resume]')
     await p.waitForSelector('.picker[open]')
     await p.click('.picker .dialogClose')
     await p.click('#player')
@@ -86,6 +88,61 @@ try {
     assert.deepEqual(errors, [])
     await p.close()
   }
+  // Two separate cookie jars, including an invitation opened before signing in.
+  const origin = 'http://localhost:5290',
+    api = 'http://localhost:5291/api/'
+  const errors = []
+  const [a, b] = await Promise.all(
+    ['a', 'b'].map(async (name) => {
+      const p = await browser.newPage({ reducedMotion: 'reduce' })
+      p.setDefaultTimeout(6000)
+      p.on('pageerror', (e) => errors.push(e.message))
+      p.on('dialog', (d) => d.accept())
+      const post = (path, data) => p.request.post(api + path, { headers: { Origin: origin }, data })
+      assert.equal(
+        (await post('auth/register', { email: name + '@example.test', password: 'room-test' })).status(),
+        200,
+      )
+      const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
+      assert.equal((await post('decks', { name: 'VA', title: 'va', cards })).status(), 200)
+      await p.goto(origin)
+      return p
+    }),
+  )
+  await a.click('.menus [data-go=create]')
+  await a.fill('[name=name]', '两人测试')
+  await a.click('.roomForm .primary')
+  const invite = await a.inputValue('[aria-label=邀请链接]')
+  await b.click('.menus [data-go=rooms]')
+  await b.fill('[aria-label=搜索房间]', '两人测试')
+  await b.waitForSelector('.roomList h2')
+  await b.click('#player')
+  await b.click('#logout')
+  await b.waitForSelector('#welcome')
+  await b.goto(invite)
+  await b.fill('#email', 'b@example.test')
+  await b.fill('#password', 'room-test')
+  await b.click('#submitEmail')
+  await b.waitForSelector('[data-ready]')
+  await a.click('[data-ready]')
+  await b.click('[data-ready]')
+  for (const p of [a, b]) {
+    await p.click('.picker [data-card] >> nth=0')
+    await p.click('.picker .cardMenu [data-action]')
+  }
+  await b.waitForSelector('.duel[aria-busy=false] .turnBar')
+  await b.reload()
+  await b.waitForSelector('[data-concede]')
+  await b.click('[data-concede]')
+  await a.getByText('胜利', { exact: false }).first().waitFor()
+  await b.getByText('败北', { exact: false }).first().waitFor()
+  await b.click('.controls [data-go=rooms]')
+  await b.click('nav [data-go=home]')
+  await b.click('[data-go=history]')
+  await b.getByText('回顾对局').click()
+  await b.waitForSelector('[aria-label=回放进度]')
+  assert.deepEqual(errors, [])
+  console.log('PASS room search, invitation login, both starters, reload, result and history')
 } finally {
   await browser.close()
   for (const p of children) p.kill()

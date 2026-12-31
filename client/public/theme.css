@@ -279,3 +279,37 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
 @media(min-width:701px),(max-height:470px) and (orientation:landscape){
  .workspace{grid-template-rows:minmax(0,1fr)}
 }
+
+/* Rooms share the secondary-page heading and the deck collection palette. */
+#arena .roomPage{width:min(92%,1010px);padding-bottom:56px;display:grid;gap:20px}
+#arena .roomPage.narrow{max-width:670px}
+#arena .roomPage .heading{margin:0;overflow-wrap:anywhere}
+.roomTools,.roomActions,.roomShare,.roomTools form{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.roomTools form,.roomTools input,.roomShare input{flex:1;min-width:0}
+.roomPage button{white-space:nowrap}
+.roomList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:18px}
+.roomBox{padding:clamp(16px,3vw,30px);border:2px solid var(--line);border-radius:22px;background:white;box-shadow:0 6px 16px #0078ac0c;min-width:0;overflow-wrap:anywhere}
+#arena .roomBox h2{font-size:20px;line-height:1.45;margin:6px 0;color:var(--text)}
+#arena .roomBox p,.roomBox small{color:var(--muted);line-height:1.6}
+#arena .roomPage [role=alert]{color:var(--danger)}
+.roomBox code{font-size:16px;letter-spacing:.05em}
+.roomList .roomActions{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;color:var(--link)}
+.emptyRooms{text-align:center;padding-block:60px}
+.roomForm,.roomForm label{display:grid;gap:16px;min-width:0}
+.roomForm label{gap:8px;font-weight:700}
+#arena .roomPage :is(select,input:not([type=checkbox])){min-width:0;width:100%;height:44px}
+#arena .roomCheck{display:flex;align-items:center}
+#arena .roomCheck input{width:18px;height:18px;accent-color:var(--link)}
+.roomModes,.roomSeats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#arena .roomModes button[aria-pressed=true]{background:var(--link);color:white;border-color:var(--link)}
+.roomSeats>div{background:var(--wash);padding:16px;border-radius:14px;color:var(--link)}
+.roomSeats>div+div{background:#fff2f7;color:var(--action)}
+.roomOffline{position:fixed;top:56px;left:50%;translate:-50% 0;z-index:50;background:var(--action);color:white;border-radius:20px;padding:8px 20px;pointer-events:none}
+@media(max-width:620px){
+ .roomTools{align-items:stretch;flex-direction:column}
+ .roomTools form,.roomShare,.roomActions{gap:6px}
+ #arena .roomPage button{padding-inline:12px}
+ #arena .roomPage input{font-size:14px}
+ .roomSeats>div{padding:10px}
+ .roomOffline{width:max-content;max-width:94vw;font-size:12px}
+}

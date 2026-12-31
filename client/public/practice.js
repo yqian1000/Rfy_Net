@@ -392,7 +392,7 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
         g.phase==='bonus'?a.kind==='bonus'&&a.card===c.key:
           a.kind==='charge'&&a.partner===c.key&&a.card===null))?.key??null
     }
-    const opening=g.phase==='opening'
+    const opening=g.phase==='opening'&&g.actor===0&&!playing
     const phaseLabel=g.phase==='bonus'&&g.actor===1?'对手后攻 · 选择伙伴充能':phases[g.phase]
     visible.clear()
     const starters=opening?actions.map(a=>g.starters.find(c=>c.key===a.card)):[]
@@ -409,12 +409,13 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
       if(g.phase==='main')controls=selected!==null?'点击目标位置放置，点击空白处取消':'点击或拖动手牌、Entry 至目标位置'
       if(g.phase==='attack')controls=actions.length>1?'点击高亮成员或拖至前排攻击':'暂无可支援成员'
       if(payment)controls=payment.pa?'选择 3 张竖置伙伴后确认攻击':'金色为已选费用 · 点选可替换或取消'
-      if(g.result)controls=`<h2>${g.result.winner===0?'胜利':'败北'} · ${g.result.winner===0?'对方':'我方'}${g.result.reason}</h2><button data-go="practice">返回练习厅</button>`
+      if(g.actor===1)controls='等待对手操作…'
+      if(g.result)controls=`<h2>${g.result.winner<0?'未计胜负':g.result.winner===0?'胜利':'败北'} · ${g.result.winner<0?'':g.result.winner===0?'对方':'我方'}${g.result.reason}</h2><button data-go="rooms">返回房间大厅</button>`
     }
     const opponent=g.players[1]
     inspected??=starters[0]||p.entry||p.hand[0]
     const picker=opening?`<dialog class="picker" aria-label="选择起始角色">
-      <button class="dialogClose" data-go="practice" aria-label="关闭">×</button>
+      <button class="dialogClose" data-go="rooms" aria-label="关闭">×</button>
       <h2>选择起始角色</h2><small>选择一张费用 ≤ 2 的角色放入 Entry</small>
       <div class="options">${starters.map(c=>`<div>${face(c,`data-card="${c.key}"`)}<b>${c.cost} 费 · ${c.attack} / ${c.defense}</b></div>`).join('')}</div></dialog>`:''
     const scrollLeft=page.querySelector('.own')?.scrollLeft||0
@@ -422,9 +423,9 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
     template.innerHTML=`<div class="duel" aria-busy="${playing}" data-drawer="${drawer}">
       <div class="turnBar"><strong>${g.turn?'第 '+g.turn+' 回合 · ':''}${phaseLabel}</strong>
         <button data-drawer="info">卡片详情</button><button data-drawer="log">对局记录</button>
-        ${g.turn&&!g.result?'<button data-concede>认输</button>':''}<button data-go="home">保存并返回</button></div>
+        ${!g.result?'<button data-concede>认输</button>':''}<button data-go="rooms">返回大厅</button></div>
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
-        <div class="reading">${inspect(inspected)}</div><small>练习模式 · ${g.va?'VA 卡片效果已启用':'无效果'}</small></aside>
+        <div class="reading">${inspect(inspected)}</div><small>房间对战 · ${g.va?'VA 卡片效果已启用':'无效果'}</small></aside>
       <div class="tabletop">
         <div class="matBackdrop" aria-hidden="true"></div>
         <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({length:opponent.hand},()=>`<div class="spread">${cardBack(1)}</div>`).join('')}</div>
@@ -459,12 +460,18 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
     if(!playing&&!payment&&!g.prompt&&['main','attack'].includes(g.phase))
       unbindDrag=bindDrag(page.querySelector('.tabletop'),g,closeMenu,onDrop)
   }
-  async function send(data){
+  const inbox=[]
+  function receive(snapshot){
+    if(!active()||snapshot.version<=g.version)return
+    if(busy)inbox.push(snapshot)
+    else send({},snapshot)
+  }
+  async function send(data,remote){
     busy=true
     page.querySelector('.duel')?.setAttribute('aria-busy','true')
     let final
     try{
-      const {frames=[],...snapshot}=await request('practice','POST',data)
+      const {frames=[],...snapshot}=remote??await request('practice','POST',data)
       final=snapshot
       minimized=false
       fieldIndex=null
@@ -489,6 +496,7 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
       if(active())page.querySelector('.duel')?.setAttribute('aria-busy','false')
       if(final&&active()){g=final;render()}
       else if(g&&active()&&modalChoice())render()
+      while(inbox.length&&!busy)receive(inbox.shift())
     }
   }
   page.onpointerover=e=>{
@@ -556,7 +564,7 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
       page.querySelector('.face.picked')?.focus({preventScroll:true})
       return
     }
-    if('card' in d&&['energy','bonus'].includes(g.phase)){
+    if(g.actor===0&&'card' in d&&['energy','bonus'].includes(g.phase)){
       const key=Number(d.card),c=visible.get(key)
       inspected=c
       if(c.type==='Partner')partner=partner===key?null:key
@@ -567,7 +575,7 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
     const zone=e.target.closest('[data-zone]')
     if(zone)return showPile(zone.dataset.zone)
     if('concede' in d){
-      if(confirm('确认认输并结束练习吗？'))return send({id:g.id,version:g.version,concede:true})
+      if(confirm('确认认输并结束对局吗？'))return send({id:g.id,version:g.version,concede:true})
       return
     }
     if('resume' in d)return render()
@@ -579,6 +587,6 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
     if(selected!==null&&!e.target.closest('dialog')){selected=null;render()}
   }
   if(!initial)lobby()
-  else render()
+  else {initial.listen?.(receive);render()}
   return ()=>{unbindDrag?.();page.onclick=page.onpointerover=page.onkeydown=null}
 }

@@ -1,13 +1,12 @@
 import { useLayoutEffect, useState, useRef, type FormEvent } from 'react'
 import type { Deck, Series, Player } from '@rfy/contracts'
-import { canLeave, nextShowcase, paths, request, ruleMessage, tip, art, esc } from '../public/arena.js'
+import { canLeave, nextShowcase, paths, request, ruleMessage, tip } from '../public/arena.js'
 import { Icon, img, fallback } from './visuals.tsx'
 import { Editor, type Print } from './Editor.tsx'
-import { practice } from '../public/practice.js'
+import { Rooms, roomCode } from './Rooms.tsx'
 
-type Route = 'home' | 'hub' | 'new' | 'list' | 'edit' | 'practice' | 'battle'
-type Saved = { turn: number; result: unknown }
-type Page = { route: Route; source?: Deck; saved?: Saved; start?: number }
+type Route = 'home' | 'hub' | 'new' | 'list' | 'edit' | 'rooms' | 'create' | 'room' | 'history'
+type Page = { route: Route; source?: Deck; code?: string }
 type Go = (route: Route, params?: Omit<Page, 'route'>) => void
 interface Props {
   user: Player
@@ -55,10 +54,10 @@ function Landing({ hub }: { hub: boolean }) {
           </>
         ) : (
           <>
-            {menu('fight', '开始对战', 'AI 练习 · VA 卡片效果', 'practice', true)}
+            {menu('fight', '房间大厅', '搜索房间，加入对战', 'rooms', true)}
             {menu('cards', '卡组构筑', '管理卡组，搭配你的阵容', 'hub')}
-            {menu('rank', '天梯匹配', '挑战赛季排名')}
-            {menu('people', '私人房间', '与好友进行对战')}
+            {menu('list', '对局记录', '查看已结束的对局', 'history')}
+            {menu('people', '创建房间', '邀请好友或单机测试', 'create')}
           </>
         )}
       </div>
@@ -169,28 +168,14 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
   const host = useRef<HTMLDivElement>(null)
   const { route, source } = page
   const [error, fail] = useState('')
-  const [data, loaded] = useState<{ series: Series[]; list: Stored[]; saved?: Saved }>()
+  const [data, loaded] = useState<{ series: Series[]; list: Stored[] }>()
   useLayoutEffect(() => {
-    const el = host.current!
-    let live = true,
-      dispose: (() => void) | undefined
+    let live = true
     async function load() {
-      if (route === 'home' || route === 'hub') return
-      if (route === 'battle') {
-        const saved = page.start
-          ? await request('practice', 'POST', { start: true, deck: page.start })
-          : page.saved
-        if (!live) return
-        if (!saved) throw Error('练习对局不存在')
-        const stop = await practice(el, { request, tip, art, esc, active: () => live }, { saved })
-        if (!live) stop?.()
-        else dispose = stop
-        return
-      }
-      const [series, list, saved, cards] = await Promise.all([
-        route === 'practice' ? [] : request('series'),
-        route === 'practice' || route === 'list' ? request('decks') : [],
-        route === 'practice' ? request('practice') : null,
+      if (!['list', 'new', 'edit'].includes(route)) return
+      const [series, list, cards] = await Promise.all([
+        request('series'),
+        route === 'list' ? request('decks') : [],
         source ? request('cards?title=' + encodeURIComponent(source.title)) : [],
       ])
       if (!live) return
@@ -209,14 +194,13 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
         const title = series.find((t: Series) => t.id === source.title)
         if (!title) throw Error('系列不存在')
         setEditor({ prints: cards, title })
-      } else loaded({ series, list, saved })
+      } else loaded({ series, list })
     }
     load().catch((e) => {
       if (live) fail(e.message)
     })
     return () => {
       live = false
-      dispose?.()
     }
   }, [page])
   async function remove(d: Stored) {
@@ -242,9 +226,10 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
       )
     if (route === 'home' || route === 'hub') return <Landing hub={route === 'hub'} />
     if (editor && source) return <Editor {...editor} source={source} refresh={refresh} />
-    if (route === 'battle') return null
+    if (route === 'rooms' || route === 'room' || route === 'create' || route === 'history')
+      return <Rooms route={route} code={page.code} open={(code) => go('room', { code })} />
     if (!data) return <p className="waiting">正在加载…</p>
-    const { series, list, saved } = data
+    const { series, list } = data
     if (route === 'new') return <NewDeck series={series} go={go} />
     if (route === 'list')
       return (
@@ -294,58 +279,22 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
           </div>
         </section>
       )
-    const ready = list.find((d) => !d.errors.length)
-    return (
-      <section className="shelf">
-        <h1>AI 对战</h1>
-        <p>双方使用同一套卡组，分别洗牌。新局主卡全部属于 VA 时启用卡片效果，练习不计战绩。</p>
-        <div className="line">
-          {saved && (
-            <button data-resume onClick={() => go('battle', { saved })}>
-              {saved.result ? '查看上局结果' : '继续第 ' + saved.turn + ' 回合'}
-            </button>
-          )}
-          <select aria-label="练习卡组" defaultValue={ready?.id ?? ''}>
-            {!ready && (
-              <option disabled value="">
-                请先完成一套卡组
-              </option>
-            )}
-            {list.map((d) => (
-              <option key={d.id} value={d.id} disabled={!!d.errors.length}>
-                {d.name}
-                {d.errors.length ? '（构筑未完成）' : ''}
-              </option>
-            ))}
-          </select>
-          <button
-            className="primary"
-            data-start
-            disabled={!ready}
-            onClick={() => {
-              if (!saved || saved.result || confirm('新对局会替换当前练习进度，继续吗？'))
-                go('battle', { saved, start: Number(host.current!.querySelector('select')!.value) })
-            }}
-          >
-            开始新对局
-          </button>
-          {!ready && <button data-go="hub">卡组构筑</button>}
-        </div>
-      </section>
-    )
+    return null
   }
   return (
-    <div id="page" ref={host} className={route === 'battle' ? 'practice' : route}>
+    <div id="page" ref={host} className={route}>
       {contents()}
     </div>
   )
 }
 export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
-  const [page, set] = useState<Page>({ route: 'home' })
+  const [page, set] = useState<Page>(() =>
+    roomCode() ? { route: 'room', code: roomCode() } : { route: 'home' },
+  )
   const generation = useRef(0),
     token = generation.current
   const account = useRef<HTMLDialogElement>(null)
-  const home = ['home', 'practice', 'battle'].includes(page.route)
+  const home = ['home', 'rooms', 'room', 'create', 'history'].includes(page.route)
   useLayoutEffect(() => {
     document.body.classList.add('signed')
     return () => {
@@ -356,6 +305,7 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
   const go: Go = (route, params) => {
     if (token !== generation.current || !canLeave()) return
     generation.current++
+    history.replaceState(null, '', route === 'room' ? '/?room=' + params?.code : '/')
     set({ route, ...params })
     document.getElementById('arena')?.scrollTo(0, 0)
   }

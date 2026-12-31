@@ -34,7 +34,7 @@ const server = createServer(async (req,res) => {
       'Content-Type': path.endsWith('.png') ? 'image/png' : files.get(path) + '; charset=utf-8',
       'Cache-Control':path.endsWith('.png') ? 'public, max-age=86400' : 'no-store',
       'Referrer-Policy':'no-referrer',
-      'Content-Security-Policy':"default-src 'self'; connect-src 'self' " + apiOrigin + "; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+      'Content-Security-Policy':"default-src 'self'; connect-src 'self' " + apiOrigin + ' '+apiOrigin.replace(/^http/,'ws') + "; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     })
     res.end(bytes)
   } catch {

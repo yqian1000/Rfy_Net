@@ -17,7 +17,10 @@ const messages: Record<string, string> = {
 const reason = new URLSearchParams(location.search).get('error')
 
 const initial = reason && Object.hasOwn(messages, reason) ? messages[reason] : ''
-if (location.search) history.replaceState(null, '', '/')
+const invite = new URLSearchParams(location.search).get('room') ?? sessionStorage.getItem('rfy-invite')
+sessionStorage.removeItem('rfy-invite')
+if (location.search || invite)
+  history.replaceState(null, '', invite ? '/?room=' + encodeURIComponent(invite) : '/')
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('rfy-auth') : null
 export function Auth() {
   const [session, setSession] = useState<Session>()
@@ -118,7 +121,11 @@ export function Auth() {
     try {
       const res = await api(e.currentTarget.getAttribute('action'), 'POST')
       const data = await res.json()
-      if (res.ok && data.location) return location.assign(data.location)
+      if (res.ok && data.location) {
+        const code = new URLSearchParams(location.search).get('room')
+        if (code) sessionStorage.setItem('rfy-invite', code)
+        return location.assign(data.location)
+      }
       message(messages[data.error] || messages.failed)
     } catch {
       message(messages.failed)
