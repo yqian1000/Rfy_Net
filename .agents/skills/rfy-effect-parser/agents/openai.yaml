@@ -1,0 +1,4 @@
+interface:
+  display_name: "RFY 卡牌效果文本拆分"
+  short_description: "按卡文拆分独立能力、对象限制和结算依赖，核对裁定与边界用例"
+  default_prompt: "使用 $rfy-effect-parser 拆分给定卡号或卡文，列出每段的对象、依赖、结算顺序与待裁定项。"

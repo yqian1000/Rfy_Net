@@ -13,6 +13,8 @@ description: 维护 RFY Net 的 Colyseus 房间、单机测试、双人对战、
 
 ## 按变更选择入口
 
+解析卡文、拆分能力或复核对象限制与结算依赖时，使用[工作区效果文本拆分技能](../../../.agents/skills/rfy-effect-parser/SKILL.md)。已读取的入口无需重复加载。
+
 | 变更 | 从哪里改 | 至少核对什么 |
 | --- | --- | --- |
 | 大厅、邀请、配座 | `client/src/Rooms.tsx`、`server/src/rooms.ts`、`packages/contracts/index.ts` | 两个独立会话，公开与邀请房，满座、本人重入、断线与过期凭证 |

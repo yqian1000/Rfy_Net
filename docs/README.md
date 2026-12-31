@@ -6,6 +6,7 @@
 
 | 要做的事 | 先看 | 验证或补充 |
 | --- | --- | --- |
+| 拆分卡片能力、判断对象和结算依赖 | [效果文本解析 Skill](../.agents/skills/rfy-effect-parser/SKILL.md) · [拆分示例](../.agents/skills/rfy-effect-parser/references/examples.md) | [自动化流程](features/effects/automation-workflow.md) |
 | 自动化一张卡或接入整个系列 | [卡牌效果自动化流程](features/effects/automation-workflow.md) | 含单卡登记表、裁定示例、模板验证与系列开放清单 |
 | 查全卡池效果或安排引擎开发 | [引擎 TODO](features/effects/engine-todo.md) · [模板与操作统计](features/effects/effect-summary.md) | [逐卡明细](features/effects/effect-map.jsonl) · `npm run effects:audit` |
 | 启动和发布 | [项目说明](../README.md) | [客户端资源](../client/README.md) · [服务端配置](../server/README.md) |
