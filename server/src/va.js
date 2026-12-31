@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-const db = new Map(JSON.parse(readFileSync(new URL('../data/va/cards.json', import.meta.url))).filter(c => c.titleIds.includes('va')).map(c => [c.cardNumber, c]));
-export const isVA = c => db.has(c.id);
-const id = c => c && !c.mask ? db.get(c.id)?.entityNumber.replace('KGND/001B-', '').replace('KGND/001T-', 'T').replace('KGND/PR-', 'P').replace(/^([TP]?)0+/, '$1') : '';
+import {isVA,id,db} from './va-catalog.ts'
+export {isVA}
 const ch = c => c?.type === 'Character', re = c => c?.type === 'Rebirth', energy = p => p.energy.filter(c => c.type !== 'Partner');
 const mem = p => p.members.filter(Boolean), board = p => [...mem(p), ...p.retire], lv = p => board(p).length;
 const has = (c, s) => s.split(' ').includes(id(c)), named = (c, s) => c && s.split(' ').some(n => c.name.includes(n));
