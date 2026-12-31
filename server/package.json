@@ -6,8 +6,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/main.js",
-    "demo": "node src/main.js --local-demo",
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "demo": "node src/main.ts --local-demo",
     "test": "node --test && node tools/catalog.mjs"
   },
   "dependencies": {

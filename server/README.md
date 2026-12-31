@@ -4,7 +4,7 @@
 
 本地体验运行 `npm run demo`，端口 5291，允许 http://localhost:5290 访问。用 GET /api/auth/me 检查服务。运行 `npm test` 验证 DeckLog 导入和卡池快照。
 
-src/main.js 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的规则，packages/deck-rules 校验卡组。src/store.ts 维护 storage 下的 SQLite 数据库，常规模式使用 rfy.sqlite，体验模式使用 demo.sqlite。部署时单独保管 .env 和 storage，禁止静态发布。
+src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的规则，packages/deck-rules 校验卡组。src/store.ts 维护 storage 下的 SQLite 数据库，常规模式使用 rfy.sqlite，体验模式使用 demo.sqlite。部署时单独保管 .env 和 storage，禁止静态发布。
 
 ## 房间协议
 

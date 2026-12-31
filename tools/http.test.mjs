@@ -29,7 +29,7 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
     await stop()
     await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   })
-  async function start(entry = 'server/src/main.js') {
+  async function start(entry = 'server/src/main.ts') {
     child = spawn(process.execPath, [entry], {
       stdio: ['ignore', 'pipe', 'inherit'],
       env: {

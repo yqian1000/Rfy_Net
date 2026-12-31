@@ -9,10 +9,29 @@ export interface Definition {
 export interface Piece extends Definition {
   key: number
   rest?: boolean
-  mask?: boolean
+  mask?: [number, number, number]
+  used?: number
+  plus?: number
+  def?: number
+  hit?: number
+  fixed?: number
+  solo?: boolean
+  shield?: 'char' | 'all'
+  freeze?: number
+  next?: boolean
+  noBlock?: boolean
+  noPA?: boolean
+  later?: 'band' | 'drop'
+  blocks?: number
+  attacks?: number
   souls?: Piece[]
 }
-interface Side {
+export interface Side {
+  misuzu?: number
+  sets?: number
+  ban?: boolean
+  next?: number
+  souls?: Piece[]
   seat: number
   deck: Piece[]
   hand: Piece[]
@@ -24,7 +43,11 @@ interface Side {
   rebirth: Piece[]
   damage: number
 }
-interface Candidate {
+export interface Candidate {
+  field?: boolean
+  mask?: boolean
+  name?: string
+  type?: string
   hidden?: boolean
   id?: string
   key?: number
@@ -38,10 +61,11 @@ export interface Action {
   slot?: number
   cost?: number
   candidate?: Candidate | null
+  zone?: 'entry' | 'members' | 'waiting' | 'hand' | 'rebirth'
   source?: number
   label?: string
   response?: string
-  ability?: unknown
+  ability?: { id: string; name: string; text: string; optional: boolean } | null
 }
 export interface Game {
   id?: string
@@ -55,18 +79,28 @@ export interface Game {
   first?: number
   events: { turn: number; seat: number; text: string }[]
   result: { winner: number; reason: string } | null
+  supportKey?: number
+  fight?: number
+  count?: number
+  force?: boolean
   lastSkillTurn?: number
   pending?: {
+    base: Game
+    a: Action
+    keys: number[]
+    answers: number[]
+    prompts?: boolean
+    fieldPrompts?: boolean
     preferPass?: boolean
     title: string
     labels: string[]
-    candidates?: Candidate[]
+    candidates?: (Candidate | null)[]
     response?: string
-    ability?: unknown
+    ability?: { id: string; name: string; text: string; optional: boolean } | null
   }
 }
 export type Emit = (kind: string, target?: unknown, state?: Game) => void
-import { isVA, extras, resolve, continuousKeys } from './va.js'
+import { isVA, extras, resolve, continuousKeys } from './va.ts'
 const partner = (c: Definition) => c.type === 'Partner'
 const ready = (c: Piece | null) => c && !c.rest
 const slots = [0, 1, 2]
@@ -179,8 +213,7 @@ export function choices(g: Game): Action[] {
       for (const c of p.hand) {
         if (c.type === 'Rebirth') actions.push({ kind: 'set', card: c.key })
         if (c.type === 'Character' && c.cost <= available)
-          for (const slot of [-1, ...slots])
-            actions.push({ kind: 'play', card: c.key, slot, cost: c.cost })
+          for (const slot of [-1, ...slots]) actions.push({ kind: 'play', card: c.key, slot, cost: c.cost })
       }
       if (p.entry!.cost <= available)
         for (const slot of slots)
@@ -308,14 +341,7 @@ export function concede(g: Game, seat: number, version: number) {
 }
 
 // Only indices from the current server-generated action list are accepted.
-export function act(
-  g: Game,
-  seat: number,
-  version: number,
-  index: number,
-  emit: Emit | undefined,
-  payment?: number[],
-) {
+export function act(g: Game, seat: number, version: number, index: number, emit?: Emit, payment?: number[]) {
   if (g.result || seat !== g.actor || g.version !== version || !Number.isInteger(index))
     throw Error('对局状态已变更')
   const a = choices(g)[index]
@@ -323,8 +349,7 @@ export function act(
   const p = g.players[seat]
   if (payment !== undefined && a.cost === undefined) throw Error('此操作无需支付能量')
   const paid = a.cost === undefined ? [] : paymentCards(p, a, payment)
-  if (g.va && !['open', 'bonus'].includes(a.kind))
-    return resolve(g, a, paid, emit, { top, lose, shuffle })
+  if (g.va && !['open', 'bonus'].includes(a.kind)) return resolve(g, a, paid, emit, { top, lose, shuffle })
   g.version++
   for (const c of paid) c.rest = true
   switch (a.kind) {
@@ -430,7 +455,14 @@ export function bot(g: Game) {
   return list.indexOf(action)
 }
 
+type Projection = ReturnType<typeof projectSeat>
+export function view(g: Game, seat: number, frame?: false): Extract<Projection, { actions: Action[] }>
+export function view(g: Game, seat: number, frame: true): Extract<Projection, { actions: undefined }>
+export function view(g: Game, seat: number, frame: boolean): Projection
 export function view(g: Game, seat: number, frame = false) {
+  return projectSeat(g, seat, frame)
+}
+function projectSeat(g: Game, seat: number, frame = false) {
   const { phase, version, turn, actor, first, result } = g
   const players = g.players.map((p) => {
     const own = p.seat === seat

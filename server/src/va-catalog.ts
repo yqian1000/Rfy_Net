@@ -1,21 +1,19 @@
 import { readFileSync } from 'node:fs'
-interface Print {
+export interface Print extends Omit<import('./game.ts').Definition, 'id'> {
   cardNumber: string
   entityNumber: string
   effect: string
   titleIds: string[]
 }
-const prints: Print[] = JSON.parse(
-  readFileSync(new URL('../data/va/cards.json', import.meta.url), 'utf8'),
-)
+const prints: Print[] = JSON.parse(readFileSync(new URL('../data/va/cards.json', import.meta.url), 'utf8'))
 export const db = new Map(prints.filter((c) => c.titleIds.includes('va')).map((c) => [c.cardNumber, c]))
 export const isVA = (c: { id: string }) => db.has(c.id)
-export const id = (c?: { id: string; mask?: boolean } | null) =>
+export const id = (c?: { id: string; mask?: unknown } | null) =>
   c && !c.mask
-    ? db
+    ? (db
         .get(c.id)
         ?.entityNumber.replace('KGND/001B-', '')
         .replace('KGND/001T-', 'T')
         .replace('KGND/PR-', 'P')
-        .replace(/^([TP]?)0+/, '$1')
+        .replace(/^([TP]?)0+/, '$1') ?? '')
     : ''

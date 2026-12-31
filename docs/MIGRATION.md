@@ -4,14 +4,27 @@ M0–M4 的实施情况见下方记录。后续各节保留原方案，实际协
 
 ## M3–M4 实施记录
 
-- 基础规则迁入 game.ts，match.ts 统一玩家与电脑行动及视角。VA 卡号索引已迁入 TypeScript，专项结算继续复用 va.js。模板化和合并专项内的基础流程留给后续卡效工作。
+- 基础规则迁入 game.ts，match.ts 统一玩家与电脑行动及视角。VA 卡号索引、专项结算、效果统计和专项验收脚本均已迁入 TypeScript。模板化和合并专项内的基础流程留给后续卡效工作。
 - Colyseus 房间使用短时座位凭证和按座位推送的快照。按账号重新配座恢复连接，无需旧连接令牌。当前按房间号重连，已结束对局进入个人记录。归档在本地事务内同步重放并校验，未引入异步任务和独立归档服务。
 - 取消独立练习模式，单机测试仅在创建房间时选择。旧局首次启动自动迁入。按操作回顾公开日志，暂不播放历史动画。
+
+### 卡效脚本与剩余 JavaScript
+
+Node 24 直接执行 `.ts`，根目录 `npm run check` 检查服务端源码、TS 测试和卡效工具。浏览器验收由 `tools/va-browser.ts` 读取 `tools/va-steps.ts` 并移除类型后发送到浏览器，无需维护第二份脚本。运行方法见[回归清单](REGRESSION.md)。
+
+本次迁移后，项目内保留以下 19 个 JavaScript 文件。统计排除依赖、构建产物及 `.agents` 中的两个技能脚本。
+
+| 目录 | 文件 | 用途 |
+| --- | --- | --- |
+| client/public | api.js、arena.js、config.js、drag.js、motion.js、practice.js、card-images.js | 请求、页面、交互、动画和图片索引。对战盘展示服务端生成的选择与结算帧 |
+| client | test/images.test.js、test/motion.test.js、vite.config.js、web/dev.js | 图片与动画测试、构建及开发服务 |
+| server | test/decklog.test.js、test/game.test.js、tools/catalog.mjs | 导入、通用规则测试和卡池检查 |
+| tools | deck-parity.test.mjs、fixture.mjs、http.test.mjs、room-flow.mjs、ui-smoke.mjs | 构筑一致性、测试数据、接口与房间流程回归 |
 
 ## M0–M2 实施记录
 
 - 迁移前提交为 `1b08027c`。原始 UI 截图在本机 artifacts/before，新测试输出在 artifacts/after。固定种子基础与 VA 测试继续使用原局面。旧版在独立临时目录产生的账号、会话、卡组和练习进度已用新服务重新打开验证。
-- 维持 client 和 server 路径，使用根目录 npm 工作区和严格 TypeScript。命令入口保留 main.js，加载 main.ts。无需重建数据库。packages/contracts 提供共享类型和卡组输入校验，packages/deck-rules 为唯一构筑实现。
+- 维持 client 和 server 路径，使用根目录 npm 工作区和严格 TypeScript。命令入口直接加载 main.ts。无需重建数据库。packages/contracts 提供共享类型和卡组输入校验，packages/deck-rules 为唯一构筑实现。
 - React 负责会话、导航、构筑和练习准备，负责加载开局、恢复及卸载对局。对战盘内部仍由 practice.js、drag.js 和 motion.js 管理稳定节点。保留现有 JS 规则引擎到 M3。本轮按客户端构建整体切换，回退时还原旧版前端构建和对应静态资源，未提供逐页运行时开关。
 - 浏览器回归与隔离 Colyseus 样例命令见 [回归清单](REGRESSION.md)。样例仅验证真实连接和广播，当前练习继续使用 HTTP。第三方真实授权和线上 DeckLog 服务需独立验收。
 
@@ -66,7 +79,7 @@ React 页面复用 theme.css、arena.css、Logo、卡背和动画时间。对局
 
 ## 5. 从 VA 提取通用效果
 
-运行 node tools/effect-inventory.mjs，产物为[文本索引](features/effects/template-index.md)和[实体映射及待复核文本](features/effects/template-candidates.json)。当前扫描 44 系列、22,516 条印刷记录、12,781 个实体。按能力起始标记分段，NFKC 规范化并去空白，以 entityNumber 去重，至少 10 张且至少 2 个 titleId。73 组命中 2,978 个实体，其中 33 组含 VA。命中任一能力不等于整张卡可用。
+运行 node tools/effect-inventory.ts，产物为[文本索引](features/effects/template-index.md)和[实体映射及待复核文本](features/effects/template-candidates.json)。当前扫描 44 系列、22,516 条印刷记录、12,781 个实体。按能力起始标记分段，NFKC 规范化并去空白，以 entityNumber 去重，至少 10 张且至少 2 个 titleId。73 组命中 2,978 个实体，其中 33 组含 VA。命中任一能力不等于整张卡可用。
 
 扫描识别闪光、自、永、起、阻挡、取消及のびしろ。4,959 条未按这些标记开头的实体文本单列复核，含台词和特殊条件。逐条核对换行、卡名、附注、原文和卡片 QA。无能力标记归为元数据。带说明与不带说明的阻挡、取消先核同义再合并。另按时机、区域、条件、费用、目标、是否可选、操作、持续期和次数构造语义签名，将数值、特征和名称作为参数，对低频变体合并后重新去重计数。不得因同文忽略系列裁定，也不得仅凭正则自动上线。
 

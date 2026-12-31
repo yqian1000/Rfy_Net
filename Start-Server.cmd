@@ -3,8 +3,8 @@ setlocal
 cd /d "%~dp0server" || exit /b 1
 title RFY Server
 if /i "%~1"=="normal" (
-  node --env-file-if-exists=.env src/main.js
+  node --env-file-if-exists=.env src/main.ts
 ) else (
-  node src/main.js --local-demo --desktop
+  node src/main.ts --local-demo --desktop
 )
 if errorlevel 1 pause

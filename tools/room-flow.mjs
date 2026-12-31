@@ -1,37 +1,8 @@
-import { Client } from '@colyseus/sdk'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { connect } from './room-client.ts'
+export { connect }
 
-export async function connect(api, origin, code) {
-  const reservation = await api('rooms/join', { code })
-  const room = await new Client(origin).consumeSeatReservation(reservation)
-  const jobs = new Map()
-  const peer = {
-    room,
-    send(op, params = {}, requestId = randomUUID()) {
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          jobs.delete(requestId)
-          reject(Error('timeout ' + op))
-        }, 4000)
-        jobs.set(requestId, (v, failed) => {
-          clearTimeout(timer)
-          jobs.delete(requestId)
-          if (failed) reject(Error(v.message))
-          else resolve(v)
-        })
-        room.send('command', { op, ...params, requestId })
-      })
-    },
-  }
-  room.onMessage('state', (data) => {
-    peer.state = data
-    jobs.get(data.requestId)?.(data, false)
-  })
-  room.onMessage('failure', (data) => jobs.get(data.requestId)?.(data, true))
-  await peer.send('sync')
-  return peer
-}
 export async function duel(a, b, origin, deck, first) {
   const second = await b('decks', deck)
   const { code } = await a('rooms', { mode: 'duel', name: '公开测试' })

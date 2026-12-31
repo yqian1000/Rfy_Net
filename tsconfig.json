@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2023",
+    "target": "ES2024",
     "module": "NodeNext",
     "strict": true,
     "noEmit": true,
@@ -10,5 +10,12 @@
     "jsx": "react-jsx",
     "types": ["node", "react", "react-dom"]
   },
-  "include": ["server/src/*.ts", "packages/**/*.ts", "client/src/**/*"]
+  "include": [
+    "server/src/*.ts",
+    "packages/**/*.ts",
+    "client/src/**/*",
+    "tools/va-*.ts",
+    "tools/effect-inventory.ts",
+    "server/test/*.ts"
+  ]
 }

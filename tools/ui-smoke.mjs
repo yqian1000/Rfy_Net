@@ -22,7 +22,7 @@ const dir = 'artifacts/' + (process.argv[2] || 'after')
 await mkdir(dir, { recursive: true })
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
 try {
-  await start('server/src/main.js', '--local-demo')
+  await start('server/src/main.ts', '--local-demo')
   await start('client/web/dev.js', '--local-demo')
   if (!process.argv.includes('--rooms'))
     for (const [name, width, height] of [

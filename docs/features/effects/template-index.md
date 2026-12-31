@@ -1,6 +1,6 @@
 # 跨系列重复能力候选
 
-运行 node tools/effect-inventory.mjs 生成。[实体编号与待复核文本](template-candidates.json) · [迁移方案](../../MIGRATION.md)
+运行 node tools/effect-inventory.ts 生成。[实体编号与待复核文本](template-candidates.json) · [迁移方案](../../MIGRATION.md)
 按实体编号去重，至少 10 张且至少 2 个 titleId。仅代表规范化文本相同，未审核裁定。覆盖数为至少命中一项的实体数。
 
 | 实体数 | 系列数 | 含 VA | 能力文本 |
