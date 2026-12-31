@@ -25,8 +25,9 @@ function patchChildren(parent,next){
   while(current){const next=current.nextSibling;current.remove();current=next}
 }
 
-export async function practice(page,{request,art,esc,tip,active}) {
-  const [decks,saved]=await Promise.all([request('decks'),request('practice')])
+/** @param {object | null} initial */
+export async function practice(page,{request,art,esc,tip,active},initial=null) {
+  const [decks,saved]=initial?[[],initial.saved]:await Promise.all([request('decks'),request('practice')])
   if(!active())return
   let playing=false,menuCard=null,unbindDrag
   let g=saved,busy=false,selected=null,energy=null,partner=null
@@ -487,7 +488,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       playing=busy=false
       if(active())page.querySelector('.duel')?.setAttribute('aria-busy','false')
       if(final&&active()){g=final;render()}
-      else if(active()&&modalChoice())render()
+      else if(g&&active()&&modalChoice())render()
     }
   }
   page.onpointerover=e=>{
@@ -577,5 +578,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
     if('action' in d)return chooseAction(Number(d.action))
     if(selected!==null&&!e.target.closest('dialog')){selected=null;render()}
   }
-  lobby()
+  if(!initial)lobby()
+  else render()
+  return ()=>{unbindDrag?.();page.onclick=page.onpointerover=page.onkeydown=null}
 }

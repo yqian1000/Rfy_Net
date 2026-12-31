@@ -5,6 +5,9 @@ import { spawn } from 'node:child_process'
 import { apiFor, webPort } from '../public/config.js'
 import images from '../public/card-images.js'
 
+import { build } from 'vite'
+import {fileURLToPath} from 'node:url'
+await build({root:fileURLToPath(new URL('../',import.meta.url)),logLevel:'error'})
 const demo = process.argv.includes('--local-demo')
 const port = demo ? (process.argv.includes('--desktop') ? 5390 : 5290) : webPort
 const origin = 'http://localhost:' + port
@@ -13,14 +16,9 @@ const files = new Map([
   ['/bg_bar_sp.png','image/png'], ['/bg_circle_sp.png','image/png'], ['/logo_sp.png','image/png'],
   ['/back-sky-reference.png','image/png'], ['/back-rose.png','image/png'], ['/theme.css','text/css'],
   ['/playmat.svg','image/svg+xml'],
-  ['/practice.js','text/javascript'],
-  ['/motion.js','text/javascript'],
-  ['/drag.js','text/javascript'],
-  ['/config.js','text/javascript'], ['/card-images.js','text/javascript'],
-  ['/deck-rules.js','text/javascript'],
-  ['/arena.js','text/javascript'], ['/arena.css','text/css'],
+  ['/arena.css','text/css'],
   ['/','text/html'], ['/index.html','text/html'], ['/style.css','text/css'],
-  ['/app.js','text/javascript'], ['/api.js','text/javascript']
+  ['/app.js','text/javascript'],['/card-images.js','text/javascript']
 ])
 for (const path of Object.values(images)) files.set(path,'image/png')
 const server = createServer(async (req,res) => {
@@ -30,7 +28,7 @@ const server = createServer(async (req,res) => {
     return res.end()
   }
   try {
-    const file = new URL('../public' + (path === '/' ? '/index.html' : path), import.meta.url)
+    const file = new URL((['/','/index.html','/app.js'].includes(path)?'../dist':'../public') + (path === '/' ? '/index.html' : path), import.meta.url)
     const bytes = await readFile(file)
     res.writeHead(200, {
       'Content-Type': path.endsWith('.png') ? 'image/png' : files.get(path) + '; charset=utf-8',

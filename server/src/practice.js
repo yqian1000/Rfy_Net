@@ -1,6 +1,6 @@
 import {randomInt,randomUUID} from 'node:crypto'
-import {db} from './store.js'
-import {practiceDeck,readBody,cardDetails} from './decks.js'
+import {db} from './store.ts'
+import {practiceDeck,readBody,cardDetails} from './decks.ts'
 import {createGame,act,bot,view,concede} from './game.js'
 
 db.exec('CREATE TABLE IF NOT EXISTS practice(uid INTEGER PRIMARY KEY REFERENCES users(uid) ON DELETE CASCADE, state TEXT NOT NULL) STRICT')

@@ -1,0 +1,31 @@
+{
+  "name": "rfy-net",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "client",
+    "server",
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && npm run build -w client",
+    "test": "node --test client/test/*.test.js server/test/*.test.js tools/*.test.mjs && node server/tools/catalog.mjs",
+    "test:room": "node tools/room-smoke.mjs",
+    "test:ui": "node tools/ui-smoke.mjs"
+  },
+  "devDependencies": {
+    "@colyseus/core": "^0.18.33",
+    "@colyseus/sdk": "^0.18.11",
+    "@colyseus/ws-transport": "^0.18.7",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  }
+}

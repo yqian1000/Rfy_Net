@@ -1,6 +1,6 @@
 # Rfy_Net
 
-纯网页卡牌对战项目。已验收无效果练习对局和网页 UI。登录后进入「AI 对战」，选择已保存的完整卡组即可体验完整对局。当前练习不计战绩，尚未开放真人房间、排位或卡片能力结算。
+纯网页卡牌对战项目。已验收无效果练习对局和网页 UI。登录后进入「AI 对战」，选择已保存的完整卡组即可体验完整对局。当前练习不计战绩，纯 VA 主卡新局启用专项效果，尚未开放真人房间或排位。
 
 | 需要了解 | 入口 |
 | --- | --- |
@@ -11,7 +11,7 @@
 
 ## 本地启动
 
-使用 Node.js 24，无需安装依赖。两个工程可分别复制、运行和部署，仅通过 HTTP API 通信。Windows 先双击 `Start-Server.cmd`，再双击 `Start-Client.cmd`，客户端会打开浏览器。两个窗口各自用 Ctrl+C 停止。请在同一行选择启动方式，浏览器统一使用 localhost。
+使用 Node.js 24，首次运行或锁文件更新后在仓库根目录执行 `npm ci`。本仓库通过 npm workspaces 共享 TypeScript 模块。执行 `npm run build` 检查类型并生成 React 网页，执行 `npm test` 运行测试和卡池检查。Windows 先双击 `Start-Server.cmd`，再双击 `Start-Client.cmd`，客户端会打开浏览器。两个窗口各自用 Ctrl+C 停止。请在同一行选择启动方式，浏览器统一使用 localhost。
 
 | 模式 | 服务端 | 客户端 | 页面 / API 端口 |
 | --- | --- | --- | --- |
@@ -21,9 +21,9 @@
 
 两个批处理传入 `normal` 参数也能使用常规模式。体验模式使用 server/storage/demo.sqlite，常规模式使用 server/storage/rfy.sqlite。
 
-- [客户端](client/README.md) 管理页面、卡图和公开配置。静态发布只需 client/public。
+- [客户端](client/README.md) 管理页面、卡图和公开配置。静态发布需合并 client/dist 与 client/public 中的资源，详见客户端说明。
 - [服务端](server/README.md) 管理 API、规则、卡池、数据库和密钥。下文服务端命令与路径均以 server 为起点。
-- 两端各自维护 deck-rules.js，修改构筑规则时需分别验证。服务端独立校验保存请求。
+- 两端共同引用 packages/deck-rules，构筑规则只维护一份。服务端独立校验保存请求。
 
 ### 邮箱注册和登录
 

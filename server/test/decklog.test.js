@@ -1,8 +1,8 @@
-import { belongsToPool } from '../src/pool.js'
+import { belongsToPool } from '../src/pool.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { importDecklog } from '../src/decklog.js'
+import { importDecklog } from '../src/decklog.ts'
 
 const rows=JSON.parse(readFileSync(new URL('../data/hp/cards.json',import.meta.url),'utf8'))
 const catalog=new Map(rows.map(row=>[row.cardNumber,{row,card:row}]))

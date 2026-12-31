@@ -1,6 +1,13 @@
 # Rfy_Net 全栈迁移与对战平台实施方案
 
-状态为拟实施。本文覆盖技术迁移、真人房间、卡效、归档与运营后台。保留 [MVP](MVP.md)、[UI 约定](../AGENTS.md)、[回归清单](REGRESSION.md) 和已验收构筑规则。现状见[项目检查](PROJECT-REVIEW.md)。本轮实际产出为方案、构筑一致性测试和卡效候选清单。
+M0–M2 已进入主工作区，M3 起为后续方案。本文覆盖技术迁移、真人房间、卡效、归档与运营后台。保留 [MVP](MVP.md)、[UI 约定](../AGENTS.md)、[回归清单](REGRESSION.md) 和已验收构筑规则。现状见[项目检查](PROJECT-REVIEW.md)。
+
+## M0–M2 实施记录
+
+- 迁移前提交为 `1b08027c`。原始 UI 截图在本机 artifacts/before，新测试输出在 artifacts/after。固定种子基础与 VA 测试继续使用原局面。旧版在独立临时目录产生的账号、会话、卡组和练习进度已用新服务重新打开验证。
+- 维持 client 和 server 路径，使用根目录 npm 工作区和严格 TypeScript。命令入口保留 main.js，加载 main.ts。无需重建数据库。packages/contracts 提供共享类型和卡组输入校验，packages/deck-rules 为唯一构筑实现。
+- React 负责会话、导航、构筑和练习准备，负责加载开局、恢复及卸载对局。对战盘内部仍由 practice.js、drag.js 和 motion.js 管理稳定节点。保留现有 JS 规则引擎到 M3。本轮按客户端构建整体切换，回退时还原旧版前端构建和对应静态资源，未提供逐页运行时开关。
+- 浏览器回归与隔离 Colyseus 样例命令见 [回归清单](REGRESSION.md)。样例仅验证真实连接和广播，当前练习继续使用 HTTP。第三方真实授权和线上 DeckLog 服务需独立验收。
 
 ## 1. 技术边界
 
@@ -35,9 +42,9 @@
 
 ## 3. 已验收构筑和 React 交互
 
-当前两份 deck-rules.js 内容相同。server/src/decks.js 用 baseline.json 和启用的系列限制生成 rules，/api/cards 返回对应池，arena.js 将数组转 Map，保存和开局由服务端重新读取卡池复核。当前为主卡 50、伙伴 3、同名最多 4、Rebirth 最多 8，另有 5 条实体限制。草稿允许缺张，完整构筑才可进入开局检查，起始角色和数值校验仍归开局。
+两端共同使用 packages/deck-rules。server/src/decks.ts 用 baseline.json 和启用的系列限制生成 rules，/api/cards 返回对应池，Editor.tsx 将数组转 Map，保存和开局由服务端重新读取卡池复核。当前为主卡 50、伙伴 3、同名最多 4、Rebirth 最多 8，另有 5 条实体限制。草稿允许缺张，完整构筑才可进入开局检查，起始角色和数值校验仍归开局。
 
-执行 node --test tools/deck-parity.test.mjs。现有 3 组测试比较源码、Map 与数组输入、草稿、满编、越界、禁用、同名、异画和全部限制。现阶段为模块测试。M1 改为共享包与冻结结果对照，并对真实 /api/series、/api/cards、保存、导入及开局执行联调，校验版本冲突和跨账号拒绝。保留旧卡池缺卡时先征求确认、仅移除编辑副本、保存前原卡组不变的流程。
+执行 node --test tools/deck-parity.test.mjs。现有 3 组测试检查固定期望、Map 与数组输入、草稿、满编、越界、禁用、同名、异画和全部限制。现阶段为模块测试。tools/http.test.mjs 对真实 /api/series、/api/cards、保存、无效导入及开局执行联调，校验版本冲突和跨账号拒绝。保留旧卡池缺卡时先征求确认、仅移除编辑副本、保存前原卡组不变的流程。
 
 React 页面复用 theme.css、arena.css、Logo、卡背和动画时间。对局区分服务端最新快照、正在播放的帧和临时选择。用实例 key 保持节点稳定，点击和拖动调用同一行动，组件卸载清理订阅。断线重连清空过时动画，按新快照恢复。首轮保留 motion.js 适配层，避免 React 和旧逻辑同时改写同一 DOM 子树。
 

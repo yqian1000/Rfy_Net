@@ -4,3 +4,6 @@
 /storage/
 node_modules/
 *.log
+
+/artifacts/
+/client/dist/
