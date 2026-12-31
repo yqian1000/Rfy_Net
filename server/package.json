@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@rfy/contracts": "*",
-    "@rfy/deck-rules": "*"
+    "@rfy/deck-rules": "*",
+    "@colyseus/core": "^0.18.33",
+    "@colyseus/ws-transport": "^0.18.7"
   }
 }

@@ -204,10 +204,11 @@ export async function decks(
 
 export { read as readBody }
 
-export function practiceDeck(uid: number, id: number) {
+export function practiceDeck(uid: number, id: number, version?: number) {
   if (!Number.isSafeInteger(id) || id <= 0) throw Error('请选择卡组')
-  const row = db.prepare('SELECT title,cards FROM decks WHERE id=? AND uid=?').get(id, uid)
+  const row = db.prepare('SELECT title,cards,version FROM decks WHERE id=? AND uid=?').get(id, uid)
   if (!row) throw Error('卡组不存在')
+  if (version !== undefined && row.version !== version) throw Error('卡组已变更，请重新选择')
   const title = String(row.title),
     cards: import('@rfy/contracts').Entry[] = JSON.parse(String(row.cards))
   const pool = pools.get(title)

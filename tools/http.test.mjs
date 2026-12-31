@@ -1,3 +1,4 @@
+import { duel } from './room-flow.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -82,6 +83,7 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await a(path, { ...deck, version: saved.version }, 409, 'PUT')
   assert.deepEqual(await b('decks'), [])
   await b(path, { ...deck, version: 2 }, 409, 'PUT')
+  await duel(a, b, origin, deck, saved)
   const command = { start: true, deck: saved.id }
   await b('practice', command, 400)
   const game = await a('practice', command)

@@ -64,3 +64,29 @@ export function validEntries(
   }
   return true
 }
+
+export type RoomMode = 'cpu' | 'duel'
+export type RoomPhase = 'waiting' | 'playing' | 'finished' | 'closed'
+export interface TableInfo {
+  code: string
+  name: string
+  mode: RoomMode
+  phase: RoomPhase
+  mine: boolean
+  private: boolean
+  seats: { name: string; online: boolean; ready: boolean; offlineSince?: number }[]
+}
+export interface RoomAction {
+  id: string
+  version: number
+  index?: number
+  payment?: number[]
+  concede?: boolean
+}
+export interface RoomMessage {
+  op: 'ready' | 'cancel' | 'leave' | 'act' | 'sync'
+  requestId: string
+  deck?: number
+  version?: number
+  action?: RoomAction
+}

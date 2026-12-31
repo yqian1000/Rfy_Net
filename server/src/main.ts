@@ -1,3 +1,4 @@
+import { attachRooms, rooms } from './rooms.ts'
 import { createServer } from 'node:http'
 import { decks } from './decks.ts'
 import { practice } from './practice.js'
@@ -60,6 +61,8 @@ const server = createServer(async (req, res) => {
       (req.headers.cookie || '').split(';').map((c) => c.trim().split('=')),
     )
     const session = cookies[prefix + 'session'] || ''
+    if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname))
+      return await rooms(req, new URL(req.url!, origin), session, json)
     if (pathname === '/api/practice') return await practice(req, current(session)?.uid, json)
     if (/^\/api\/(series|cards|attributes|decks)(\/|$)/.test(pathname))
       return await decks(req, new URL(req.url!, origin), current(session)?.uid, json)
@@ -126,6 +129,7 @@ const server = createServer(async (req, res) => {
     return json(500, { error: 'server' })
   }
 })
+await attachRooms(server)
 export const listening = new Promise<void>((resolve) =>
   server.listen(
     Number(demo ? origin.port : process.env.PORT || origin.port || 5180),

@@ -16,6 +16,7 @@
     "react-dom": "^19.3.1",
     "vite": "^8.4.6",
     "@rfy/contracts": "*",
-    "@rfy/deck-rules": "*"
+    "@rfy/deck-rules": "*",
+    "@colyseus/sdk": "^0.18.11"
   }
 }

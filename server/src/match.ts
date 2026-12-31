@@ -18,6 +18,7 @@ export type Command = {
   index?: number
   payment?: number[]
   concede?: boolean
+  expiry?: 'offline' | 'abandoned'
 }
 export type Step = {
   seat: number
@@ -41,7 +42,10 @@ function project(g: Game, seat: number, frame = false) {
     ...state,
     actor: relative(state.actor),
     first: state.first == null ? undefined : relative(state.first),
-    result: state.result && { ...state.result, winner: relative(state.result.winner) },
+    result: state.result && {
+      ...state.result,
+      winner: state.result.winner < 0 ? -1 : relative(state.result.winner),
+    },
     players: [state.players[seat], state.players[1 - seat]].map((p, i) => ({ ...p, seat: i })),
     events: state.events.map((e) => ({ ...e, seat: relative(e.seat) })),
   }
@@ -112,7 +116,16 @@ export function advance(input: Game, seat: number, command: Command, computer: b
           target: relativeTarget(kind, target, side),
         })
     }
-    if (c.concede === true) concede(g, who, c.version)
+    if (c.expiry) {
+      if (g.result || c.version !== g.version) throw Error('对局已结束')
+      g.version++
+      g.phase = 'finished'
+      g.result =
+        c.expiry === 'offline'
+          ? { winner: 1 - who, reason: '断线超时' }
+          : { winner: -1, reason: '双方离线，未计胜负' }
+      g.events.push({ turn: g.turn, seat: who, text: g.result.reason })
+    } else if (c.concede === true) concede(g, who, c.version)
     else act(g, who, c.version, c.index!, emit, c.payment)
     steps.push(step)
   }
