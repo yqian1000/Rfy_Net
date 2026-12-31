@@ -4,11 +4,11 @@
 
 ## 自动化
 
-先在根目录执行 `npm ci`，再执行 `npm run build` 和 `npm test`。安装 Chrome 的环境可运行 `npm run test:ui`（使用 5290/5291 和内存数据库，截图写到 artifacts/after）及 `npm run test:room`（临时端口，两个独立浏览器会话）。可用 CHROME_CHANNEL=msedge 切换浏览器。
+先在根目录执行 `npm ci`，再执行 `npm run build` 和 `npm test`。安装 Chrome 的环境可运行 `npm run test:ui`（使用 5290/5291 和内存数据库，截图写到 artifacts/after）及 `npm run test:room`（5290/5291，双账号邀请、登录、对战和记录）。可用 CHROME_CHANNEL=msedge 切换浏览器。
 
 在仓库根目录执行 `node tools/va-accept.mjs --plan` 预览 VA 提交范围。执行 `node tools/va-accept.mjs` 跑两端测试、卡池检查及浏览器验收。加 `--commit` 后仅在全部通过、暂存区为空且文件未变化时提交，不推送。提交范围包括列出的完整文件，以及对战盘两个共享文件中的 VA 相关差异块。
 
-浏览器脚本使用临时浏览器配置和内存局面，可用 VA_BROWSER 指定 Chromium 可执行文件。检查 B037 取消支付、重新发动、付四能量、刷新后选择手牌并确认只交换一次。另检查 B035 列表收起、场上选择、展开再确认，以及 B027 护盾和 B088 变灰。对手回合动画期间模拟鼠标悬停，检查对方前排、Rebirth、我方手牌和己方盖放能量的详情。使用占位卡图和测试接口，不覆盖账号、真实数据库、完整动画或全部卡效。若本机端口不可用，执行 `node tools/va-browser.mjs --offline` 后手动打开生成的 va-check.local.html，成功时左上角显示 PASS。离线模式仅核对预先计算的操作序列，不替代自动提交前的在线检查。
+浏览器脚本使用临时浏览器配置和内存局面，可用 VA_BROWSER 指定 Chromium 可执行文件。检查 B037 取消支付、重新发动、付四能量、刷新后选择手牌并确认只交换一次。另检查 B035 列表收起、场上选择、展开再确认，以及 B027 护盾和 B088 变灰。对手回合动画期间模拟鼠标悬停，检查对方前排、Rebirth、我方手牌和己方盖放能量的详情。使用占位卡图和测试接口，不覆盖账号、真实数据库、完整动画或全部卡效。所有实战操作走隔离 Colyseus 房间，专项动画断言使用房间生成的固定帧。
 
 VA 新局专项运行 `node --test server/test/va.test.js`。另用纯 VA 主卡组手动检查场上发动、休息室发动、对方回合阻挡、等待选择刷新和手机长列表。混合主卡和旧档应保持原流程。见 [VA 接入说明](features/effects/va-plan.md)。
 

@@ -20,9 +20,15 @@ async function click(selector){
  throw Error('Missing '+selector+' '+page.innerText.slice(0,200))
 }
 try{
- await practice(page,{request:(name,method,data)=>name==='decks'?[]:api(data||{}),active:()=>true,art:()=>'<span>VA</span>',esc:String,tip:message=>report(message)})
- await click('[data-resume]')
  const state=await api({})
+ let dispose,generation=0
+ const mount=async(saved,request)=>{
+   const token=++generation
+   dispose?.()
+   page.replaceChildren()
+   dispose=await practice(page,{request,active:()=>token===generation,art:()=>'<span>VA</span>',esc:String,tip:message=>report(message)},{saved})
+ }
+ await mount(state,api)
  if(!state.va)throw Error('VA disabled')
  const divider=page.querySelector('.turnDivider')
  const bar=divider.getBoundingClientRect()
@@ -65,13 +71,10 @@ try{
  if(final.prompt||final.version!==2||final.players[0].entry.key===state.players[0].entry.key)throw Error('Exchange failed')
  if(location.protocol!=='file:'){
    const loadTurn=async(start,end,index)=>{
-     await practice(page,{request:(name,method,data)=>{
-       if(name==='decks')return []
-       if(data?.index==null)return start
+     await mount(start,data=>{
        if(data.index!==index)throw Error('Wrong turn action')
        return end
-     },active:()=>true,art:()=>'<span>VA</span>',esc:String,tip:message=>report(message)})
-     await click('[data-resume]')
+     })
    }
    const [energy,empty,bonus]=await api({turnTest:'energy'})
    const pickedPartner=()=>page.querySelector('.own .picked')?.dataset.card
@@ -122,13 +125,7 @@ try{
    const [pending,resolved]=await api({fieldTest:true})
    for(const a of pending.actions)if(a.candidate)delete a.candidate.zone
    let picked=null
-   await practice(page,{request:(name,method,data)=>{
-     if(name==='decks')return []
-     if(data?.index==null)return pending
-     picked=data.index
-     return resolved
-   },active:()=>true,art:()=>'<span>VA</span>',esc:String,tip:message=>report(message)})
-   await click('[data-resume]')
+   await mount(pending,data=>{picked=data.index;return resolved})
    if(page.querySelectorAll('.targetCards button.face').length!==2)throw Error('Missing field choices')
    if(page.querySelector('.targetCards .sourceTag')?.textContent!=='成员区')throw Error('Missing member tag')
    await click('[data-minimize]')
@@ -137,12 +134,11 @@ try{
    await click('[data-expand]')
    await click('[data-minimize]')
    await click('.targetBar .primary')
+   for(let i=0;i<180&&page.querySelector('.duel[aria-busy=true]');i++)await wait(40)
    if(picked!==1||page.querySelector('.targetBar'))throw Error('Field selection failed')
    for(const responseTest of ['block','cancel']){
      const {pending,result}=await api({responseTest})
-     await practice(page,{request:(name,method,data)=>name==='decks'?[]:data?.index==null?pending:result,
-       active:()=>true,art:()=>'<span>VA</span>',esc:String,tip:message=>report(message)})
-     await click('[data-resume]')
+     await mount(pending,()=>result)
      if(page.querySelector('.targetCards .sourceTag')?.textContent!=='手牌')throw Error('Missing hand tag')
      await click('.pileBox[open] .targetCards button[data-action="0"]')
      if(responseTest==='block'){
@@ -155,18 +151,18 @@ try{
        ]){
          const el=page.querySelector(selector)
          el.dispatchEvent(new PointerEvent('pointerover',{pointerType:'mouse',bubbles:true}))
-         if(page.querySelector('.reader .reading p')?.textContent!=='效果 '+card.id)throw Error('Hover failed '+selector)
+         if(!result.details[card.id]||!page.querySelector('.reader .reading small')?.textContent.includes(card.id)||page.querySelector('.reader .reading p')?.textContent!==(result.details[card.id].effect||'无效果文本').replaceAll('\r\n','\n'))throw Error('Hover failed '+selector)
        }
      }
      let glow=false,feedback=false
-     for(let i=0;i<180&&page.querySelector('.duel[aria-busy="true"]');i++){
+     for(let i=0;i<320&&page.querySelector('.duel[aria-busy="true"]');i++){
        glow||=!!page.querySelector('.handGlow')
        feedback||=responseTest==='block'?!!page.querySelector('.blockShield'):
          getComputedStyle(page.querySelector('.away .entry .face')).filter.includes('grayscale')
        if(page.querySelector('.damageNumber'))throw Error('Blocked damage shown')
        await wait(40)
      }
-     if(!glow||!feedback||page.querySelector('.duel[aria-busy="true"]'))throw Error('Missing feedback '+responseTest)
+     if(!glow||!feedback||page.querySelector('.duel[aria-busy="true"]'))throw Error('Missing feedback '+[responseTest,glow,feedback,!!page.querySelector('.duel[aria-busy=true]'),result.frames.map(f=>f.kind+':'+f.target?.zone)])
    }
  }
  await report('PASS')

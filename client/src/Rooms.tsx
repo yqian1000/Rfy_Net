@@ -188,8 +188,7 @@ function Board({ state, send }: { state: State; send: Send }) {
   useLayoutEffect(() => {
     let live = true,
       dispose: (() => void) | undefined
-    const action = async (_path: string, _method: string, data: RoomAction) =>
-      (await send({ op: 'act', action: data })).game
+    const action = async (data: RoomAction) => (await send({ op: 'act', action: data })).game
     practice(
       host.current!,
       { request: action, art, esc, tip, active: () => live },

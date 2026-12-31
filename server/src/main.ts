@@ -1,7 +1,6 @@
 import { attachRooms, rooms } from './rooms.ts'
 import { createServer } from 'node:http'
 import { decks } from './decks.ts'
-import { practice } from './practice.js'
 import { emailAuth } from './email.ts'
 import { current, demo, lifetime, login, logout, token } from './store.ts'
 import { authorize, callback, enabled, origin, webOrigin } from './oauth.ts'
@@ -63,7 +62,6 @@ const server = createServer(async (req, res) => {
     const session = cookies[prefix + 'session'] || ''
     if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname))
       return await rooms(req, new URL(req.url!, origin), session, json)
-    if (pathname === '/api/practice') return await practice(req, current(session)?.uid, json)
     if (/^\/api\/(series|cards|attributes|decks)(\/|$)/.test(pathname))
       return await decks(req, new URL(req.url!, origin), current(session)?.uid, json)
     if (get && pathname === '/api/auth/me') {

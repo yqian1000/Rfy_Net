@@ -14,7 +14,7 @@
     "check": "tsc --noEmit",
     "build": "npm run check && npm run build -w client",
     "test": "node --test client/test/*.test.js server/test/*.test.js tools/*.test.mjs && node server/tools/catalog.mjs",
-    "test:room": "node tools/room-smoke.mjs",
+    "test:room": "node tools/ui-smoke.mjs --rooms",
     "test:ui": "node tools/ui-smoke.mjs"
   },
   "devDependencies": {

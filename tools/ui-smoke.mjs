@@ -24,70 +24,71 @@ const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || '
 try {
   await start('server/src/main.js', '--local-demo')
   await start('client/web/dev.js', '--local-demo')
-  for (const [name, width, height] of [
-    ['wide', 1440, 900],
-    ['mobile', 390, 844],
-  ]) {
-    const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
-    const errors = []
-    p.on('pageerror', (e) => errors.push(e.message))
-    p.on('dialog', (d) => d.accept())
-    p.setDefaultTimeout(6000)
-    const shot = async (id, selector) => {
-      await p.waitForSelector(selector)
-      await p.evaluate(() =>
-        Promise.allSettled(
-          [...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode()),
-        ),
-      )
-      await p.screenshot({ path: dir + '/' + name + '-' + id + '.png', animations: 'disabled' })
+  if (!process.argv.includes('--rooms'))
+    for (const [name, width, height] of [
+      ['wide', 1440, 900],
+      ['mobile', 390, 844],
+    ]) {
+      const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+      const errors = []
+      p.on('pageerror', (e) => errors.push(e.message))
+      p.on('dialog', (d) => d.accept())
+      p.setDefaultTimeout(6000)
+      const shot = async (id, selector) => {
+        await p.waitForSelector(selector)
+        await p.evaluate(() =>
+          Promise.allSettled(
+            [...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode()),
+          ),
+        )
+        await p.screenshot({ path: dir + '/' + name + '-' + id + '.png', animations: 'disabled' })
+      }
+      await p.goto('http://localhost:5290/')
+      await shot('login', '#local')
+      await p.click('#local')
+      await shot('home', '.landing')
+      await p.click('.menus [data-go=hub]')
+      await p.click('.menus [data-go=new]')
+      await shot('new', '[data-title=va]')
+      await p.click('[data-title=va]')
+      await shot('editor', '#results img')
+      await p.click('#results .tile')
+      if (width < 900) {
+        await p.click('#mobilePreview [data-delta="1"]')
+        await p.click('#detail .close')
+      }
+      await p.waitForSelector('#Character .tile')
+      await p.click('#save')
+      await p.waitForFunction(() => document.querySelector('#status').textContent.includes('已保存'))
+      await p.click('.bar [data-go=list]')
+      await p.waitForSelector('.saved .invalid')
+      await p.click('.saved .invalid [data-edit] >> nth=0')
+      await p.waitForSelector('#Character .tile')
+      await p.click('nav [data-go=home]')
+      const api = 'http://localhost:5291/api/'
+      const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
+      const response = await p.request.post(api + 'decks', {
+        headers: { Origin: 'http://localhost:5290' },
+        data: { name: 'VA', title: 'va', cards },
+      })
+      assert.equal(response.status(), 200)
+      await p.click('.menus [data-go=rooms]')
+      await shot('lobby', '.roomTools')
+      await p.click('.roomTools [data-go=create]')
+      await p.getByText('单机测试', { exact: true }).click()
+      await p.click('.roomForm .primary')
+      await shot('room', '[data-ready]')
+      await p.click('[data-ready]')
+      await shot('opening', '.picker[open]')
+      await p.reload()
+      await p.waitForSelector('.picker[open]')
+      await p.click('.picker .dialogClose')
+      await p.click('#player')
+      await p.click('#logout')
+      await p.waitForSelector('#local')
+      assert.deepEqual(errors, [])
+      await p.close()
     }
-    await p.goto('http://localhost:5290/')
-    await shot('login', '#local')
-    await p.click('#local')
-    await shot('home', '.landing')
-    await p.click('.menus [data-go=hub]')
-    await p.click('.menus [data-go=new]')
-    await shot('new', '[data-title=va]')
-    await p.click('[data-title=va]')
-    await shot('editor', '#results img')
-    await p.click('#results .tile')
-    if (width < 900) {
-      await p.click('#mobilePreview [data-delta="1"]')
-      await p.click('#detail .close')
-    }
-    await p.waitForSelector('#Character .tile')
-    await p.click('#save')
-    await p.waitForFunction(() => document.querySelector('#status').textContent.includes('已保存'))
-    await p.click('.bar [data-go=list]')
-    await p.waitForSelector('.saved .invalid')
-    await p.click('.saved .invalid [data-edit] >> nth=0')
-    await p.waitForSelector('#Character .tile')
-    await p.click('nav [data-go=home]')
-    const api = 'http://localhost:5291/api/'
-    const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
-    const response = await p.request.post(api + 'decks', {
-      headers: { Origin: 'http://localhost:5290' },
-      data: { name: 'VA', title: 'va', cards },
-    })
-    assert.equal(response.status(), 200)
-    await p.click('.menus [data-go=rooms]')
-    await shot('lobby', '.roomTools')
-    await p.click('.roomTools [data-go=create]')
-    await p.getByText('单机测试', { exact: true }).click()
-    await p.click('.roomForm .primary')
-    await shot('room', '[data-ready]')
-    await p.click('[data-ready]')
-    await shot('opening', '.picker[open]')
-    await p.reload()
-    await p.waitForSelector('.picker[open]')
-    await p.click('.picker .dialogClose')
-    await p.click('#player')
-    await p.click('#logout')
-    await p.waitForSelector('#local')
-    assert.deepEqual(errors, [])
-    await p.close()
-  }
   // Two separate cookie jars, including an invitation opened before signing in.
   const origin = 'http://localhost:5290',
     api = 'http://localhost:5291/api/'

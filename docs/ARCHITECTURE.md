@@ -9,14 +9,14 @@
 | 登录、身份、数据保存 | [HTTP 入口](../server/src/main.ts)、[SQLite](../server/src/store.ts) | [网页请求](../client/public/api.js)、[登录](../client/src/Auth.tsx) |
 | 导入、卡组或卡片字段 | [卡组服务](../server/src/decks.ts)、[DeckLog](../server/src/decklog.ts)、[特征](../server/src/attributes.ts) | 构筑校验由[共享包](../packages/deck-rules/index.ts)提供。保存与准入由服务端复核。 |
 | 首页、组卡器和样式 | [页面](../client/src/Arena.tsx)、[组卡器](../client/src/Editor.tsx)、[入口素材](../client/public/arena.js)、[theme.css](../client/public/theme.css) | 新增静态资源检查 [dev.js](../client/web/dev.js) 路由和内容类型。 |
-| 动作不合法、伤害或胜负异常 | [game.js](../server/src/game.js) | 从 choices、act 和测试局面入手，检查 bot、view 及结算顺序。 |
-| 刷新丢进度、机器人卡住 | [服务端 practice.js](../server/src/practice.js) | 请求版本、行动方、机器人循环、存档与隐藏信息。 |
+| 动作不合法、伤害或胜负异常 | [game.ts](../server/src/game.ts) | 从 choices、act 和测试局面入手，检查 bot、view 及结算顺序。 |
+| 刷新丢进度、机器人卡住 | [房间](../server/src/rooms.ts)、[对局](../server/src/match.ts) | 请求版本、行动方、机器人循环、存档与隐藏信息。 |
 | 菜单、拖动、高亮、动画 | [网页 practice.js](../client/public/practice.js)、[drag.js](../client/public/drag.js) | [motion.js](../client/public/motion.js) 播放事件帧，[arena.css](../client/public/arena.css) 控制场地。 |
 
 ## 一次行动如何推进
 
-1. 用户点击或拖拽。网页从最新快照的 actions 找行动下标，提交对局 id、version、index 和可选 payment。请求示例见[练习接口](../server/README.md)。
-2. 服务端从当前用户的 practice 行取回完整状态。act 校验版本、行动方及当前合法列表，先确认费用，再横置与结算。随机数由状态内的 seed 推进，测试可固定种子。认输走独立的 concede。
+1. 用户点击或拖拽。网页从最新快照的 actions 找行动下标，提交对局 id、version、index 和可选 payment。请求示例见[房间接口](../server/README.md)。
+2. 服务端根据登录身份与座位从 rooms 表取回完整状态。act 校验版本、行动方及当前合法列表，先确认费用，再横置与结算。随机数由状态内的 seed 推进，测试可固定种子。认输走独立的 concede。
 3. emit 通过 view 复制单方中间帧。电脑行动期间连续调用 bot 和 act，直至交还玩家或结束。因此一次请求可能跨越多个版本和回合。最后保存完整状态并返回玩家快照和 frames。
 4. 网页按序播放帧，播放时锁定提交，结束后使用最终快照。刷新直接读取已保存的结果。events 是最近 40 条文字记录，frames 只随本次请求返回，均不足以重建整局。
 
@@ -29,6 +29,6 @@
 
 ## 下一步的设计约束
 
-当前练习使用 HTTP，玩家为座位 0，电脑为座位 1。接入真人时需分别生成双方视角，处理并发、重试和断线。当前 version 是行动版本，不能当作存档结构版本。
+房间使用 Colyseus。match.ts 按连接分别转换座位、动画和结果，玩家永远从己方视角操作。archive.ts 对终局按命令重放进行校验。当前 version 是行动版本，不能当作存档结构版本。
 
 纯 VA 主卡新局已经接入 [VA 专项](../server/src/va.js)。继续接入其他卡效时，建议先写一张卡的触发条件、费用、目标、选择方、可否跳过、结算顺序和失败处理。等待选择时把可恢复的数据保存在对局状态中，让合法行动与机器人使用同一入口。不要把回调函数、DOM 或计时器存入状态。以上为设计建议，尚未实现。

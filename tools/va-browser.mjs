@@ -1,6 +1,6 @@
 // Isolated browser regression. Only a local test match is exposed.
 import {createServer} from 'node:http'
-import {readFileSync,existsSync,mkdtempSync,writeFileSync} from 'node:fs'
+import {readFileSync,existsSync,mkdtempSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawn} from 'node:child_process'
@@ -24,40 +24,33 @@ function fixture(){
 }
 const token=randomUUID()
 const files=['practice.js','drag.js','motion.js','style.css','arena.css','theme.css']
-if(process.argv.includes('--offline')){
- const match=fixture(),states=[],commands=[]
- const snapshot=()=>JSON.parse(JSON.stringify({...view(match,0),id:'test',details:{}}))
- for(const kind of ['skill','answer']){
-   const state=snapshot(),index=state.actions.findIndex(a=>a.kind===kind)
-   const payment=kind==='skill'?state.players[0].energy.slice(0,4).map(c=>c.key):undefined
-   states.push(state)
-   commands.push({index,payment})
-   act(match,0,match.version,index,undefined,payment)
- }
- states.push(snapshot())
- const read=f=>readFileSync(new URL('../client/public/'+f,import.meta.url),'utf8')
- const modules=['drag.js','motion.js','practice.js'].map((f,i)=>
-   'const '+['bindDrag','playFrames','practice'][i]+'=(()=>{\n'+read(f).replace(/^import .*$/gm,'').replace(/^export /gm,'')+'\nreturn '+['bindDrag','playFrames','practice'][i]+'})()').join('\n')
- const steps=readFileSync(new URL('./va-steps.mjs',import.meta.url),'utf8').split('window.onerror')[1]
- const html=`<!DOCTYPE html><meta charset="utf-8"><style>${files.filter(f=>f.endsWith('.css')).map(read).join('\n')}</style>
- <body class="signed"><main id="arena"></main><script type="module">
- ${modules}
- const page=document.querySelector('#arena'), states=${JSON.stringify(states)},commands=${JSON.stringify(commands)}
- let version=location.hash==='#resume'?1:0
- function api(data){
-   if(data.index!==undefined){
-     if(data.version!==version||data.index!==commands[version].index||JSON.stringify(data.payment)!==JSON.stringify(commands[version].payment))throw Error('unexpected command')
-     version++
-   }
-   return structuredClone(states[version])
- }
- function report(result){document.title=result;const out=document.createElement('output');out.style='position:fixed;top:0;left:0;background:white;color:black;z-index:9999';out.textContent=result+' '+innerWidth+'×'+innerHeight;document.body.append(out)}
- window.onerror${steps.replace('location.reload()', "location.hash='resume';location.reload()")}
- </script>`
- writeFileSync('va-check.local.html',html)
- process.exit(0)
+import {connect} from './room-flow.mjs'
+import {matchMaker} from '@colyseus/core'
+process.env.NODE_ENV='test'
+process.env.RFY_TEST_DB=':memory:'
+const {attachRooms}=await import('../server/src/rooms.ts')
+const {db,login,current}=await import('../server/src/store.ts')
+const {beginMatch}=await import('../server/src/archive.ts')
+const session=login('local','fixture','测试玩家','')
+const uid=current(session).uid
+async function seed(game){
+ const code=randomUUID()
+ game.id=code
+ if(game.pending)game.pending.base.id=code
+ const room={code,mode:'duel',phase:'playing',private:true,name:'VA',seats:[{uid,name:'测试玩家'},{uid:-1,name:'对手'}],game}
+ db.prepare('INSERT INTO rooms VALUES(?,?,?,?)').run(code,'playing',JSON.stringify(room),Date.now())
+ beginMatch(game,uid,-1,code)
+ const peer=await connect(()=>matchMaker.joinOrCreate('battle',{code,session}),origin,code)
+ return {peer,action:async(index,payment)=>{
+ const {game:result}=await peer.send('act',{action:{id:code,index,payment,version:peer.state.game.version}})
+ return result
+ }}
 }
-let g=fixture(),done
+async function execute(g,index){
+ const {peer,action}=await seed(g)
+ try{return await action(index)}finally{await peer.room.leave()}
+}
+let main,done
 const server=createServer(async(req,res)=>{
  try{
  const name=req.url.slice(1)
@@ -100,14 +93,14 @@ const server=createServer(async(req,res)=>{
      p.members[0]=p.deck.pop()
      p.energy.length=p.entry.cost+1
    }else p.energy.length=p.entry.cost
-   const start=snapshot(),frames=[]
+   const start=snapshot()
    const index=choices(test).findIndex(a=>a.kind===kind)
-   act(test,0,test.version,index,(kind,target,state=test)=>frames.push({...view(state,0,true),kind,target}))
-   return res.end(JSON.stringify([start,{...snapshot(),frames},index]))
+   return res.end(JSON.stringify([start,await execute(test,index),index]))
  }
  if(data.result){
+ const g=main.peer.state.game
  res.end('{}')
- if(data.result!=='PASS'||g.version!==2||g.pending||g.players[0].energy.filter(c=>c.rest).length!==4||g.players[0].entry.key===49)done(Error(JSON.stringify(data)))
+ if(data.result!=='PASS'||g.version!==2||g.prompt||g.players[0].energy.filter(c=>c.rest).length!==4||g.players[0].entry.key===49)done(Error(JSON.stringify(data)))
  else done()
  return
  }
@@ -119,8 +112,7 @@ const server=createServer(async(req,res)=>{
    act(test,0,test.version,choices(test).findIndex(a=>a.kind==='move'))
    act(test,0,test.version,0)
    const pending=structuredClone({...view(test,0),id:'field',details:{}})
-   act(test,0,test.version,1)
-   return res.end(JSON.stringify([pending,{...view(test,0),id:'field',details:{}}]))
+   return res.end(JSON.stringify([pending,await execute(test,1)]))
  }
  if(data.responseTest){
    const test=fixture(),[d,p]=test.players
@@ -135,38 +127,36 @@ const server=createServer(async(req,res)=>{
    }else setCard(p.deck.at(-1),'021')
    act(test,1,test.version,choices(test).findIndex(a=>a.kind===(block?'attack':'move')))
    const pending=structuredClone({...view(test,0),id:'response',details:{}})
-   const frames=[]
-   act(test,0,test.version,0,(kind,target,state=test)=>frames.push({...view(state,0,true),kind,target}))
-   const details=Object.fromEntries([p.entry,...p.rebirth,...d.hand,...d.energy].map(c=>[c.id,{effect:'效果 '+c.id}]))
-   return res.end(JSON.stringify({pending,result:{...view(test,0),id:'response',details,frames}}))
+   return res.end(JSON.stringify({pending,result:await execute(test,0)}))
  }
- const frames=[]
- if(data.index!==undefined)act(g,0,data.version,data.index,(kind,target,state=g)=>frames.push({...view(state,0,true),kind,target}),data.payment)
- g=JSON.parse(JSON.stringify(g))
- res.end(JSON.stringify({...view(g,0),id:'test',details:{},frames}))
+ const result=data.index===undefined?(await main.peer.send('sync')).game:await main.action(data.index,data.payment)
+ res.end(JSON.stringify(result))
  }catch(e){res.writeHead(500);res.end('error');done(e)}
 })
+await attachRooms(server)
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
+const origin='http://127.0.0.1:'+server.address().port
 const url='http://127.0.0.1:'+server.address().port+'/'+token
 try{
  if(process.argv.includes('--serve')){
+ main=await seed(fixture())
  console.log(url)
  await new Promise((r,j)=>{done=e=>e?j(e):r()})
  }else{
  const exe=process.env.VA_BROWSER||['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync)
  if(!exe)throw Error('Set VA_BROWSER to a Chromium executable')
  for(const size of ['1280,900','390,844','844,390']){
- g=fixture()
+ main=await seed(fixture())
  const browser=spawn(exe,['--headless','--no-first-run','--disable-background-networking','--disable-gpu','--user-data-dir='+mkdtempSync(join(tmpdir(),'va-check-')),'--window-size='+size,url],{windowsHide:true,stdio:'ignore'})
  let timeout
  try{
  await new Promise((r,j)=>{
  done=e=>e?j(e):r()
  browser.once('error',j);browser.once('exit',code=>j(Error('Browser exited '+code)))
- timeout=setTimeout(()=>j(Error('Browser timeout '+size)),45000)
+ timeout=setTimeout(()=>j(Error('Browser timeout '+size)),65000)
  })
  console.log('PASS',size)
- }finally{clearTimeout(timeout);browser.kill()}
+ }finally{clearTimeout(timeout);browser.kill();await main.peer.room.leave();main=null}
  }
  }
-}finally{server.closeAllConnections();server.close()}
+}finally{await main?.peer.room.leave();server.closeAllConnections();server.close();await matchMaker.gracefullyShutdown()}

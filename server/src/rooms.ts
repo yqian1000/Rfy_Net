@@ -67,7 +67,13 @@ function allowed(r: Table, user: Player) {
   )
     throw Error('房间已关闭或没有空位')
 }
-function create(user: Player, name: string, mode: RoomMode, hidden: boolean, game?: Game) {
+function create(
+  user: Pick<Player, 'uid' | 'username'>,
+  name: string,
+  mode: RoomMode,
+  hidden: boolean,
+  game?: Game,
+) {
   const code = randomBytes(6).toString('hex').toUpperCase()
   const r: Table = {
     code,
@@ -252,7 +258,43 @@ function sweep() {
     publish(r)
   }
 }
+// Legacy snapshots have no trustworthy earlier event stream. Keep the old row as a backup.
+function migratePractice() {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='practice'").get()) return
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS imported_practice(uid INTEGER PRIMARY KEY,code TEXT UNIQUE) STRICT',
+  )
+  const rows = db
+    .prepare(
+      'SELECT p.uid,p.state FROM practice p LEFT JOIN imported_practice i ON i.uid=p.uid WHERE i.uid IS NULL',
+    )
+    .all()
+  for (const row of rows) {
+    const uid = Number(row.uid)
+    const user = db.prepare('SELECT username FROM users WHERE uid=?').get(uid)
+    if (!user) continue
+    transaction(() => {
+      const game: Game = JSON.parse(String(row.state))
+      game.id ??= randomUUID()
+      const { code } = create(
+        { uid, username: String(user.username) },
+        '旧练习 · 第 ' + game.turn + ' 回合',
+        'cpu',
+        true,
+        game,
+      )
+      db.prepare('UPDATE matches SET room=? WHERE id=?').run(code, game.id)
+      if (game.result)
+        db.prepare('INSERT OR IGNORE INTO archives(id,final) VALUES(?,?)').run(
+          game.id,
+          JSON.stringify(game),
+        )
+      db.prepare('INSERT INTO imported_practice VALUES(?,?)').run(uid, code)
+    })
+  }
+}
 export async function attachRooms(server: Server) {
+  migratePractice()
   await matchMaker.setup()
   new WebSocketTransport({ server, maxPayload: 8192 })
   matchMaker.defineRoomType('battle', TableRoom).filterBy(['code'])

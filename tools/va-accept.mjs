@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 const git=(args,input)=>execFileSync('git',args,{encoding:'utf8',input})
-const files=['server/src/game.js','server/src/practice.js','server/src/va.js',
+const files=['server/src/game.ts','server/src/match.ts','server/src/va.js',
  'server/test/game.test.js','server/test/va.test.js','docs/features/effects/va-plan.md',
  'docs/features/effects/va-index.md','docs/features/effects/design.md','docs/REGRESSION.md',
  'docs/ARCHITECTURE.md','docs/MVP.md','tools/va-browser.mjs','tools/va-steps.mjs','tools/va-accept.mjs']

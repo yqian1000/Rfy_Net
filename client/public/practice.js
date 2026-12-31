@@ -25,9 +25,8 @@ function patchChildren(parent,next){
   while(current){const next=current.nextSibling;current.remove();current=next}
 }
 
-/** @param {object | null} initial */
-export async function practice(page,{request,art,esc,tip,active},initial=null) {
-  const [decks,saved]=initial?[[],initial.saved]:await Promise.all([request('decks'),request('practice')])
+export async function practice(page,{request,art,esc,tip,active},initial) {
+  const saved=initial.saved
   if(!active())return
   let playing=false,menuCard=null,unbindDrag
   let g=saved,busy=false,selected=null,energy=null,partner=null
@@ -375,15 +374,6 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
       pop.animate([{opacity:0,translate:'0 -6px'},{opacity:1,translate:'0 0'}],
         {duration:250,easing:'cubic-bezier(.33,1,.68,1)'})
   }
-  function lobby(){
-    const ready=decks.some(d=>!d.errors.length)
-    page.innerHTML=`<section class="shelf"><h1>AI 对战</h1>
-    <p>双方使用同一套卡组，分别洗牌。新局主卡全部属于 VA 时启用卡片效果，练习不计战绩。</p>
-    <div class="line">${g?'<button data-resume>'+(g.result?'查看上局结果':'继续第 '+g.turn+' 回合')+'</button>':''}
-    <select aria-label="练习卡组">${ready?'':'<option disabled selected>请先完成一套卡组</option>'}
-    ${decks.map(d=>`<option value="${d.id}" ${d.errors.length?'disabled':''}>${esc(d.name)}${d.errors.length?'（构筑未完成）':''}</option>`).join('')}</select>
-    <button class="primary" data-start ${ready?'':'disabled'}>开始新对局</button>${ready?'':'<button data-go=hub>卡组构筑</button>'}</div></section>`
-  }
   function render(){
     const p=g.players[0], actions=g.actions
     if(!playing&&['energy','bonus'].includes(g.phase)&&g.actor===0&&chargeState!==g){
@@ -471,14 +461,14 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
     page.querySelector('.duel')?.setAttribute('aria-busy','true')
     let final
     try{
-      const {frames=[],...snapshot}=remote??await request('practice','POST',data)
+      const {frames=[],...snapshot}=remote??await request(data)
       final=snapshot
       minimized=false
       fieldIndex=null
       if(!active())return
       payment=selected=energy=partner=inspected=menuCard=null
       drawer=''
-      if(!data.start&&frames.length){
+      if(frames.length){
         playing=true
         closeMenu()
         page.querySelectorAll('.tabletop dialog').forEach(d=>d.close())
@@ -578,15 +568,10 @@ export async function practice(page,{request,art,esc,tip,active},initial=null) {
       if(confirm('确认认输并结束对局吗？'))return send({id:g.id,version:g.version,concede:true})
       return
     }
-    if('resume' in d)return render()
-    if('start' in d){
-      if(g&&!g.result&&!confirm('新对局会替换当前练习进度，继续吗？'))return
-      return send({start:true,deck:Number(page.querySelector('select').value)})
-    }
     if('action' in d)return chooseAction(Number(d.action))
     if(selected!==null&&!e.target.closest('dialog')){selected=null;render()}
   }
-  if(!initial)lobby()
-  else {initial.listen?.(receive);render()}
+  initial.listen?.(receive)
+  render()
   return ()=>{unbindDrag?.();page.onclick=page.onpointerover=page.onkeydown=null}
 }

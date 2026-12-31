@@ -1,4 +1,5 @@
-import { duel } from './room-flow.mjs'
+import { DatabaseSync } from 'node:sqlite'
+import { duel, connect } from './room-flow.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -47,7 +48,7 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
       }),
     ])
   }
-  await start(process.env.RFY_LEGACY_ENTRY)
+  await start()
   function client() {
     let cookie = ''
     return async (path, body, status = 200, method = body ? 'POST' : 'GET') => {
@@ -84,20 +85,38 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   assert.deepEqual(await b('decks'), [])
   await b(path, { ...deck, version: 2 }, 409, 'PUT')
   await duel(a, b, origin, deck, saved)
-  const command = { start: true, deck: saved.id }
-  await b('practice', command, 400)
-  const game = await a('practice', command)
+  await a('practice', undefined, 404)
+  const { code } = await a('rooms', { name: '测试房', mode: 'cpu' })
+  assert.ok(!(await b('rooms')).some((r) => r.code === code))
+  await b('rooms/join', { code }, 400)
+  const player = await connect(a, origin, code)
+  const { game } = await player.send('ready', { deck: saved.id, version: 2 })
   assert.ok(game.va && game.starters.length)
-  assert.equal(await b('practice'), null)
   const action = { id: game.id, version: game.version, index: 0 }
-  const next = await a('practice', action)
-  await a('practice', action, 400)
+  const next = await player.send('act', { action })
+  await assert.rejects(player.send('act', { action }))
+  await player.room.leave()
+  const { user } = await a('auth/me')
   await stop()
+  const db = new DatabaseSync(join(dir, 'test.sqlite'))
+  const legacy = JSON.parse(db.prepare('SELECT data FROM rooms WHERE code=?').get(code).data).game
+  legacy.id = 'legacy-copy'
+  db.exec('CREATE TABLE practice(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)')
+  db.prepare('INSERT INTO practice VALUES(?,?)').run(user.uid, JSON.stringify(legacy))
+  db.close()
   await start()
-  assert.deepEqual(await a('practice'), { ...next, frames: [] })
+  const imported = (await a('rooms')).find((r) => r.name.startsWith('旧练习'))
+  assert.equal(imported.mode, 'cpu')
+  const restored = await connect(a, origin, imported.code)
+  assert.equal(restored.state.game.id, legacy.id)
+  assert.equal(restored.state.game.version, legacy.version)
+  await restored.room.leave()
+  const resumed = await connect(a, origin, code)
+  assert.deepEqual(resumed.state.game, { ...next.game, frames: [] })
+  await resumed.room.leave()
   await a('auth/session', undefined, 204, 'DELETE')
   await a('decks', undefined, 401)
   await a('auth/login', credentials)
-  assert.equal((await a('practice')).id, game.id)
+  assert.ok((await a('rooms')).some((r) => r.code === code))
 })
 import { fixture } from './fixture.mjs'

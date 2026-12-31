@@ -127,6 +127,8 @@ export function advance(input: Game, seat: number, command: Command, computer: b
       g.events.push({ turn: g.turn, seat: who, text: g.result.reason })
     } else if (c.concede === true) concede(g, who, c.version)
     else act(g, who, c.version, c.index!, emit, c.payment)
+    // A restored pending VA snapshot can predate the room identity.
+    g.id = input.id
     steps.push(step)
   }
   apply(seat, command)
