@@ -44,7 +44,7 @@ function fixture() {
   return g
 }
 const token = randomUUID()
-const files = ['practice.js', 'drag.js', 'motion.js', 'style.css', 'arena.css', 'theme.css']
+const files = ['practice.ts', 'drag.ts', 'motion.ts', 'style.css', 'arena.css', 'theme.css']
 import { connect } from './room-client.ts'
 import { matchMaker } from '@colyseus/core'
 process.env.NODE_ENV = 'test'
@@ -98,7 +98,8 @@ const server = createServer(async (req, res) => {
     const name = req.url!.slice(1)
     if (files.includes(name)) {
       res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript')
-      return res.end(readFileSync(new URL('../client/public/' + name, import.meta.url)))
+      const source = readFileSync(new URL('../client/public/' + name, import.meta.url), 'utf8')
+      return res.end(name.endsWith('.ts') ? stripTypeScriptTypes(source) : source)
     }
     if (name === token) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -111,8 +112,8 @@ const server = createServer(async (req, res) => {
       return res.end(
         stripTypeScriptTypes(
           readFileSync(new URL('./va-steps.ts', import.meta.url), 'utf8').replace(
-            '../client/public/practice.js',
-            '/practice.js',
+            '../client/public/practice.ts',
+            '/practice.ts',
           ),
         ),
       )

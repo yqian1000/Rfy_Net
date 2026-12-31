@@ -1,7 +1,7 @@
-import images from '../public/card-images.js'
-import { paths } from '../public/arena.js'
+import images from '../public/card-images.ts'
+import { paths } from '../public/arena.ts'
 export const fallback = '/back-sky-reference.png'
-export const img = (id?: string) => (id && (images as Record<string, string>)[id]) || fallback
+export const img = (id?: string) => (id && images[id]) || fallback
 export function Icon({ id }: { id: keyof typeof paths }) {
   return (
     <svg

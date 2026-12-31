@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, useRef, type FormEvent } from 'react'
 import type { Deck, Series, Player } from '@rfy/contracts'
-import { canLeave, nextShowcase, paths, request, ruleMessage, tip } from '../public/arena.js'
+import { canLeave, nextShowcase, paths, request, ruleMessage, tip } from '../public/arena.ts'
 import { Icon, img, fallback } from './visuals.tsx'
 import { Editor, type Print } from './Editor.tsx'
 import { Rooms, roomCode } from './Rooms.tsx'

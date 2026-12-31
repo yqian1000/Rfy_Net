@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { connect } from './room-client.ts'
 export { connect }
 
-export async function duel(a, b, origin, deck, first) {
-  const second = await b('decks', deck)
-  const { code } = await a('rooms', { mode: 'duel', name: '公开测试' })
-  assert.ok((await b('rooms?q=' + code)).some((t) => t.code === code))
+import type { Deck, TableInfo } from '@rfy/contracts'
+type Api = <T = unknown>(path: string, body?: unknown) => Promise<T>
+export async function duel(a: Api, b: Api, origin: string, deck: Deck, first: { id: number }) {
+  const second = await b<Required<Deck>>('decks', deck)
+  const { code } = await a<TableInfo>('rooms', { mode: 'duel', name: '公开测试' })
+  assert.ok((await b<TableInfo[]>('rooms?q=' + code)).some((t) => t.code === code))
   const left = await connect(a, origin, code)
   const right = await connect(b, origin, code)
   try {
@@ -18,6 +20,7 @@ export async function duel(a, b, origin, deck, first) {
     assert.deepEqual(start.game.actions, [])
     assert.equal(typeof start.game.players[1].hand, 'number')
     const { id, version } = start.game
+    assert.ok(id)
     const action = { id, version, index: 0 }
     await assert.rejects(right.send('act', { action }))
     const request = randomUUID()
@@ -32,9 +35,9 @@ export async function duel(a, b, origin, deck, first) {
     assert.ok(two.game.frames.length)
     assert.equal(two.game.players[1].entry, null)
     const done = await right.send('act', { action: { id, version: two.game.version, concede: true } })
-    assert.equal(done.game.result.winner, 1)
-    assert.equal((await a('matches/' + id)).at(-1).result.winner, 0)
-    assert.equal((await b('matches')).filter((m) => m.id === id).length, 1)
+    assert.equal(done.game.result!.winner, 1)
+    assert.equal((await a<{ result: { winner: number } }[]>('matches/' + id)).at(-1)!.result.winner, 0)
+    assert.equal((await b<{ id: string }[]>('matches')).filter((m) => m.id === id).length, 1)
   } finally {
     await Promise.all([left.room.leave(), right.room.leave()])
   }

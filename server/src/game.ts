@@ -106,13 +106,13 @@ const ready = (c: Piece | null) => c && !c.rest
 const slots = [0, 1, 2]
 
 // Serializable RNG state for repeatable matches, including refreshes.
-function random(g: Game) {
+function random(g: Pick<Game,'seed'>) {
   g.seed = (g.seed + 0x6d2b79f5) >>> 0
   let x = Math.imul(g.seed ^ (g.seed >>> 15), g.seed | 1)
   x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
   return ((x ^ (x >>> 14)) >>> 0) / 4294967296
 }
-export function shuffle(g: Game, cards: Piece[]) {
+export function shuffle<T>(g: Pick<Game,'seed'>, cards: T[]) {
   for (let i = cards.length - 1; i > 0; i--) {
     const j = Math.floor(random(g) * (i + 1))
     ;[cards[i], cards[j]] = [cards[j], cards[i]]

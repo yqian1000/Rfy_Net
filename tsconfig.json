@@ -3,9 +3,9 @@
     "target": "ES2024",
     "module": "NodeNext",
     "strict": true,
+    "erasableSyntaxOnly": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "allowJs": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
     "types": ["node", "react", "react-dom"]
@@ -14,8 +14,10 @@
     "server/src/*.ts",
     "packages/**/*.ts",
     "client/src/**/*",
-    "tools/va-*.ts",
-    "tools/effect-inventory.ts",
-    "server/test/*.ts"
+    "tools/*.ts",
+    "client/**/*.ts",
+    "server/tools/*.ts",
+    "server/test/*.ts",
+    ".agents/skills/*/scripts/*.ts"
   ]
 }

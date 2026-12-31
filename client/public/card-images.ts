@@ -1,4 +1,4 @@
-export default {
+const images:Record<string,string> = {
   "AG/PR-0005": "/cards/ag/AG_PR_0005.png",
   "AG/PR-0005S": "/cards/ag/AG_PR_0005S.png",
   "AG/PR-0002": "/cards/ag/AG_PR_0002.png",
@@ -22515,3 +22515,5 @@ export default {
   "YC/PR-0015": "/cards/yc/YC_PR_0015.png",
   "YC/PR-0016": "/cards/yc/YC_PR_0016.png"
 }
+
+export default images

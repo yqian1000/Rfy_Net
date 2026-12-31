@@ -8,24 +8,25 @@ M0–M4 的实施情况见下方记录。后续各节保留原方案，实际协
 - Colyseus 房间使用短时座位凭证和按座位推送的快照。按账号重新配座恢复连接，无需旧连接令牌。当前按房间号重连，已结束对局进入个人记录。归档在本地事务内同步重放并校验，未引入异步任务和独立归档服务。
 - 取消独立练习模式，单机测试仅在创建房间时选择。旧局首次启动自动迁入。按操作回顾公开日志，暂不播放历史动画。
 
-### 卡效脚本与剩余 JavaScript
+### 脚本迁移与浏览器构建
 
-Node 24 直接执行 `.ts`，根目录 `npm run check` 检查服务端源码、TS 测试和卡效工具。浏览器验收由 `tools/va-browser.ts` 读取 `tools/va-steps.ts` 并移除类型后发送到浏览器，无需维护第二份脚本。运行方法见[回归清单](REGRESSION.md)。
+Node 24 直接执行 `.ts`，根目录 `npm run check` 检查前后端源码、测试、工具与仓库内的技能脚本。浏览器验收由 `tools/va-browser.ts` 读取 `tools/va-steps.ts` 并移除类型后发送到浏览器，无需维护第二份脚本。运行方法见[回归清单](REGRESSION.md)。
 
-本次迁移后，项目内保留以下 19 个 JavaScript 文件。统计排除依赖、构建产物及 `.agents` 中的两个技能脚本。
+本次将剩余 19 个项目脚本和 2 个技能脚本迁入 TypeScript。Vite 构建时将卡图索引独立输出为 `client/dist/card-images.js`，与 `app.js` 一同发布。依赖和构建产物不计入源码。
 
 | 目录 | 文件 | 用途 |
 | --- | --- | --- |
-| client/public | api.js、arena.js、config.js、drag.js、motion.js、practice.js、card-images.js | 请求、页面、交互、动画和图片索引。对战盘展示服务端生成的选择与结算帧 |
-| client | test/images.test.js、test/motion.test.js、vite.config.js、web/dev.js | 图片与动画测试、构建及开发服务 |
-| server | test/decklog.test.js、test/game.test.js、tools/catalog.mjs | 导入、通用规则测试和卡池检查 |
-| tools | deck-parity.test.mjs、fixture.mjs、http.test.mjs、room-flow.mjs、ui-smoke.mjs | 构筑一致性、测试数据、接口与房间流程回归 |
+| client/public | api.ts、arena.ts、config.ts、drag.ts、motion.ts、practice.ts、card-images.ts | 请求、页面、交互、动画和图片索引。对战盘展示服务端生成的选择与结算帧 |
+| client | test/images.test.ts、test/motion.test.ts、vite.config.ts、web/dev.ts | 图片与动画测试、构建及开发服务 |
+| server | test/decklog.test.ts、test/game.test.ts、tools/catalog.ts | 导入、通用规则测试和卡池检查 |
+| tools | deck-parity.test.ts、fixture.ts、http.test.ts、room-flow.ts、ui-smoke.ts | 构筑一致性、测试数据、接口与房间流程回归 |
+| .agents/skills | motion-prompt/scripts/motion-prompt.ts、web-game-playtest/scripts/playtest.ts | 仓库附带的命令行工具 |
 
 ## M0–M2 实施记录
 
 - 迁移前提交为 `1b08027c`。原始 UI 截图在本机 artifacts/before，新测试输出在 artifacts/after。固定种子基础与 VA 测试继续使用原局面。旧版在独立临时目录产生的账号、会话、卡组和练习进度已用新服务重新打开验证。
 - 维持 client 和 server 路径，使用根目录 npm 工作区和严格 TypeScript。命令入口直接加载 main.ts。无需重建数据库。packages/contracts 提供共享类型和卡组输入校验，packages/deck-rules 为唯一构筑实现。
-- React 负责会话、导航、构筑和练习准备，负责加载开局、恢复及卸载对局。对战盘内部仍由 practice.js、drag.js 和 motion.js 管理稳定节点。保留现有 JS 规则引擎到 M3。本轮按客户端构建整体切换，回退时还原旧版前端构建和对应静态资源，未提供逐页运行时开关。
+- React 负责会话、导航、构筑和练习准备，负责加载开局、恢复及卸载对局。对战盘内部仍由 practice.ts、drag.ts 和 motion.ts 管理稳定节点。保留现有 JS 规则引擎到 M3。本轮按客户端构建整体切换，回退时还原旧版前端构建和对应静态资源，未提供逐页运行时开关。
 - 浏览器回归与隔离 Colyseus 样例命令见 [回归清单](REGRESSION.md)。样例仅验证真实连接和广播，当前练习继续使用 HTTP。第三方真实授权和线上 DeckLog 服务需独立验收。
 
 ## 1. 技术边界
@@ -63,9 +64,9 @@ Node 24 直接执行 `.ts`，根目录 `npm run check` 检查服务端源码、T
 
 两端共同使用 packages/deck-rules。server/src/decks.ts 用 baseline.json 和启用的系列限制生成 rules，/api/cards 返回对应池，Editor.tsx 将数组转 Map，保存和开局由服务端重新读取卡池复核。当前为主卡 50、伙伴 3、同名最多 4、Rebirth 最多 8，另有 5 条实体限制。草稿允许缺张，完整构筑才可进入开局检查，起始角色和数值校验仍归开局。
 
-执行 node --test tools/deck-parity.test.mjs。现有 3 组测试检查固定期望、Map 与数组输入、草稿、满编、越界、禁用、同名、异画和全部限制。现阶段为模块测试。tools/http.test.mjs 对真实 /api/series、/api/cards、保存、无效导入及开局执行联调，校验版本冲突和跨账号拒绝。保留旧卡池缺卡时先征求确认、仅移除编辑副本、保存前原卡组不变的流程。
+执行 node --test tools/deck-parity.test.ts。现有 3 组测试检查固定期望、Map 与数组输入、草稿、满编、越界、禁用、同名、异画和全部限制。现阶段为模块测试。tools/http.test.ts 对真实 /api/series、/api/cards、保存、无效导入及开局执行联调，校验版本冲突和跨账号拒绝。保留旧卡池缺卡时先征求确认、仅移除编辑副本、保存前原卡组不变的流程。
 
-React 页面复用 theme.css、arena.css、Logo、卡背和动画时间。对局区分服务端最新快照、正在播放的帧和临时选择。用实例 key 保持节点稳定，点击和拖动调用同一行动，组件卸载清理订阅。断线重连清空过时动画，按新快照恢复。首轮保留 motion.js 适配层，避免 React 和旧逻辑同时改写同一 DOM 子树。
+React 页面复用 theme.css、arena.css、Logo、卡背和动画时间。对局区分服务端最新快照、正在播放的帧和临时选择。用实例 key 保持节点稳定，点击和拖动调用同一行动，组件卸载清理订阅。断线重连清空过时动画，按新快照恢复。首轮保留 motion.ts 适配层，避免 React 和旧逻辑同时改写同一 DOM 子树。
 
 ## 4. Colyseus 房间协议
 

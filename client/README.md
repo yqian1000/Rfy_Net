@@ -4,6 +4,6 @@
 
 使用 Node.js 24，在仓库根目录执行 `npm ci` 后，在本目录运行 `npm start`，访问 http://localhost:5173/ 。体验模式运行 `npm run demo`，访问 http://localhost:5290/ 。运行 `npm test` 检查卡图索引和文件名大小写。
 
-启动脚本自动执行 Vite 构建。单独发布时先在根目录执行 `npm run build`，同一站点根目录提供 dist 下的 index.html、app.js 以及 public 下的 CSS、PNG、SVG、card-images.js 和 cards/，避免复制卡池到每次本地构建中。配置调整后重新构建。public/config.js 的 apiFor 配置公开 API 地址，默认常规端口为 5180，体验端口为 5291。登录和保存卡组需要相应 API 在线。
+启动脚本自动执行 Vite 构建。单独发布时先在根目录执行 `npm run build`，同一站点根目录提供 dist 下的 index.html、app.js、card-images.js 以及 public 下的 CSS、PNG、SVG 和 cards/，避免复制卡池到每次本地构建中。配置调整后重新构建。public/config.ts 的 apiFor 配置公开 API 地址，默认常规端口为 5180，体验端口为 5291。登录和保存卡组需要相应 API 在线。
 
-public/arena.js 按卡号读取 public/card-images.js 中的路径，图片放在 public/cards 下。更新卡图时同步更新索引，目录名使用 URL 编码。缺图时显示占位。packages/deck-rules 负责构筑提示。
+public/arena.ts 按卡号读取 public/card-images.ts 中的路径，图片放在 public/cards 下。更新卡图时同步更新索引，目录名使用 URL 编码。缺图时显示占位。packages/deck-rules 负责构筑提示。

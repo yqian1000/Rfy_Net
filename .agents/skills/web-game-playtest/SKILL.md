@@ -37,14 +37,14 @@ an available browser driver, or the bundled local runner. Keep test data and sav
 ## Local runner
 
 From a trusted directory with `playwright` or `@playwright/test` installed, use the absolute
-path of this skill's `scripts/playtest.mjs`. Use `--file` for a standalone HTML file. For
+path of this skill's `scripts/playtest.ts`. Use `--file` for a standalone HTML file. For
 a URL start the server first.
 If the package is absent, use an available browser tool or an isolated test environment.
 Keep test dependencies out of the game's production bundle.
 
 ```bash
-node scripts/playtest.mjs --file "My Game.html" --plan pickup.json --out offline-01
-node scripts/playtest.mjs http://127.0.0.1:5173 --plan pickup.json --out run-01
+node scripts/playtest.ts --file "My Game.html" --plan pickup.json --out offline-01
+node scripts/playtest.ts http://127.0.0.1:5173 --plan pickup.json --out run-01
 ```
 
 Example `pickup.json` for a game with HTML score and restart controls. Adapt selectors,
@@ -100,7 +100,7 @@ interaction. Stop only the local servers you started.
 
 ## Version notes
 
-Last verified 2026-12-14 with Node.js 24 and Playwright 1.66. The runner needs Node 22+,
+Last verified 2026-12-14 with Node.js 24 and Playwright 1.66. The runner needs Node 24+,
 one of those packages and its Chromium browser or installed Chrome or Edge.
 [Playwright input](https://playwright.dev/docs/input) ·
 [Video](https://playwright.dev/docs/videos) ·

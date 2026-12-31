@@ -1,4 +1,5 @@
-import { practice } from '../client/public/practice.js'
+import type { Game } from '../client/public/board.ts'
+import { practice } from '../client/public/practice.ts'
 const page = document.querySelector<HTMLElement>('#arena')!
 const api = (data: unknown) =>
   fetch(location.pathname + '/api', { method: 'POST', body: JSON.stringify(data) }).then((r) => r.json())
@@ -30,7 +31,7 @@ try {
   const state = await api({})
   let dispose: (() => void) | undefined,
     generation = 0
-  const mount = async (saved: object, request: (data: { index?: number }) => unknown) => {
+  const mount = async (saved: Game, request: (data: { index?: number }) => Game | Promise<Game>) => {
     const token = ++generation
     dispose?.()
     page.replaceChildren()
@@ -114,10 +115,10 @@ try {
     if (final.prompt || final.version !== 2 || final.players[0].entry.key === state.players[0].entry.key)
       throw Error('Exchange failed')
     if (location.protocol !== 'file:') {
-      const loadTurn = async (start: object, end?: object, index?: number) => {
+      const loadTurn = async (start: Game, end?: Game, index?: number) => {
         await mount(start, (data) => {
           if (data.index !== index) throw Error('Wrong turn action')
-          return end
+          return end!
         })
       }
       const [energy, empty, bonus] = await api({ turnTest: 'energy' })

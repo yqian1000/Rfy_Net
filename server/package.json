@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
     "demo": "node src/main.ts --local-demo",
-    "test": "node --test && node tools/catalog.mjs"
+    "test": "node --test && node tools/catalog.ts"
   },
   "dependencies": {
     "@rfy/contracts": "*",

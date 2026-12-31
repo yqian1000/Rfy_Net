@@ -21,7 +21,7 @@ const files = [
   'tools/va-steps.ts',
   'tools/va-accept.ts',
 ]
-const partial = ['client/public/arena.css', 'client/public/practice.js']
+const partial = ['client/public/arena.css', 'client/public/practice.ts']
 function selected(rebase = false) {
   return partial
     .map((file) => {
@@ -70,7 +70,7 @@ if (process.argv.includes('--plan')) process.exit(0)
 for (const cwd of ['server', 'client']) {
   execFileSync(process.execPath, ['--test'], { cwd, stdio: 'inherit' })
 }
-execFileSync(process.execPath, ['server/tools/catalog.mjs'], { stdio: 'inherit' })
+execFileSync(process.execPath, ['server/tools/catalog.ts'], { stdio: 'inherit' })
 execFileSync(process.execPath, ['tools/va-browser.ts'], { stdio: 'inherit' })
 if (process.argv.includes('--commit')) {
   if (before !== fingerprint() || git(['diff', '--cached', '--name-only']).trim())

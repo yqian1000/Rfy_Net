@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useState, useRef, type FormEvent } from 'react'
 import { Client, type Room } from '@colyseus/sdk'
 import type { TableInfo, Deck, RoomMessage, RoomAction } from '@rfy/contracts'
-import { request, art, esc, tip } from '../public/arena.js'
-import { apiOrigin } from '../public/api.js'
-import { practice } from '../public/practice.js'
+import { request, art, esc, tip } from '../public/arena.ts'
+import { apiOrigin } from '../public/api.ts'
+import { practice } from '../public/practice.ts'
 import { Icon } from './visuals.tsx'
 
 type Props = {
@@ -11,14 +11,7 @@ type Props = {
   code?: string
   open: (code: string) => void
 }
-type Game = {
-  id: string
-  version: number
-  turn: number
-  phase: string
-  events: { seat: number; text: string; turn: number }[]
-  result?: { winner: number; reason: string }
-}
+import type {Game} from '../public/board.ts'
 type State = { table: TableInfo; game: Game | null; seat: number; requestId?: string }
 type Stored = Deck & { id: number; errors: string[] }
 const message = (e: unknown) => (e instanceof Error ? e.message : '连接失败')

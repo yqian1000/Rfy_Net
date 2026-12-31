@@ -16,7 +16,7 @@ Motion Prompt is a library of names for the things people ask an AI to make (mot
 Read the catalog with the script that ships next to this file (below, `<skill-dir>` means the directory holding this SKILL.md):
 
 ```sh
-node <skill-dir>/scripts/motion-prompt.mjs <command>
+node <skill-dir>/scripts/motion-prompt.ts <command>
 ```
 
 | Command | Use |
@@ -86,4 +86,4 @@ Not every pack is about video.
 - **Node.js is missing.** Everything the script reads is a plain text file under `https://showheyohtaki.github.io/motion-prompt/api/v1/`, so any HTTP client can stand in for it:
   - `en/catalog.tsv` (or `ja/catalog.tsv`) is the index, tab-separated: id, pack, category, title, tags, summary. Filter it with `grep`.
   - `en/e/012.txt` is element #012 with its spec and code.
-  - `kit/motion.js` is the kit of the `motion` pack.
+  - `kit/motion.ts` is the kit of the `motion` pack.

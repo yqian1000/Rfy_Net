@@ -15,7 +15,7 @@ VA 新局专项运行 `node --test server/test/va.test.ts`。另用纯 VA 主卡
 在仓库根目录用 Node.js 24 执行。第一条适合改规则时快速检查，后两条用于交付前完整检查，服务端套件已包含第一条。
 
 ```powershell
-node --test server/test/game.test.js
+node --test server/test/game.test.ts
 npm --prefix client test
 npm --prefix server test
 ```
@@ -24,9 +24,9 @@ npm --prefix server test
 
 | 检查入口 | 可发现的问题 |
 | --- | --- |
-| [game.test.js](../server/test/game.test.js) | 后攻充能与发牌顺序、旧档重复发牌、越权或过期操作、能量可见性、支付实例与重复 key、伤害累积、连续 Rebirth、伙伴攻击、耗尽与认输、确定性模拟 |
-| [decklog.test.js](../server/test/decklog.test.js) | 导入数量、伙伴、系列识别。在线页面变更和浏览器抓取仍需另测。 |
-| [images.test.js](../client/test/images.test.js) | 卡图索引对应的本地路径及大小写。布局、动画和图片实际解码需在浏览器验证。 |
+| [game.test.ts](../server/test/game.test.ts) | 后攻充能与发牌顺序、旧档重复发牌、越权或过期操作、能量可见性、支付实例与重复 key、伤害累积、连续 Rebirth、伙伴攻击、耗尽与认输、确定性模拟 |
+| [decklog.test.ts](../server/test/decklog.test.ts) | 导入数量、伙伴、系列识别。在线页面变更和浏览器抓取仍需另测。 |
+| [images.test.ts](../client/test/images.test.ts) | 卡图索引对应的本地路径及大小写。布局、动画和图片实际解码需在浏览器验证。 |
 
 ## 手动验收
 

@@ -1,10 +1,10 @@
-import { fixture } from './fixture.mjs'
+import { fixture } from './fixture.ts'
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-const start = async (...args) => {
+const start = async (...args: string[]) => {
   const p = spawn(process.execPath, args, {
     env: { ...process.env, NODE_ENV: 'test', RFY_TEST_DB: ':memory:' },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -17,29 +17,27 @@ const start = async (...args) => {
     }),
   ])
 }
-const children = []
+const children: import('node:child_process').ChildProcess[] = []
 const dir = 'artifacts/' + (process.argv[2] || 'after')
 await mkdir(dir, { recursive: true })
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
 try {
   await start('server/src/main.ts', '--local-demo')
-  await start('client/web/dev.js', '--local-demo')
+  await start('client/web/dev.ts', '--local-demo')
   if (!process.argv.includes('--rooms'))
     for (const [name, width, height] of [
       ['wide', 1440, 900],
       ['mobile', 390, 844],
-    ]) {
+    ] as const) {
       const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
-      const errors = []
+      const errors: string[] = []
       p.on('pageerror', (e) => errors.push(e.message))
       p.on('dialog', (d) => d.accept())
       p.setDefaultTimeout(6000)
-      const shot = async (id, selector) => {
+      const shot = async (id: string, selector: string) => {
         await p.waitForSelector(selector)
         await p.evaluate(() =>
-          Promise.allSettled(
-            [...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode()),
-          ),
+          Promise.allSettled([...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode())),
         )
         await p.screenshot({ path: dir + '/' + name + '-' + id + '.png', animations: 'disabled' })
       }
@@ -59,7 +57,7 @@ try {
       }
       await p.waitForSelector('#Character .tile')
       await p.click('#save')
-      await p.waitForFunction(() => document.querySelector('#status').textContent.includes('已保存'))
+      await p.waitForFunction(() => document.querySelector('#status')!.textContent.includes('已保存'))
       await p.click('.bar [data-go=list]')
       await p.waitForSelector('.saved .invalid')
       await p.click('.saved .invalid [data-edit] >> nth=0')
@@ -92,14 +90,15 @@ try {
   // Two separate cookie jars, including an invitation opened before signing in.
   const origin = 'http://localhost:5290',
     api = 'http://localhost:5291/api/'
-  const errors = []
+  const errors: string[] = []
   const [a, b] = await Promise.all(
     ['a', 'b'].map(async (name) => {
       const p = await browser.newPage({ reducedMotion: 'reduce' })
       p.setDefaultTimeout(6000)
       p.on('pageerror', (e) => errors.push(e.message))
       p.on('dialog', (d) => d.accept())
-      const post = (path, data) => p.request.post(api + path, { headers: { Origin: origin }, data })
+      const post = (path: string, data: object) =>
+        p.request.post(api + path, { headers: { Origin: origin }, data })
       assert.equal(
         (await post('auth/register', { email: name + '@example.test', password: 'room-test' })).status(),
         200,

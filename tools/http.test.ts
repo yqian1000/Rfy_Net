@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { duel, connect } from './room-flow.mjs'
+import { duel, connect } from './room-flow.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -14,10 +14,10 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   const dir = await mkdtemp(join(tmpdir(), 'rfy-http-'))
   const probe = createServer().listen(0, '127.0.0.1')
   await once(probe, 'listening')
-  const { port } = probe.address()
+  const { port } = probe.address() as import('node:net').AddressInfo
   await new Promise((resolve) => probe.close(resolve))
   const origin = 'http://127.0.0.1:' + port
-  let child
+  let child: import('node:child_process').ChildProcess
   async function stop() {
     if (child?.exitCode === null && child.signalCode === null) {
       const end = once(child, 'exit')
@@ -42,7 +42,7 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
       },
     })
     await Promise.race([
-      once(child.stdout, 'data'),
+      once(child.stdout!, 'data'),
       once(child, 'exit').then(() => {
         throw Error('startup')
       }),
@@ -51,13 +51,13 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await start()
   function client() {
     let cookie = ''
-    return async (path, body, status = 200, method = body ? 'POST' : 'GET') => {
+    return async (path: string, body?: unknown, status = 200, method = body ? 'POST' : 'GET') => {
       const res = await fetch(origin + '/api/' + path, {
         method,
         headers: { origin, cookie, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       })
-      if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0]
+      if (res.headers.has('set-cookie')) cookie = res.headers.get('set-cookie')!.split(';')[0]
       const data = res.status === 204 ? null : await res.json()
       assert.equal(res.status, status, path + ' ' + data?.error)
       return data
@@ -69,8 +69,8 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await a('auth/register', credentials)
   await b('auth/register', { ...credentials, email: 'second@example.test' })
   await a('decks/import', { code: '!' }, 422)
-  const series = (await a('series')).find((t) => t.id === 'va')
-  const pool = await a('cards?title=va')
+  const series = (await a('series')).find((t: { id: string }) => t.id === 'va')
+  const pool: import('../server/src/types.ts').PoolCard[] = await a('cards?title=va')
   const cards = fixture(pool)
   assert.deepEqual(inspectDeck(new Map(pool.map((c) => [c.id, c])), cards, series.rules), {
     canSave: true,
@@ -87,25 +87,27 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await duel(a, b, origin, deck, saved)
   await a('practice', undefined, 404)
   const { code } = await a('rooms', { name: '测试房', mode: 'cpu' })
-  assert.ok(!(await b('rooms')).some((r) => r.code === code))
+  assert.ok(!(await b('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.code === code))
   await b('rooms/join', { code }, 400)
   const player = await connect(a, origin, code)
   const { game } = await player.send('ready', { deck: saved.id, version: 2 })
   assert.ok(game.va && game.starters.length)
-  const action = { id: game.id, version: game.version, index: 0 }
+  const action = { id: game.id!, version: game.version, index: 0 }
   const next = await player.send('act', { action })
   await assert.rejects(player.send('act', { action }))
   await player.room.leave()
   const { user } = await a('auth/me')
   await stop()
   const db = new DatabaseSync(join(dir, 'test.sqlite'))
-  const legacy = JSON.parse(db.prepare('SELECT data FROM rooms WHERE code=?').get(code).data).game
+  const legacy = JSON.parse(String(db.prepare('SELECT data FROM rooms WHERE code=?').get(code)!.data)).game
   legacy.id = 'legacy-copy'
   db.exec('CREATE TABLE practice(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)')
   db.prepare('INSERT INTO practice VALUES(?,?)').run(user.uid, JSON.stringify(legacy))
   db.close()
   await start()
-  const imported = (await a('rooms')).find((r) => r.name.startsWith('旧练习'))
+  const imported = (await a('rooms')).find((r: import('@rfy/contracts').TableInfo) =>
+    r.name.startsWith('旧练习'),
+  )
   assert.equal(imported.mode, 'cpu')
   const restored = await connect(a, origin, imported.code)
   assert.equal(restored.state.game.id, legacy.id)
@@ -117,6 +119,6 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await a('auth/session', undefined, 204, 'DELETE')
   await a('decks', undefined, 401)
   await a('auth/login', credentials)
-  assert.ok((await a('rooms')).some((r) => r.code === code))
+  assert.ok((await a('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.code === code))
 })
-import { fixture } from './fixture.mjs'
+import { fixture } from './fixture.ts'

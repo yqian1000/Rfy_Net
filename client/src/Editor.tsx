@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, useEffect, useMemo, type CSSProperties } from 'react'
 import { copyLimit, inspectDeck } from '@rfy/deck-rules'
 import type { Card, Deck, Series } from '@rfy/contracts'
-import { request, ruleMessage, tip, guardEditor } from '../public/arena.js'
+import { request, ruleMessage, tip, guardEditor } from '../public/arena.ts'
 import { Icon, img } from './visuals.tsx'
 const types = { Character: '成员卡', Rebirth: 'Rebirth 卡', Partner: '伙伴卡' }
 type Kind = keyof typeof types

@@ -13,9 +13,9 @@
   "scripts": {
     "check": "tsc --noEmit",
     "build": "npm run check && npm run build -w client",
-    "test": "node --test client/test/*.test.js server/test/*.test.js server/test/*.test.ts tools/*.test.mjs && node server/tools/catalog.mjs",
-    "test:room": "node tools/ui-smoke.mjs --rooms",
-    "test:ui": "node tools/ui-smoke.mjs"
+    "test": "node --test client/test/*.test.ts server/test/*.test.ts tools/*.test.ts && node server/tools/catalog.ts",
+    "test:room": "node tools/ui-smoke.ts --rooms",
+    "test:ui": "node tools/ui-smoke.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

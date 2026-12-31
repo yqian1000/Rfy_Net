@@ -6,8 +6,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node web/dev.js",
-    "demo": "node web/dev.js --local-demo",
+    "start": "node web/dev.ts",
+    "demo": "node web/dev.ts --local-demo",
     "test": "node --test",
     "build": "vite build"
   },

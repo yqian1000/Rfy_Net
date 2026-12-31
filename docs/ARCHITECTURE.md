@@ -6,12 +6,12 @@
 
 | 问题 | 首先检查 | 联动范围 |
 | --- | --- | --- |
-| 登录、身份、数据保存 | [HTTP 入口](../server/src/main.ts)、[SQLite](../server/src/store.ts) | [网页请求](../client/public/api.js)、[登录](../client/src/Auth.tsx) |
+| 登录、身份、数据保存 | [HTTP 入口](../server/src/main.ts)、[SQLite](../server/src/store.ts) | [网页请求](../client/public/api.ts)、[登录](../client/src/Auth.tsx) |
 | 导入、卡组或卡片字段 | [卡组服务](../server/src/decks.ts)、[DeckLog](../server/src/decklog.ts)、[特征](../server/src/attributes.ts) | 构筑校验由[共享包](../packages/deck-rules/index.ts)提供。保存与准入由服务端复核。 |
-| 首页、组卡器和样式 | [页面](../client/src/Arena.tsx)、[组卡器](../client/src/Editor.tsx)、[入口素材](../client/public/arena.js)、[theme.css](../client/public/theme.css) | 新增静态资源检查 [dev.js](../client/web/dev.js) 路由和内容类型。 |
+| 首页、组卡器和样式 | [页面](../client/src/Arena.tsx)、[组卡器](../client/src/Editor.tsx)、[入口素材](../client/public/arena.ts)、[theme.css](../client/public/theme.css) | 新增静态资源检查 [dev.ts](../client/web/dev.ts) 路由和内容类型。 |
 | 动作不合法、伤害或胜负异常 | [game.ts](../server/src/game.ts) | 从 choices、act 和测试局面入手，检查 bot、view 及结算顺序。 |
 | 刷新丢进度、机器人卡住 | [房间](../server/src/rooms.ts)、[对局](../server/src/match.ts) | 请求版本、行动方、机器人循环、存档与隐藏信息。 |
-| 菜单、拖动、高亮、动画 | [网页 practice.js](../client/public/practice.js)、[drag.js](../client/public/drag.js) | [motion.js](../client/public/motion.js) 播放事件帧，[arena.css](../client/public/arena.css) 控制场地。 |
+| 菜单、拖动、高亮、动画 | [网页 practice.ts](../client/public/practice.ts)、[drag.ts](../client/public/drag.ts) | [motion.ts](../client/public/motion.ts) 播放事件帧，[arena.css](../client/public/arena.css) 控制场地。 |
 
 ## 一次行动如何推进
 
@@ -23,7 +23,7 @@
 ## 容易混淆的标识和时机
 
 - 构筑持久化使用 cardNumber 和数量。对局实例用 key，同卡多份不能合并支付。slot 的 -1 表示前排，0 至 2 表示后排。行动下标仅在当前快照有效。
-- openingOrder 公布先后攻。bonus 时双方 Entry 均隐藏。charge 后依次为 openingDraw、openingReveal、turn、draw、step。旧存档若在 bonus 前已发手牌不可重复发牌，见 [game.test.js](../server/test/game.test.js)。
+- openingOrder 公布先后攻。bonus 时双方 Entry 均隐藏。charge 后依次为 openingDraw、openingReveal、turn、draw、step。旧存档若在 bonus 前已发手牌不可重复发牌，见 [game.test.ts](../server/test/game.test.ts)。
 - attack 或 pa 帧已经包含伤害，网页保留碰撞前数值直至命中。击倒后有 retire，随后可能反复出现 reveal 和 set。调整事件顺序时同步检查动效对相邻帧的判断。
 - 对方手牌与双方牌库仅传数量。非伙伴能量对拥有者带 covered，对旁观该牌的对手仅传 rest。卡片详情包括可见身份、候选与公开发动帧。新增字段要同时审查快照、中间帧、日志和详情。
 

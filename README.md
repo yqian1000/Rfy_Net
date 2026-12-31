@@ -49,7 +49,7 @@ Google 使用 openid profile，Discord 使用 identify。使用应用的 Client 
 
 在后端 .env 设置 APP_ORIGIN（API，默认 http://localhost:5180）与 WEB_ORIGIN（登录后返回的网页，默认 http://localhost:5173）。修改配置后重启后端。
 
-正式部署使用同一主域下的 HTTPS 地址，例如 WEB_ORIGIN=https://play.example.com 和 APP_ORIGIN=https://api.example.com，以便 SameSite=Lax 会话 Cookie 正常工作。更新 client/public/config.js，并将两个平台回调的 http://localhost:5180 替换为 https://api.example.com。API 由反向代理转发到 127.0.0.1:5180，保留公开 Host，设置 PORT 可修改内部端口。手机访问需使用可达的 HTTPS 域名。请从代理日志中排除回调查询参数。
+正式部署使用同一主域下的 HTTPS 地址，例如 WEB_ORIGIN=https://play.example.com 和 APP_ORIGIN=https://api.example.com，以便 SameSite=Lax 会话 Cookie 正常工作。更新 client/public/config.ts，并将两个平台回调的 http://localhost:5180 替换为 https://api.example.com。API 由反向代理转发到 127.0.0.1:5180，保留公开 Host，设置 PORT 可修改内部端口。手机访问需使用可达的 HTTPS 域名。请从代理日志中排除回调查询参数。
 
 ### 登录接口与持久化
 
@@ -63,18 +63,18 @@ Google 使用 openid profile，Discord 使用 identify。使用应用的 Client 
 需要查看数据时另开终端运行以下命令。
 
 ```powershell
-node tools/catalog.mjs --serve
+node tools/catalog.ts --serve
 ```
 
 打开 [卡池清单](http://127.0.0.1:4173/)、[规则配置](http://127.0.0.1:4173/rules) 或 [ag 卡片数据](http://127.0.0.1:4173/cards/ag)。按 Ctrl+C 停止。服务仅监听本机，提供 JSON，尚无游戏界面。
 
-单次盘点使用 `node tools/catalog.mjs`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
+单次盘点使用 `node tools/catalog.ts`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
 
 当前仓库已跟踪 44 个系列的数据文件。首次克隆请确认 Git LFS 已拉取卡图，保留 vα 目录中的希腊字母 α 和图片文件名大小写。
 
 ## 数据约定
 
-每个 `data/<workDirectory>/cards.json` 是一组印刷版本。字段类型检查见 [catalog.mjs](server/tools/catalog.mjs)。
+每个 `data/<workDirectory>/cards.json` 是一组印刷版本。字段类型检查见 [catalog.ts](server/tools/catalog.ts)。
 
 | 用途 | 约定 |
 | --- | --- |
@@ -86,7 +86,7 @@ node tools/catalog.mjs --serve
 
 当前共 22,516 条印刷记录，12,781 个实体编号，22,400 个 PNG。DJ/PR-0059 没有图片路径。AL/PR-0013、AL/PR-0013S、RS/PR-0007S 缺少三项数值。另有 1 张角色卡效果为空和 6 张伙伴有文本，需核对原卡。3,193 条前缀数组为空，不能仅据此拒绝构筑。原始字段缺少独立的特征列表，涉及特征筛选的效果需要补充数据。
 
-更新数据时先核对差异，再修改 [baseline.json](server/rules/baseline.json) 的 poolVersion，执行 `node tools/catalog.mjs --snapshot` 并一起审阅清单变更。catalogHash 覆盖规则配置、两张构筑表和各系列 JSON 的解析内容。服务端只检查图片字段格式，客户端独立检查图像文件。
+更新数据时先核对差异，再修改 [baseline.json](server/rules/baseline.json) 的 poolVersion，执行 `node tools/catalog.ts --snapshot` 并一起审阅清单变更。catalogHash 覆盖规则配置、两张构筑表和各系列 JSON 的解析内容。服务端只检查图片字段格式，客户端独立检查图像文件。
 
 ## 规则来源与准入
 

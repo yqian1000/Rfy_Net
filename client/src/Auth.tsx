@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@rfy/contracts'
-import { api } from '../public/api.js'
+import { api } from '../public/api.ts'
 import { Arena } from './Arena.tsx'
-import { canLeave } from '../public/arena.js'
+import { canLeave } from '../public/arena.ts'
 const messages: Record<string, string> = {
   invalid_email: '请输入有效的邮箱地址。',
   invalid_password: '密码需为 8 至 128 个字符，不能全为空格。',
@@ -119,7 +119,7 @@ export function Auth() {
     pending(true)
     message('正在登录…')
     try {
-      const res = await api(e.currentTarget.getAttribute('action'), 'POST')
+      const res = await api(e.currentTarget.getAttribute('action')!, 'POST')
       const data = await res.json()
       if (res.ok && data.location) {
         const code = new URLSearchParams(location.search).get('room')
