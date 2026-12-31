@@ -1,6 +1,6 @@
 # Rfy_Net 全栈迁移与对战平台实施方案
 
-M0–M4 的实施情况见下方记录。后续各节保留原方案，实际协议与入口见 [房间 API](../server/README.md)。本文覆盖技术迁移、真人房间、卡效、归档与运营后台。保留 [MVP](MVP.md)、[UI 约定](../AGENTS.md)、[回归清单](REGRESSION.md) 和已验收构筑规则。现状见[项目检查](PROJECT-REVIEW.md)。
+M0–M4 的实施情况见下方记录。后续各节保留原方案，实际协议与入口见 [房间 API](../server/README.md)。本文覆盖技术迁移、真人房间、卡效、归档与运营后台。保留 [MVP](MVP.md)、[UI 约定](../AGENTS.md)、[回归清单](REGRESSION.md) 和已验收构筑规则。现状见[开发指南](ARCHITECTURE.md)。[早期项目检查](PROJECT-REVIEW.md)保留迁移前的背景。
 
 ## M3–M4 实施记录
 
@@ -26,10 +26,12 @@ Node 24 直接执行 `.ts`，根目录 `npm run check` 检查前后端源码、�
 
 - 迁移前提交为 `1b08027c`。原始 UI 截图在本机 artifacts/before，新测试输出在 artifacts/after。固定种子基础与 VA 测试继续使用原局面。旧版在独立临时目录产生的账号、会话、卡组和练习进度已用新服务重新打开验证。
 - 维持 client 和 server 路径，使用根目录 npm 工作区和严格 TypeScript。命令入口直接加载 main.ts。无需重建数据库。packages/contracts 提供共享类型和卡组输入校验，packages/deck-rules 为唯一构筑实现。
-- React 负责会话、导航、构筑和练习准备，负责加载开局、恢复及卸载对局。对战盘内部仍由 practice.ts、drag.ts 和 motion.ts 管理稳定节点。保留现有 JS 规则引擎到 M3。本轮按客户端构建整体切换，回退时还原旧版前端构建和对应静态资源，未提供逐页运行时开关。
-- 浏览器回归与隔离 Colyseus 样例命令见 [回归清单](REGRESSION.md)。样例仅验证真实连接和广播，当前练习继续使用 HTTP。第三方真实授权和线上 DeckLog 服务需独立验收。
+- M2 当时由 React 负责会话、导航、构筑和练习准备，负责加载开局、恢复及卸载对局。对战盘内部仍由 practice.ts、drag.ts 和 motion.ts 管理稳定节点。当时保留的 JS 规则引擎已在后续迁入 TS。本轮按客户端构建整体切换，回退时还原旧版前端构建和对应静态资源，未提供逐页运行时开关。
+- M2 时 Colyseus 样例只验证连接和广播，练习仍使用 HTTP。M4 已统一为房间命令，现行验证见[回归清单](REGRESSION.md)。第三方真实授权和线上 DeckLog 服务需独立验收。
 
 ## 1. 技术边界
+
+> 从本节起为原始目标方案。协议、表结构和交付门槛包含待实现项。现有实现以[房间协议](../server/README.md)与[回归清单](REGRESSION.md)为准。
 
 建议使用 npm workspaces、Node.js 24、strict TypeScript、React + Vite，先维持单服务单实例和现有 SQLite。首个技术验证锁定可互通的 Colyseus 服务端、客户端 SDK、Schema 和 React 版本，提交锁文件。将后台与玩家界面分开构建。以下是目标目录，现有 client 和 server 在切换前保留。
 

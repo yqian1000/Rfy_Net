@@ -1,34 +1,140 @@
-# 开发地图
+# RFY Net 前后端开发指南
 
-2026-12-30 · [玩法基线](MVP.md) · [验证](REGRESSION.md) · [启动与数据](../README.md)
+以 `6b104dc9` 为整理基线 · [知识库](README.md) · [房间协议](../server/README.md) · [回归清单](REGRESSION.md)
 
-## 按问题定位
+## 01　先跑通一局
 
-| 问题 | 首先检查 | 联动范围 |
+RFY Net 是网页卡牌对战项目。玩家登录后可以构筑卡组、创建房间、邀请对手或和电脑测试。网页展示可执行的操作，服务端决定每一步是否合法、怎样结算、双方各能看到什么。
+
+### 从空环境到第一局
+
+1. 安装 Node.js 24，在仓库根目录执行 `npm ci`。前后端共用 npm 工作区和根锁文件。
+2. 打开两个终端，先运行 `npm run demo -w server`，再运行 `npm run demo -w client`。浏览器访问 http://localhost:5290/ 。
+3. 登录后进入「卡组构筑」，保存一套完整卡组。可导入 DeckLog 公开代码 `1HVV7Q` 作为 VA 示例。在线导入依赖外站和本机浏览器，手动组卡也可开局。
+4. 返回「房间大厅」→「创建房间」→「单机测试」→「创建并进入」。选卡组，点击「开始测试」。电脑使用同一构筑，双方独立洗牌。
+5. 选起始角色，推进一次行动，刷新确认局面可恢复。认输后从「对局记录」查看已结束对局。
+
+| 启动方式 | 网页 / API 端口 | 数据 |
 | --- | --- | --- |
-| 登录、身份、数据保存 | [HTTP 入口](../server/src/main.ts)、[SQLite](../server/src/store.ts) | [网页请求](../client/public/api.ts)、[登录](../client/src/Auth.tsx) |
-| 导入、卡组或卡片字段 | [卡组服务](../server/src/decks.ts)、[DeckLog](../server/src/decklog.ts)、[特征](../server/src/attributes.ts) | 构筑校验由[共享包](../packages/deck-rules/index.ts)提供。保存与准入由服务端复核。 |
-| 首页、组卡器和样式 | [页面](../client/src/Arena.tsx)、[组卡器](../client/src/Editor.tsx)、[入口素材](../client/public/arena.ts)、[theme.css](../client/public/theme.css) | 新增静态资源检查 [dev.ts](../client/web/dev.ts) 路由和内容类型。 |
-| 动作不合法、伤害或胜负异常 | [game.ts](../server/src/game.ts) | 从 choices、act 和测试局面入手，检查 bot、view 及结算顺序。 |
-| 刷新丢进度、机器人卡住 | [房间](../server/src/rooms.ts)、[对局](../server/src/match.ts) | 请求版本、行动方、机器人循环、存档与隐藏信息。 |
-| 菜单、拖动、高亮、动画 | [网页 practice.ts](../client/public/practice.ts)、[drag.ts](../client/public/drag.ts) | [motion.ts](../client/public/motion.ts) 播放事件帧，[arena.css](../client/public/arena.css) 控制场地。 |
+| 在根目录用两个终端执行上述 demo 命令 | 5290 / 5291 | demo.sqlite |
+| 双击 Start-Server.cmd，再双击 Start-Client.cmd | 5390 / 5391 | demo.sqlite |
+| `npm start -w server` 与 `npm start -w client` | 5173 / 5180 | rfy.sqlite |
 
-## 一次行动如何推进
+两种体验方式共用数据库。双人测试用不同邮箱账号和独立浏览器会话。本机体验登录共用同一账号。跨设备邀请还需要双方都能访问的网站、API 和 WebSocket。
 
-1. 用户点击或拖拽。网页从最新快照的 actions 找行动下标，提交对局 id、version、index 和可选 payment。请求示例见[房间接口](../server/README.md)。
-2. 服务端根据登录身份与座位从 rooms 表取回完整状态。act 校验版本、行动方及当前合法列表，先确认费用，再横置与结算。随机数由状态内的 seed 推进，测试可固定种子。认输走独立的 concede。
-3. emit 通过 view 复制单方中间帧。电脑行动期间连续调用 bot 和 act，直至交还玩家或结束。因此一次请求可能跨越多个版本和回合。最后保存完整状态并返回玩家快照和 frames。
-4. 网页按序播放帧，播放时锁定提交，结束后使用最终快照。刷新直接读取已保存的结果。events 是最近 40 条文字记录，frames 只随本次请求返回，均不足以重建整局。
+### 先理解四个目录
 
-## 容易混淆的标识和时机
+| 目录 | 职责 | 先看这里 |
+| --- | --- | --- |
+| client | React 页面、请求、对战盘、动效 | [main.tsx](../client/src/main.tsx) → [Arena.tsx](../client/src/Arena.tsx) |
+| server | HTTP、身份、房间、规则、持久化 | [main.ts](../server/src/main.ts) → [rooms.ts](../server/src/rooms.ts) |
+| packages | 两端共享的消息、卡组数据和构筑校验 | [contracts](../packages/contracts/index.ts) · [deck-rules](../packages/deck-rules/index.ts) |
+| tools | 跨端回归、浏览器验收、卡效统计 | [房间脚本](../tools/room-flow.ts) · [浏览器测试](../tools/ui-smoke.ts) |
 
-- 构筑持久化使用 cardNumber 和数量。对局实例用 key，同卡多份不能合并支付。slot 的 -1 表示前排，0 至 2 表示后排。行动下标仅在当前快照有效。
-- openingOrder 公布先后攻。bonus 时双方 Entry 均隐藏。charge 后依次为 openingDraw、openingReveal、turn、draw、step。旧存档若在 bonus 前已发手牌不可重复发牌，见 [game.test.ts](../server/test/game.test.ts)。
-- attack 或 pa 帧已经包含伤害，网页保留碰撞前数值直至命中。击倒后有 retire，随后可能反复出现 reveal 和 set。调整事件顺序时同步检查动效对相邻帧的判断。
-- 对方手牌与双方牌库仅传数量。非伙伴能量对拥有者带 covered，对旁观该牌的对手仅传 rest。卡片详情包括可见身份、候选与公开发动帧。新增字段要同时审查快照、中间帧、日志和详情。
+## 02　前端怎样组织页面
 
-## 下一步的设计约束
+React 管理登录、导航、编辑和房间连接。进入对局后，React 提供挂载节点，现有对战盘在节点内更新 DOM。游戏状态来自服务端，选中、预览、菜单和播放进度留在浏览器。
 
-房间使用 Colyseus。match.ts 按连接分别转换座位、动画和结果，玩家永远从己方视角操作。archive.ts 对终局按命令重放进行校验。当前 version 是行动版本，不能当作存档结构版本。
+### 按页面找代码
 
-纯 VA 主卡新局已经接入 [VA 专项](../server/src/va.ts)。继续接入其他卡效时，建议先写一张卡的触发条件、费用、目标、选择方、可否跳过、结算顺序和失败处理。等待选择时把可恢复的数据保存在对局状态中，让合法行动与机器人使用同一入口。不要把回调函数、DOM 或计时器存入状态。以上为设计建议，尚未实现。
+| 用户看到的内容 | 入口 | 修改时一起检查 |
+| --- | --- | --- |
+| 登录、退出、身份恢复 | [Auth.tsx](../client/src/Auth.tsx) | [api.ts](../client/public/api.ts) 携带会话，[config.ts](../client/public/config.ts) 选择 API 地址 |
+| 首页、卡组列表、导航 | [Arena.tsx](../client/src/Arena.tsx) | [arena.ts](../client/public/arena.ts) 的展示卡组、编辑离开保护、提示 |
+| 筛选、增减和保存卡片 | [Editor.tsx](../client/src/Editor.tsx) | [visuals.tsx](../client/src/visuals.tsx) 和共享构筑规则 |
+| 大厅、创建、入房、记录 | [Rooms.tsx](../client/src/Rooms.tsx) | Lobby、Create、Table、Board、History 负责各自的页面或连接 |
+| 卡面、支付、目标选择 | [practice.ts](../client/public/practice.ts) | [board.ts](../client/public/board.ts) 描述视图，[drag.ts](../client/public/drag.ts) 绑定拖动 |
+| 补位、攻击、数值变化 | [motion.ts](../client/public/motion.ts) | [arena.css](../client/public/arena.css) 控制场地，[theme.css](../client/public/theme.css) 提供公共样式 |
+
+### 从一次点击追到画面更新
+
+1. `Table` 负责连接和收发。`Board` 把初始局面、发送函数和后续推送交给 `practice`。卸载时清理订阅和事件，避免一键触发两次。
+2. `practice` 根据当前 `actions` 生成入口。点击与拖拽选中同一合法动作。需要支付时，玩家选择具体卡片的 `key`，确认前允许取消。
+3. 收到快照后，按顺序播放 `frames`。播放期间锁定提交，新推送排队处理。播放结束以最终快照为准，刷新无需重播动画。
+4. 例如攻击帧已包含伤害，画面保留旧值直到命中。若 DEF 提前变化或重复扣减，先对比快照与 `motion.ts` 的播放顺序。
+
+开局排查可沿 `openingOrder` → 后攻选择 → `charge` → `openingDraw` → `openingReveal` → `turn` → `draw` → `step` 检查。后攻选择时双方起始角色仍隐藏。击倒后看 `retire`，补位可能连续出现 `reveal` 与 `set`。
+
+### 构建和发布
+
+[开发服务器](../client/web/dev.ts) 启动时运行 [Vite 构建](../client/vite.config.ts)。发布 `client/dist` 中的 HTML、主包和独立卡图索引，并按[客户端说明](../client/README.md)提供静态资源。新增资源要同时检查开发服务器的路径白名单。修改 API 地址后重新构建。
+
+## 03　后端怎样处理业务
+
+Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket 共用 API 端口。SQLite 持久化账号、卡组、房间和记录。当前采用单进程部署，在线连接保存在进程内。
+
+### 一套卡组经过两次检查
+
+| 环节 | 服务端职责 | 常见问题 |
+| --- | --- | --- |
+| 登录 | [main.ts](../server/src/main.ts) 分发请求，[email.ts](../server/src/email.ts)、[oauth.ts](../server/src/oauth.ts) 和 [store.ts](../server/src/store.ts) 处理身份与会话 | 双人测试是否误用同一账号 |
+| 选卡与导入 | [decks.ts](../server/src/decks.ts) 组织卡池，[pool.ts](../server/src/pool.ts) 判断归属，[decklog.ts](../server/src/decklog.ts) 解析导入 | 检查标题映射、跨系列伙伴和实际印刷编号 |
+| 保存 | 前后端复用 `inspectDeck`。允许未满数量的合法草稿，服务端检查归属及版本 | `canSave` 为真时仍可能有未满数量的提示 |
+| 准备 | `practiceDeck` 按账号、卡组 ID 和版本重新读取，要求 `errors` 为空。房间预检起始角色及数值，锁定准备时的卡片 | 旧版本需重选，缺起始角色也无法开始 |
+
+基础构筑要求为主卡 50 张、伙伴 3 张，Rebirth 最多 8 张，主卡同名最多 4 张。特殊禁限按实体编号汇总异画。规则变更先看[构筑摘要](../server/rules/deck-construction.md)和[两端一致性测试](../tools/deck-parity.test.ts)。
+
+### 从房间到终局
+
+| 模块 | 接收什么 | 负责什么 |
+| --- | --- | --- |
+| [rooms.ts](../server/src/rooms.ts) | 会话、房号、房间命令 | 配座、准备、断线、事务、按连接推送 |
+| [match.ts](../server/src/match.ts) | 完整局面、真实座位、命令 | 推进玩家和电脑操作，转换双方视角，构造快照 |
+| [game.ts](../server/src/game.ts) | 行动方、版本、动作及费用 | `choices` 列合法行动，`act` 校验并推进，`bot` 选行动，`view` 过滤信息 |
+| [va.ts](../server/src/va.ts) | 启用 VA 的对局、动作与支付 | 发动、响应、持续修正、暂停与恢复选择 |
+| [archive.ts](../server/src/archive.ts) | 初始局面、有序步骤、最终状态 | 记录命令、重放校验、归档，失败时回滚事务 |
+
+## 04　双人对战如何同步
+
+假设甲建房并将链接发给乙。两人都在自己的网页下方看到自己。服务端保留真实座位，在发送数据时才转换视角。
+
+### 一局双人房的消息顺序
+
+1. 甲通过 `POST /api/rooms` 创建 `duel` 房间，复制 `/?room=房号`。乙可以打开链接登录，也可以在大厅搜索房名、房号或玩家名。
+2. 两端分别向 `POST /api/rooms/join` 提交房号，使用 SDK 消费临时座位凭证，建立 WebSocket 连接，再发送 `sync` 拉取状态。
+3. 双方发送 `ready` 并提交各自卡组 ID 和版本。两人在线且都准备好后进入 `playing`。单机房只需要房主准备。
+4. 玩家提交 `act`。房间确认身份与座位，对局层推进规则并记录。提交者通过 `requestId` 对应响应，对手收到自己的视角。
+5. 终局进入 `finished`，不再出现在活动大厅。双方可以从「对局记录」分别读取本人视角的时间线。
+
+### 如何区分编号和版本
+
+| 字段 | 何时有效 | 不要混用 |
+| --- | --- | --- |
+| `code` / `action.id` | 前者标识房间，后者标识对局 | 邀请链接只携带房号 |
+| `requestId` | 同一对局、座位下一次行动请求 | 原请求重试保持编号与内容一致 |
+| `action.index` / `payment` | 当前合法列表下标 / 支付实例键数组 | 同名卡片有不同 `key`，刷新后重新取行动列表 |
+| `ready.version` | 保存后的卡组版本 | 更新卡组后重新选择 |
+| `action.version` | 当前对局快照版本 | 一次请求可能包含电脑的多次行动，不能手工加一 |
+
+构筑保存印刷卡号 `cardNumber` 和数量。进入对局后每张实例都有独立的 `key`。角色放置的 `slot` 为 −1 时表示前排，0、1、2 对应三个后排位置。
+
+### 断线与可见性
+
+- 邀请房从其他玩家的公开列表隐藏。知道房号的已登录玩家可在有空位时加入。单机房只允许本人进入。
+- 双人房断线后保留座位 90 秒。等待房断线会清除准备。对局中单方超时判负，双方都超时则不计胜负。单机房不走该超时清理。
+- 客户端看到的 `players[0]` 是自己。对方手牌和双方牌库仅显示数量，盖放的非伙伴能量对手只见横置状态。检查隐藏信息时还要看 `frames`、`details`、候选项和事件文本。
+
+## 05　卡效、存档与排查
+
+### VA 卡效何时执行
+
+[开局规则](../server/src/game.ts) 检查双方全部非伙伴卡是否命中 [VA 卡表](../server/src/va-catalog.ts)。满足条件的新局启用专项结算，伙伴可以跨系列。混合主卡走基础规则。旧档沿用已保存的状态。
+
+以 B037 为例，发动后支付四能量，等待选择手牌。此时刷新，应恢复到同一选择。服务端保留本次命令起点、费用和已选答案，恢复时确定性重算并跳过已发送的帧。只有当前决策者能提交答案。
+
+[重复效果索引](features/effects/template-index.md) 按实体去重，筛选至少 10 张、跨至少 2 个标题的相同规范化文本。它提供复核候选。实际可执行范围看 [VA 专项](features/effects/va-plan.md) 和[测试](../server/test/va.test.ts)。
+
+### 遇到异常先查哪份数据
+
+| 现象 | 数据来源 | 排查方法 |
+| --- | --- | --- |
+| 刷新后局面不对 | `rooms`、`room_events` | 核对房号、阶段、最后保存的状态和断线事件 |
+| 同一操作似乎执行两次 | `match_commands` | 比较座位、请求号、命令载荷和步骤。电脑响应可能属于同一条命令 |
+| 对局记录缺失 | `matches`、`archives` | 确认已结束、本人是参赛者、终局重放校验通过。列表只返回本人最近 50 局 |
+| 时间线与动画不同 | `matches.initial` 和有序步骤 | 历史接口按步骤重建本人视角。实时 `events` 只保留最近 40 条，`frames` 服务当前播放 |
+
+旧 `practice` 表按账号迁入私人电脑房并保留原表。`imported_practice` 防止重复迁入。旧局只能从迁入时的快照开始回顾。排位、运营后台和全系列自动卡效仍属[后续计划](MIGRATION.md)。
+
+### 提交前如何验证
+
+先运行 `npm run build` 和 `npm test`。房间联调使用 `npm run test:room`，完整网页流程使用 `npm run test:ui`。VA 浏览器专项使用 `node tools/va-accept.ts`。环境、数据隔离和手动场景见[回归清单](REGRESSION.md)。

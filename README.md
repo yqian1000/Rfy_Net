@@ -1,6 +1,6 @@
 # Rfy_Net
 
-登录后进入「房间大厅」。选择「创建房间」可开双人对战或单机测试，所有对局统一在房间内进行。双方主卡均为 VA 时启用专项卡效，当前不计排位战绩。
+登录后从首页打开「房间大厅」。选择「创建房间」可开双人对战或单机测试，所有对局统一在房间内进行。双方主卡均为 VA 时启用专项卡效，当前不计排位战绩。
 
 - 双人房可搜索房名、房间号或玩家名，也可复制邀请链接。勾选仅限邀请后不进入其他玩家的公开列表。打开链接后登录会自动入房。每人使用独立账号，本机体验登录是共用账号，测试双人请用两个不同的邮箱账号和独立浏览器会话。
 - 单机测试房仅本人可见。电脑使用同一套构筑，双方独立洗牌。已存在的旧练习快照首次启动时迁入私人房，保留原表备份。
@@ -9,10 +9,11 @@
 
 | 需要了解 | 入口 |
 | --- | --- |
+| 首次接手项目 | [知识库导航](docs/README.md) · [前后端开发指南](docs/ARCHITECTURE.md) |
 | 玩法、规则简化和验收范围 | [MVP 基线](docs/MVP.md) |
 | 代码入口、数据流和扩展点 | [开发地图](docs/ARCHITECTURE.md) · [房间 API](server/README.md) |
 | 启动后如何验证 | [自动测试与手动回归](docs/REGRESSION.md) |
-| 后续开发 | [路线图](PLAN.md) · [项目约定](AGENTS.md) · [对局开发流程](docs/skills/rfy-practice/SKILL.md) |
+| 后续开发 | [迁移与后续里程碑](docs/MIGRATION.md) · [项目约定](AGENTS.md) · [对局开发流程](docs/skills/rfy-practice/SKILL.md) |
 
 ## 本地启动
 
@@ -60,15 +61,15 @@ Google 使用 openid profile，Discord 使用 identify。使用应用的 Client 
 
 ## 独立卡池预览
 
-需要查看数据时另开终端运行以下命令。
+在仓库根目录另开终端运行以下命令。
 
 ```powershell
-node tools/catalog.ts --serve
+node server/tools/catalog.ts --serve
 ```
 
 打开 [卡池清单](http://127.0.0.1:4173/)、[规则配置](http://127.0.0.1:4173/rules) 或 [ag 卡片数据](http://127.0.0.1:4173/cards/ag)。按 Ctrl+C 停止。服务仅监听本机，提供 JSON，尚无游戏界面。
 
-单次盘点使用 `node tools/catalog.ts`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
+在仓库根目录单次盘点使用 `node server/tools/catalog.ts`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
 
 当前仓库已跟踪 44 个系列的数据文件。首次克隆请确认 Git LFS 已拉取卡图，保留 vα 目录中的希腊字母 α 和图片文件名大小写。
 
@@ -106,6 +107,6 @@ node tools/catalog.ts --serve
 
 ## 技术决策
 
-- 前端用原生 HTML、CSS 和 ES modules。PC 与手机共用协议和视图状态，所有拖动操作提供点击入口。
-- Node.js 24 使用内置 HTTP、fetch、crypto 和 node:sqlite。API 服务独立于静态网页。练习对局使用独立规则模块和 HTTP 请求，WebSocket 属于后续真人联机规划。
+- React 与 TypeScript 管理页面，Vite 构建浏览器资源。对战盘保留直接 DOM 更新，拖动操作同时提供点击入口。
+- Node.js 24 提供 HTTP 和 Colyseus WebSocket。服务端执行对局规则，SQLite 维护房间状态、对局记录和校验后的终局。单机与双人共用房间流程。
 - 未来 Unity 原生客户端复用后端玩家身份和业务 API。登录需另接系统浏览器授权与一次性凭据兑换，不能依赖浏览器 Cookie 自动传给原生应用。客户端不保存平台密钥。

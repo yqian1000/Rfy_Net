@@ -8,7 +8,45 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 
 ## 房间协议
 
-- 登录后 GET /api/rooms?q=关键词 返回公开活动房及自己的房间。POST /api/rooms 传入 name、mode（duel 或 cpu）和 private。POST /api/rooms/join 传入 code，得到当前账号的临时座位凭证，SDK 的 consumeSeatReservation 使用与 HTTP API 相同的源。服务端仅开放经会话认证的配座入口。
-- WebSocket 的 command 消息携带 requestId、op。准备使用 ready、deck、version 固定卡组，cancel 取消，leave 退出等待房或关闭房间，sync 重取快照。act 在 action 内提交 id、version、index、可选 payment 或 concede。玩家身份与座位由服务端确定。服务端发送 state、failure 或 left。
-- rooms 保存最新局面，room_events 保存房间日志，matches 保留初始状态和版本，match_commands 保存有序命令、动作及效果，archives 保存校验后的终局。GET /api/matches 列出本人最近 50 局，GET /api/matches/{id} 重建本人视角时间线。旧快照从迁入时开始记录。
-- 同一账号同一房间只保留最近一条控制连接。单进程 SQLite 模式，重启由账号和房间号重新配座。生产代理需转发 API 及同源 WebSocket 路径。旧 /api/practice 已下线。
+[开发指南](../docs/ARCHITECTURE.md) · [共享类型](../packages/contracts/index.ts) · [服务实现](src/rooms.ts) · [网页接入](../client/src/Rooms.tsx)
+
+### HTTP 负责发现、配座和历史
+
+所有房间与历史接口检查会话。没有有效会话时返回 401。以下示例的编号均为占位值。
+
+| 方法与路径 | 输入 | 结果 |
+| --- | --- | --- |
+| GET `/api/rooms?q=关键词` | 按房名、房号、玩家名匹配 | 公开活动房和本人所在的活动房，按最近更新排序 |
+| POST `/api/rooms` | `{"name":"周末对战","mode":"duel","private":true}` | 返回房间摘要。去除两端空格后房名长 1–32。`cpu` 强制私有 |
+| POST `/api/rooms/join` | `{"code":"A1B2C3D4E5F6"}` | 返回临时凭证，使用 `new Client(apiOrigin).consumeSeatReservation(ticket)` 建立连接 |
+| GET `/api/matches` | 当前用户 | 本人最近 50 局归档摘要 |
+| GET `/api/matches/{id}` | 对局 ID | 从初始快照开始的本人视角时间线。缺失、未归档或无权查看返回 404 |
+
+邀请链接为 `/?room=房号`。邀请房从其他账号的公开列表隐藏，持房号且登录的玩家可在等待阶段有空位时加入。单机房只允许本人。创建房间后，房主也走配座流程。
+
+### WebSocket 负责房内命令
+
+消息名为 `command`，载荷带 `op` 和 `requestId`。请求号由 1–64 个英文字母、数字或连字符组成。身份与座位由服务端确定。
+
+| op | 附加字段 | 生效条件 |
+| --- | --- | --- |
+| sync | 无 | 入房或重连后获取当前视角 |
+| ready | deck、version | 等待中，指定已保存的卡组 ID 和卡组版本。单机立即开局，双人需两人均在线并准备 |
+| cancel | 无 | 等待中撤销准备 |
+| act | action | 指定对局 ID、对局版本和动作下标，可附支付键。认输使用 concede |
+| leave | 无 | 进行中拒绝，等待房房主离开会关闭房间，其他座位可退出 |
+
+示例为一条带手选支付的行动。实际下标和卡片实例键取自最新快照。
+
+```json
+{"op":"act","requestId":"move-17","action":{"id":"example-match","version":17,"index":2,"payment":[31,46]}}
+```
+
+- `state` 包含 table、seat、game。等待阶段 game 为 null。提交者的响应带 requestId，其他玩家分别收到自身视角。`failure` 带请求号和错误说明，`left` 表示主动退出成功。
+- `act` 按对局、座位、请求号去重。相同载荷重发不会重复结算，同号不同载荷会被拒绝。过期行动需重新同步并按最新合法列表操作。
+- 同账号同房只保留最新控制连接。双人房等待断线清除准备，超时后房主房间关闭或客人释放座位。进行中对手离线时普通行动暂停，仍可认输。90 秒后按单方或双方离线处理。单机房不走超时清理。
+- 单进程重启后活动房座位先标为离线，等待房清除准备。用原账号和房号重新配座。代理需转发 HTTP 和同源 WebSocket Upgrade。
+
+### 持久化边界
+
+`rooms` 保存最新房间状态，`room_events` 记录房号、用户、事件种类和时间。`matches` 保存初始局面和版本信息，`match_commands` 保存命令与有序步骤。正常终局经 [archive.ts](src/archive.ts) 重放比对后写入 `archives`。旧 `/api/practice` 已下线，旧表迁入的对局仅从迁入局面开始记录。
