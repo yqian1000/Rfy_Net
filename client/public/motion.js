@@ -27,6 +27,7 @@ async function banner(board,text,seat){
 function capture(board){
   const cards=new Map()
   for(const el of board.querySelectorAll('.mat .face,.mat .sleeve,.grip .face,.grip .sleeve')){
+    if(el.parentElement.closest('.face'))continue
     const seat=el.closest('.away,.rival')?1:0
     const zone=el.closest('.matZone')?.classList[1]||'hand'
     const position=el.closest('.spread')
@@ -166,10 +167,13 @@ async function goTitle(board){
 async function changeDefense(card,remaining){
   const badge=card?.querySelector('.def')
   if(!badge)return
-  const start=Number(badge.textContent)
+  return rollValue(badge,Number(badge.textContent),remaining,true)
+}
+
+async function rollValue(badge,start,remaining,damage=false){
   if(start===remaining)return
   const hurt=start>remaining
-  badge.classList.toggle('wounded',hurt)
+  if(damage)badge.classList.toggle('wounded',hurt)
   const duration=reduced.matches?0:310
   const begin=performance.now()
   const roll=new Promise(resolve=>{
@@ -324,11 +328,80 @@ async function strike(board,frame,defeated,before){
   await afterMotion()
 }
 
+async function activateCard(page,board,card){
+  const face=board.querySelector(`[data-inspect="${card.key}"]`)
+  const side=card.seat?'.away':'.mine'
+  const fallback=board.querySelector(side+' .discard')
+  const owner=card.seat?'.away':'.mine'
+  const inWaiting=page.querySelector(`${owner} .discard`)?.dataset.zone
+  const origin=face||(card.zone==='waiting'&&inWaiting?fallback:board.querySelector(card.seat?'.rival .sleeve':'.own .face'))||fallback
+  const rect=origin.getBoundingClientRect()
+  const wide=card.type==='Rebirth'
+  const size=Math.min(innerWidth*.44,innerHeight*.32,Math.max(128,rect.height*1.45))
+  const w=wide?size:size*5/7,h=wide?size*5/7:size
+  const x=Math.max(w/2+8,Math.min(innerWidth-w/2-8,rect.left+rect.width/2))
+  const y=Math.max(h/2+8,Math.min(innerHeight-h/2-8,rect.top+rect.height/2-25))
+  const layer=document.createElement('div')
+  layer.className='vaBurst'
+  const art=page.querySelector('.effectReading .reading')?.firstElementChild
+  if(art)layer.append(art.cloneNode(true))
+  const ring=document.createElement('i')
+  ring.hidden=!reduced.matches
+  layer.append(ring)
+  Object.assign(layer.style,{left:x-w/2+'px',top:y-h/2+'px',width:w+'px',height:h+'px'})
+  board.append(layer)
+  try{
+    const from={transform:`translate(${rect.left+rect.width/2-x}px,${rect.top+rect.height/2-y}px) scale(${Math.min(.94,rect.width/w)})`}
+    const up={transform:'translate(0,0) scale(1)'}
+    if(!reduced.matches)await tween(layer,[from,up],230,0,'ease-out')
+    if(reduced.matches)await wait(400)
+    else{
+      ring.hidden=false
+      await tween(ring,[
+        {scale:'.04',opacity:1,background:'#fff7a9'},
+        {scale:'1',opacity:1,background:'#ffde4244',offset:.7},
+        {scale:'1',opacity:1,background:'transparent'}
+      ],500,0,'ease-out')
+      await wait(160)
+      await tween(layer,[up,from],180)
+    }
+  }finally{layer.remove()}
+}
+
+// Preserve combat damage for the separate hit and cleanup animations.
+function rollStats(board,previous,frame){
+  const tasks=[]
+  for(const [seat,p] of frame.players.entries()){
+    const old=previous.players[seat],card=p.entry
+    if(!card||card.key!==old.entry?.key)continue
+    const face=board.querySelector((seat?'.away':'.mine')+' .entry .face')
+    for(const [key,selector] of [['attack','.atk'],['defense','.def'],['cost','.cost']]){
+      const badge=face?.querySelector(selector)
+      if(!badge||old.entry[key]===card[key])continue
+      const start=Math.max(0,old.entry[key]-(key==='defense'?old.damage:0))
+      const end=Number(badge.textContent)
+      if(Number.isFinite(start)&&Number.isFinite(end))tasks.push(rollValue(badge,start,end))
+    }
+  }
+  return Promise.all(tasks)
+}
+
 export async function playFrames(page,initial,frames,phases,paint,active){
   let previous=initial
   const board=page.querySelector('.tabletop')
   for(const [i,frame] of frames.entries()){
     if(!active())return
+    if(frame.kind==='flip'){
+      const find=()=>board.querySelector(`[data-inspect="${frame.target}"]`)
+      const open={transform:'perspective(600px) rotateY(0deg)'}
+      const edge={transform:'perspective(600px) rotateY(90deg)'}
+      if(find()&&!reduced.matches)await tween(find(),[open,edge],240)
+      if(!active())return
+      paint(frame)
+      await Promise.all([rollStats(board,previous,frame),find()&&!reduced.matches?tween(find(),[edge,open],240):null])
+      previous=frame
+      continue
+    }
     if(frame.kind==='openingOrder'){
       // Keep the result out of the seat labels and log until the card flips.
       const start=capture(board)
@@ -354,8 +427,9 @@ export async function playFrames(page,initial,frames,phases,paint,active){
       paint({...frame,players:frame.players.map((p,index)=>({...p,damage:previous.players[index].damage}))})
     }else if(frame.kind==='openingDraw')paint({...frame,phase:'openingDraw'})
     else paint(frame)
-    await transition(board,before,capture(board))
+    await Promise.all([rollStats(board,previous,frame),transition(board,before,capture(board))])
     if(!active())return
+    if(frame.kind==='activate')await activateCard(page,board,frame.target)
     if(attacking)await strike(board,frame,frames[i+1]?.kind==='retire',before)
     if(frame.kind==='cleanup'){
       await Promise.all(frame.players.map((p,index)=>changeDefense(

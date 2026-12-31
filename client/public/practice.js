@@ -34,31 +34,46 @@ export async function practice(page,{request,art,esc,tip,active}) {
   let inspected=null,drawer=''
   const types={Character:'成员卡',Partner:'伙伴卡',Rebirth:'Rebirth 卡'}
   const visible=new Map()
+  const skillFor=c=>!payment&&g.actions.find(a=>a.kind==='skill'&&a.source===c.key)
+  const cardChoices=()=>g.actions.filter(a=>a.candidate)
+  const pendingAbility=()=>g.actions.find(a=>a.kind==='answer'&&a.ability)?.ability
+  const modalChoice=()=>pendingAbility()||cardChoices().some(a=>!a.candidate.field)
+  function delta(c,key){
+    const base=g.details?.[c.id]?.[key]
+    return base==null||base===c[key]?'':c[key]>base?' statUp':' statDown'
+  }
   const cardBack=seat=>`<span class="sleeve${seat?" opponentBack":""}" aria-label="卡背"></span>`
   function face(c,attrs='',cls='',overlay=''){
     if(!c?.id)return cardBack(0)
     visible.set(c.key,c)
-    return `<button class="face ${cls}${c.type==='Rebirth'?' landscape':''}" data-inspect="${c.key}" aria-label="${esc(c.name)}" ${attrs}>${art(c.id,c.name,false)}${overlay}</button>`
+    const target=g.actions.find(a=>a.candidate?.field&&a.candidate.key===c.key)
+    if(target)attrs+=` data-target="${g.actions.indexOf(target)}"`
+    const side=g.players[1]
+    const image=c.mask?cardBack(side.entry===c||side.members.includes(c)):art(c.id,c.name,false)
+    return `<button class="face ${cls}${skillFor(c)?' skillReady':''}${target?' effectTarget':''}${c.type==='Rebirth'?' landscape':''}" data-inspect="${c.key}" aria-label="${esc(c.name)}" ${attrs}>${image}${overlay}</button>`
   }
   function inspect(c){
     if(!c)return '<small>点击卡片查看详情</small>'
-    const info=g.details?.[c.id]||{}
-    const stats=c.type==='Character'?`<div class="metrics"><span>费用<b>${c.cost}</b></span><span>ATK<b>${c.attack}</b></span><span>DEF<b>${c.defense}</b></span></div>`:''
+    if(c.mask)return `<h2>${esc(c.name)}</h2><p>里侧 · 费用 ${c.cost} · ATK ${c.attack} / DEF ${c.defense}</p>`
+    const info=g.details?.[c.effectId||c.id]||{}
+    const stats=c.type==='Character'?`<div class="metrics">${[['cost','费用'],['attack','ATK'],['defense','DEF']].map(([key,label])=>`<span>${label}<b class="${delta(c,key)}">${c[key]}</b></span>`).join('')}</div>`:''
     return `${art(c.id,c.name,false)}<h2>${esc(c.name)}</h2>
       <small>${esc(c.id)} · ${esc(info.rarity)} · ${types[c.type]}</small>
       <div class="traits">${esc(info.attributes?.join(' · '))}</div>${stats}
-      <p>${esc(g.details?(info.effect||'无效果文本'):'请重启服务端以加载卡片资料')}</p>`
+      <p>${esc(g.details?(c.effectText||info.effect||'无效果文本'):'请重启服务端以加载卡片资料')}</p>`
   }
   const piles={energy:'能量区',retire:'退场区',waiting:'休息室',rebirth:'Rebirth 区'}
   let payment=null
   function submit(index,keys){
     return send({index,id:g.id,version:g.version,payment:keys})
   }
-  function chooseAction(index){
+  function chooseAction(index,confirmed=false){
     if(busy||!active())return
     const a=g.actions[index]
     if(!a)return
+    page.querySelectorAll('dialog[open]').forEach(box=>box.close())
     closeMenu()
+    if(a.kind==='skill'&&a.ability&&!confirmed)return showAbility(a.ability,index)
     if(!a.cost)return submit(index)
     if(a.kind==='pa'){
       const partners=g.players[0].energy.filter(c=>c.type==='Partner'&&!c.rest)
@@ -94,7 +109,9 @@ export async function practice(page,{request,art,esc,tip,active}) {
     confirm.textContent=`${payment.pa?'攻击':'支付'} ${keys.length} / ${cost}`
   }
   function quickActions(){
-    const skills=g.actions.filter(a=>a.label&&(a.kind!=='skill'||['waiting','rebirth'].includes(a.zone)))
+    if(modalChoice())return ''
+    const skills=g.actions.filter(a=>a.label&&a.kind!=='skill'&&!a.candidate)
+    if(cardChoices().length)return `<div class="quickActions vaChoices"><strong>${esc(g.prompt)}</strong>${skills.map(a=>`<button data-action="${g.actions.indexOf(a)}">${esc(a.label)}</button>`).join('')}</div>`
     if(!payment&&skills.length)return `<div class="quickActions vaChoices" role="group" aria-label="卡片效果">
       ${g.prompt?`<strong>${esc(g.prompt)}</strong>`:''}
       ${skills.map(a=>`<button class="primary" data-action="${g.actions.indexOf(a)}">${esc(a.label)}${a.cost?' · '+a.cost+' 能量':''}</button>`).join('')}
@@ -126,25 +143,28 @@ export async function practice(page,{request,art,esc,tip,active}) {
   function turnPanel(seat){
     const order=g.first==null?'':g.first===seat?'先攻':'后攻'
     const owner=seat?'对手':'我方'
+    const p=g.players[seat]
+    const count=`<span class="talent">本领 ${p.members.filter(Boolean).length+p.retire.length}</span>`
     const active=!g.result&&g.turn>0&&g.actor===seat
     if(!active&&(seat||g.turn&&!g.result)){
-      return `<div class="seatLabel idleSeat"><b>${owner}</b><span class="turnOrder">${order}</span></div>`
+      return `<div class="seatLabel idleSeat"><b>${owner}</b><span class="turnOrder">${order}</span>${count}</div>`
     }
     const phase=g.phase==='bonus'?'伙伴充能':g.phase==='opening'?'选择角色':phases[g.phase]
     const title=g.result?'对局结束':g.turn?owner+'回合':'对局准备'
     return `<div class="seatLabel activeTurn">
-      <div class="turnInfo"><b>${title}</b>${g.result?'':`<span>${phase}</span>`}</div>
+      <div class="turnInfo"><b>${title}</b>${g.result?'':`<span>${phase}</span>`}${count}</div>
       ${!seat&&!g.result?phaseButton():''}
     </div>`
   }
   function field(p){
     const sleeve=cardBack(p.seat)
     function zone(name,caption,body='',pileKey='',slot=null){
+      if(!p.seat&&!payment&&['rebirth','waiting'].includes(pileKey)&&g.actions.some(a=>a.kind==='skill'&&a.zone===pileKey))name+=' skillReady'
       const pileAttr=pileKey?`data-zone="${p.seat}:${pileKey}"`:''
       const target=!payment&&!p.seat&&slot!==null?g.actions.find(a=>a.slot===slot&&
         (selected==='move'?a.kind==='move':a.kind==='play'&&a.card===selected)):null
       const support=!payment&&!p.seat&&slot>=0&&slot!==null&&g.actions.some(a=>a.kind==='attack'&&a.slot===slot)
-      const slotAttr=name==='rebirth'?'role="button" tabindex="0"':slot===null?'':`data-slot="${slot}"`
+      const slotAttr=['rebirth','waiting'].includes(pileKey)?'role="button" tabindex="0"':slot===null?'':`data-slot="${slot}"`
       const destination=!p.seat&&payment&&slot===payment.slot?(payment.pa?' pendingSupport':' pendingSlot'):''
       const mark=target?`data-target="${g.actions.indexOf(target)}" tabindex="0" role="button"`:''
       const frame=slot!==null||name==='stock'||name==='discard'
@@ -184,9 +204,9 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const energyCards=lane(p.energy.filter(c=>c.type==='Partner'))+lane(p.energy.filter(c=>c.type!=='Partner'))
     const ready=p.energy.filter(c=>!c.rest)
     const stats=p.entry?.type==='Character'?`<span class="battleStats">
-      <b class="cost" aria-label="费用">${p.entry.cost}</b>
-      <b class="atk" aria-label="攻击力">${p.entry.attack}</b>
-      <b class="def${p.damage?' wounded':''}" aria-label="剩余防御力">${Math.max(0,p.entry.defense-p.damage)}</b></span>`:''
+      <b class="cost${delta(p.entry,'cost')}" aria-label="费用">${p.entry.cost}</b>
+      <b class="atk${delta(p.entry,'attack')}" aria-label="攻击力">${p.entry.attack}</b>
+      <b class="def${p.damage?' wounded':''}${delta(p.entry,'defense')}" aria-label="剩余防御力">${Math.max(0,p.entry.defense-p.damage)}</b></span>`:''
     const entryState=!p.seat&&selected==='move'?'picked':''
     const covered=['bonus','openingDraw'].includes(g.phase)
     const entry=covered||(!p.entry&&g.phase==='intro')?sleeve:p.entry?face(p.entry,'',entryState,stats):''
@@ -212,9 +232,39 @@ export async function practice(page,{request,art,esc,tip,active}) {
   function showPile(value){
     const [seat,key]=value.split(':')
     const box=page.querySelector('.pileBox')
+    box.oncancel=null
     const cards=g.players[seat][key]
     box.innerHTML=`<button class="dialogClose" data-closepile aria-label="关闭">×</button><h2>${seat==='0'?'我方':'对手'} · ${piles[key]} (${cards.length})</h2>
-      <div class="options">${cards.map(c=>`<div>${c.id?face(c):cardBack(Number(seat))}<small>${!c.id?'盖放':c.covered?'己方盖放':esc(c.name)}${c.rest?' · 横置':''}</small></div>`).join('')||'暂无卡片'}</div>`
+      <div class="options">${cards.map(c=>{
+        const skill=skillFor(c)
+        return `<div>${c.id?face(c):cardBack(Number(seat))}<small>${!c.id?'盖放':c.covered?'己方盖放':esc(c.name)}${c.rest?' · 横置':''}</small>
+          ${skill?`<button class="primary" data-action="${g.actions.indexOf(skill)}">发动效果${skill.cost?' · '+skill.cost+' 能量':''}</button>`:''}</div>`
+      }).join('')||'暂无卡片'}</div>`
+    box.showModal()
+  }
+  function showAbility(info,index){
+    const box=page.querySelector('.pileBox')
+    const manual=index!==undefined
+    const buttons=manual
+      ?`<button class="primary" data-activate="${index}">发动</button>${info.optional?'<button data-closepile>不发动</button>':''}`
+      :g.actions.map((a,i)=>`<button class="${i?'':'primary'}" data-action="${i}">${esc(a.label)}</button>`).join('')
+    box.innerHTML=`<h2>${esc(g.prompt||info.name)}</h2>
+      <div class="abilityBody">${art(info.id,info.name,false)}<p>${esc(info.text)}</p></div>
+      <div class="abilityButtons">${buttons}</div>`
+    box.oncancel=manual?null:e=>e.preventDefault()
+    box.showModal()
+  }
+  function showCandidates(){
+    const info=pendingAbility()
+    if(info)return showAbility(info)
+    const box=page.querySelector('.pileBox')
+    const options=cardChoices()
+    const response=options[0].response
+    box.innerHTML=`<h2>${esc(g.prompt)}</h2><div class="options targetCards">${options.map(a=>{
+      const c=a.candidate
+      return `<div><button class="face${c.type==='Rebirth'?' landscape':''}" data-action="${g.actions.indexOf(a)}" aria-label="${esc(a.label)}">${c.hidden||c.mask?cardBack(c.hidden?1:0):art(c.id,c.name,false)}</button><small>${esc(a.label)}</small></div>`
+    }).join('')}</div>${g.actions.map((a,i)=>a.candidate?'':`<button data-action="${i}">${response?'不'+response:esc(a.label)}</button>`).join('')}`
+    box.oncancel=e=>e.preventDefault()
     box.showModal()
   }
   function closeMenu(){
@@ -327,12 +377,14 @@ export async function practice(page,{request,art,esc,tip,active}) {
         <div class="grip own"><small>我方手牌 ${p.hand.length}</small>${tiles}</div>
         ${quickActions()}${picker}<dialog class="cardInfo" aria-label="卡片详情"></dialog><dialog class="pileBox" aria-label="查看区域"></dialog>
       </div>
-      <aside class="chronicle"><div class="panelTitle">对局记录<button data-drawer="log">收起</button></div>
+      <aside class="chronicle">${g.kind==='activate'?`<section class="effectReading"><div class="panelTitle">发动效果</div><div class="reading">${inspect(g.target)}</div></section>`:''}<div class="panelTitle">对局记录<button data-drawer="log">收起</button></div>
         ${g.events.slice().reverse().map(e=>`<p><b>${e.turn} · ${e.seat?'对手':'我方'}</b> ${esc(e.text)}</p>`).join('')||'<small>等待选择起始角色</small>'}</aside>
     </div>`
     unbindDrag?.()
     unbindDrag=null
     patchChildren(page,template.content)
+    if(g.kind==='activate')page.querySelector('.chronicle').scrollTop=0
+    if(!playing&&modalChoice())showCandidates()
     // Set layout variables through CSSOM, including after a keyed DOM patch.
     for(const row of page.querySelectorAll('.reRow,.energyLane')){
       row.style.setProperty('--gaps',Math.max(1,row.children.length-1))
@@ -366,6 +418,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
         page.querySelectorAll('.tabletop dialog').forEach(d=>d.close())
         await playFrames(page,g,frames,phases,frame=>{
           g={...frame,va:snapshot.va,actions:[],starters:[],details:snapshot.details}
+          if(frame.kind==='activate')inspected=frame.target
           render()
         },active)
       }
@@ -376,6 +429,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       playing=busy=false
       if(active())page.querySelector('.duel')?.setAttribute('aria-busy','false')
       if(final&&active()){g=final;render()}
+      else if(active()&&modalChoice())render()
     }
   }
   page.onpointerover=e=>{
@@ -392,7 +446,7 @@ export async function practice(page,{request,art,esc,tip,active}) {
       drawer=''
       if(page.querySelector('.duel'))render()
     }
-    if(['Enter',' '].includes(e.key)&&e.target.matches('[data-target],[data-pay],.rebirth')){
+    if(['Enter',' '].includes(e.key)&&e.target.matches('[data-target],[data-pay],.rebirth,.discard')){
       e.preventDefault()
       e.target.click()
     }
@@ -402,6 +456,10 @@ export async function practice(page,{request,art,esc,tip,active}) {
     const b=e.target.closest('button')
     if(b?.disabled)return
     const d=b?.dataset||{}
+    if('activate' in d&&!payment)return chooseAction(Number(d.activate),true)
+    if('action' in d&&!payment)return chooseAction(Number(d.action))
+    const pile=e.target.closest('.discard[data-zone],.rebirth[data-zone]')
+    if(pile&&!payment&&!g.prompt)return showPile(pile.dataset.zone)
     if(payment){
       if('confirm' in d)return submit(payment.index,payment.keys)
       if('cancel' in d){payment=selected=null;return render()}

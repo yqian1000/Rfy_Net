@@ -40,6 +40,52 @@ function finish(g) {
     }
     assert.ok(!g.pending);
 }
+test('activation precedes face-down transformation and preserves prior frame',()=>{
+    const g=setup(),c=b(19),frames=[]
+    g.players[0].members[0]=c
+    act(g,0,g.version,choices(g).findIndex(a=>a.source===c.key),(kind,target,state=g)=>{
+        frames.push({kind,target,...view(state,0,true)})
+    })
+    assert.deepEqual(frames.map(f=>f.kind),['activate','flip','step'])
+    assert.equal(frames[0].target.key,c.key)
+    assert.equal(frames[0].players[0].members[0].mask,undefined)
+    assert.deepEqual(frames[1].players[0].members[0].mask,[1,1,1])
+})
+test('response prompts expose only legal hand cards to the decision maker',()=>{
+    for(const block of [true,false]){
+        const g=setup(),p=g.players[0],d=g.players[1],c=b(block?27:88)
+        d.hand.push(c)
+        if(block)g.phase='attack'
+        else p.deck.push(b(21))
+        choose(g,block?'attack':'move')
+        if(!block)act(g,0,g.version,0)
+        const {actions}=view(g,1)
+        assert.equal(actions.length,2)
+        assert.equal(actions[0].response,block?'阻挡':'取消')
+        assert.equal(actions[0].candidate.key,c.key)
+        assert.equal(actions[0].candidate.field,false)
+        assert.equal(actions[1].candidate,undefined)
+        assert.deepEqual(view(g,0).actions,[])
+        const frames=[]
+        act(g,1,g.version,0,(kind,target)=>{if(kind==='activate'){
+            assert.ok(target.effectText.startsWith(block?'【ブロッカー】':'【キャンセル】'))
+            frames.push(target.key)
+        }})
+        assert.deepEqual(frames,[c.key])
+    }
+})
+test('waiting and Rebirth skills use instance keys; single off-board choice survives reload',()=>{
+    const g=setup(),p=g.players[0],x=b(94),y=b(23)
+    p.waiting.push(y);p.rebirth.push(x)
+    const skills=choices(g).filter(a=>a.kind==='skill')
+    assert.ok(skills.some(a=>a.zone==='waiting'&&a.source===y.key))
+    assert.ok(skills.some(a=>a.zone==='rebirth'&&a.source===x.key))
+    p.energy=p.energy.filter(c=>c.type!=='Partner').concat(p.energy[0])
+    act(g,0,g.version,choices(g).findIndex(a=>a.source===y.key))
+    const saved=JSON.parse(JSON.stringify(g))
+    assert.equal(view(saved,0).actions[0].candidate.key,p.energy.at(-1).key)
+    assert.equal(view(saved,1).prompt,undefined)
+})
 test('all VA spark and activation routes including parallel prints', () => {
     let sparks = 0, skills = 0;
     for (const row of rows)
@@ -101,6 +147,7 @@ test('counter-cancel restores draw, isolated from next spark', () => {
     p.hand = [b(101)];
     g.players[1].hand = [b(88)];
     choose(g, 'move');
+    act(g, 0, g.version, 0);
     act(g, 0, g.version, 1);
     finish(g);
     assert.equal(g.players[0].hand.length, 1);
@@ -165,3 +212,41 @@ test('mixed VA decks conserve all instances across 80 seeded games', () => {
             throw Error('timeout');
     }
 });
+
+test('spark prompts distinguish mandatory, optional and branching effects',()=>{
+    for(const n of [21,15,49]){
+        const g=setup(),c=b(n)
+        g.players[0].deck.push(c)
+        choose(g,'move')
+        const saved=JSON.parse(JSON.stringify(g))
+        const actions=view(saved,0).actions
+        assert.equal(actions[0].ability.id,c.id)
+        assert.match(actions[0].ability.text,/【スパーク】/)
+        assert.deepEqual(actions.map(a=>a.label),n===21?['发动']:n===15?['发动','不发动']:['从休息室选择一名角色登场到成员区','本回合此角色 ATK +4'])
+        const frames=[]
+        act(saved,0,saved.version,actions.length-1,k=>frames.push(k))
+        assert.equal(frames.includes('activate'),n!==15)
+        if(n===49)assert.equal(saved.players[0].entry.attack,c.attack+6)
+    }
+})
+test('same card selects the matching activation by zone',()=>{
+    const g=setup(),p=g.players[0]
+    p.members[0]=b(57)
+    p.waiting.push(b(57))
+    const skills=choices(g).filter(a=>a.kind==='skill')
+    assert.match(skills.find(a=>a.zone==='members').ability.text,/【メンバー】/)
+    assert.match(skills.find(a=>a.zone==='waiting').ability.text,/【控え室】/)
+})
+
+test('declining a once-per-turn trigger preserves the use and the opposing members',()=>{
+    const g=setup(),p=g.players[0]
+    p.entry=b(9)
+    g.phase='attack'
+    g.players[1].retire.pop()
+    choose(g,'pa')
+    assert.deepEqual(choices(g).map(a=>a.label),['发动','不发动'])
+    assert.match(choices(g)[0].ability.text,/【自】.*【ターン１】/)
+    act(g,0,g.version,1)
+    assert.equal(g.players[0].entry.used,undefined)
+    assert.equal(g.players[1].members.filter(Boolean).length,2)
+})

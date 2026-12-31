@@ -144,6 +144,6 @@ export function practiceDeck(uid,id) {
 export function cardDetails(id) {
   const card=catalog.get(id)?.card
   if(!card)return {}
-  const {effect,attributes,rarity}=card
-  return {effect,attributes,rarity}
+  const {effect,attributes,rarity,attack,defense,cost}=card
+  return {effect,attributes,rarity,attack,defense,cost}
 }

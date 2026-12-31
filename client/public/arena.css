@@ -577,3 +577,45 @@ body.signed #arena:has(.duel),.duel{overflow:clip}
 .quickActions.vaChoices{max-height:38vh;overflow:auto;flex-wrap:wrap;max-width:94vw;pointer-events:auto;white-space:normal;color:white}
 .quickActions.vaChoices strong{flex-basis:100%;text-align:center;overflow-wrap:anywhere}
 #arena .quickActions.vaChoices button[data-action]{white-space:normal;letter-spacing:normal;font-size:14px;overflow-wrap:anywhere}
+.duel .skillReady,.duel .effectTarget{outline:3px solid #ffe045;outline-offset:2px;z-index:3;cursor:pointer}
+.duel .effectTarget{outline-color:#42edff;filter:drop-shadow(0 0 5px #00b4ff)}
+.duel .skillReady:is(.discard,.rebirth){border-radius:8px}
+.duel .talent{white-space:nowrap;font-size:.93em;font-weight:800}
+.duel .idleSeat{flex-wrap:wrap;align-content:center;column-gap:.3em;row-gap:0}
+.duel .idleSeat .talent{flex-basis:100%;text-align:center}
+.duel .turnInfo{flex-wrap:wrap;row-gap:0}
+.duel .vaBurst{position:fixed;pointer-events:none;z-index:30;filter:drop-shadow(0 10px 12px #102a5270)}
+.vaBurst img,.vaBurst i{position:absolute;inset:0;width:100%;height:100%;border-radius:6%;object-fit:contain}
+.vaBurst i{box-sizing:border-box;border:3px solid #fff686;box-shadow:0 0 6px 2px #fff7b0,0 0 20px 5px #ffbf00,inset 0 0 16px #ffd500}
+#arena .duel .statUp,#arena .duel .statDown{color:#0062ef;background:#fff;border-color:currentColor;text-shadow:none}
+#arena .duel .statDown{color:#d31636}
+#arena .duel .pileBox .options button[data-action]:not(.face){margin-top:5px;padding:4px 9px;min-height:32px;font-size:13px}
+#arena .duel .pileBox .options button.face[data-action]{outline:2px solid #2aa9f2;outline-offset:1px}
+#arena .duel .pileBox .options button.face[data-action] .sleeve{width:100%;height:100%}
+.duel .pileBox .options{min-height:0}
+.duel .pileBox>button[data-action]{flex:none;align-self:center;margin-top:10px}
+.effectReading{padding-bottom:12px;text-align:center}
+.effectReading .reading>img{height:26dvh}
+@media(orientation:portrait){
+ .duel .chronicle:has(.effectReading){display:block;top:9%;bottom:auto;max-height:34dvh;width:52vw;box-shadow:0 4px 18px #153c6850;border-radius:12px 0 0 12px;pointer-events:none}
+ .chronicle:has(.effectReading)>:not(.effectReading),.effectReading .reading>:is(img,small,.metrics,.traits){display:none}
+ #arena .effectReading .reading p{font-size:12px;margin:2px 0;padding:4px}
+}
+@keyframes skillPulse{from{outline-color:#ffdf54;outline-offset:1px;box-shadow:0 0 4px #ffd526}to{outline-color:#fff7ae;outline-offset:4px;box-shadow:0 0 14px 4px #ffbf19}}
+@keyframes statPulse{from{scale:1;filter:drop-shadow(0 0 1px currentColor)}to{scale:1.12;filter:drop-shadow(0 0 4px currentColor)}}
+@media(prefers-reduced-motion:no-preference){
+ .duel .skillReady{animation:skillPulse .95s ease-in-out infinite alternate}
+ .duel :is(.statUp,.statDown){animation:statPulse .9s ease-in-out infinite alternate}
+}
+
+.duel .abilityBody{display:flex;align-items:flex-start;gap:16px;overflow:auto;min-height:0;padding:12px;text-align:left}
+.duel .abilityBody img{width:32%;max-height:32dvh;object-fit:contain;border-radius:7px}
+.duel .abilityBody p{white-space:pre-line;line-height:1.65;margin:0;overflow-wrap:anywhere}
+.duel .abilityButtons{display:grid;gap:8px;width:min(100%,380px);align-self:center;margin-top:8px}
+.duel .pileBox .targetCards{grid-template-columns:repeat(auto-fit,minmax(min(44%,145px),1fr));gap:14px;padding:7px}
+#arena .duel .targetCards button.face[data-action]{width:min(100%,185px)}
+.duel .targetCards small{margin-top:7px;font-size:13px}
+@media(max-width:520px){
+  .duel .abilityBody{display:block;font-size:14px;padding:6px}
+  .duel .abilityBody img{float:left;margin:0 12px 6px 0}
+}

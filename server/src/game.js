@@ -36,7 +36,8 @@ function starter(c) { return c.type==='Character' && c.cost<=2 }
 
 export function choices(g) {
   if(g.result)return []
-  if(g.pending)return g.pending.labels.map((label,index)=>({kind:'answer',index,label}))
+  if(g.pending)return g.pending.labels.map((label,index)=>({kind:'answer',index,label,
+    candidate:g.pending.candidates?.[index],response:g.pending.response,ability:g.pending.ability}))
   const p=g.players[g.actor], partners=p.hand.filter(partner)
   switch(g.phase) {
     case 'opening':

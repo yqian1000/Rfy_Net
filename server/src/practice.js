@@ -31,6 +31,14 @@ export async function practice(req,uid,json) {
   const snapshot=view(g,0)
   // Attach text only for identities already visible in this snapshot.
   const ids=new Set(snapshot.starters.map(c=>c.id))
+  for(const a of snapshot.actions)if(a.candidate?.id)ids.add(a.candidate.id)
+  for(const frame of frames){
+    if(frame.kind==='activate'){
+      ids.add(frame.target.id)
+      ids.add(frame.target.effectId)
+    }
+    for(const p of frame.players)if(p.entry?.id)ids.add(p.entry.id)
+  }
   for(const p of snapshot.players){
     for(const c of [p.entry,...p.members,...p.energy,...p.rebirth,...p.retire,...p.waiting,
       ...(Array.isArray(p.hand)?p.hand:[])]) if(c?.id)ids.add(c.id)

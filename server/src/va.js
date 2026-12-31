@@ -6,7 +6,17 @@ const ch = c => c?.type === 'Character', re = c => c?.type === 'Rebirth', energy
 const mem = p => p.members.filter(Boolean), board = p => [...mem(p), ...p.retire], lv = p => board(p).length;
 const has = (c, s) => s.split(' ').includes(id(c)), named = (c, s) => c && s.split(' ').some(n => c.name.includes(n));
 const distinct = a => new Set(a.map(c => c.name)).size;
-const lines = c => c && !c.mask ? db.get(c.id)?.effect.split('\n').filter(x => /^【(スパーク|自|起|永|ブロッカー|キャンセル)】/.test(x)) || [] : [];
+const lines = c => c && !c.mask ? db.get(c.id)?.effect.split(/\n(?=【(?:スパーク|自|起|永|ブロッカー|キャンセル)】)/).filter(x => /^【(スパーク|自|起|永|ブロッカー|キャンセル)】/.test(x)) || [] : [];
+function ability(c,text){
+    return {id:c.id,name:c.name,text,optional:/可以|てもよい|てよい|でよい|【ターン1】/.test(text.normalize('NFKC'))}
+}
+function effectLine(c,k){
+    const tag=k.startsWith('s')?'【スパーク】':k.startsWith('a')?'【起】':'【自】'
+    const matches=lines(c).filter(x=>x.startsWith(tag))
+    if(k==='2b')return matches[1]
+    if(k==='a57w')return matches.find(x=>x.includes('【控え室】'))
+    return matches[0]
+}
 const spark = c => lines(c).some(x => x.startsWith('【スパーク】'));
 function valid(p, c, line) {
     const n = line?.normalize('NFKC').match(/本領発揮Lv(\d+)/);
@@ -68,7 +78,7 @@ export function extras(g, p) {
             const cost = +(l.normalize('NFKC').match(/エネ(\d+)/)?.[1] || 0);
             if (cost > p.energy.filter(x => !x.rest).length || id(c) === '23' && !p.energy.some(x => !x.rest && x.type === 'Partner') || id(c) === '55' && !p.hand.length)
                 continue;
-            out.push({ kind: 'skill', source: c.key, zone, cost, label: '发动 ' + c.name + ' · ' + ({ members: '成员', entry: '前排', waiting: '休息室', hand: '手牌', rebirth: 'Rebirth' }[zone]) + ' #' + c.key });
+            out.push({ kind: 'skill', source: c.key, zone, cost, ability:ability(c,l), label: '发动 ' + c.name + ' · ' + ({ members: '成员', entry: '前排', waiting: '休息室', hand: '手牌', rebirth: 'Rebirth' }[zone]) + ' #' + c.key });
         }
     return out;
 }
@@ -78,16 +88,18 @@ export function resolve(g, action, paid, emit, api) {
     const base = g.pending?.base ?? structuredClone(g), answers = g.pending ? [...g.pending.answers, action.index] : [];
     const a = g.pending?.a ?? action, keys = g.pending?.keys ?? paid.map(c => c.key);
     const s = structuredClone(base), turn = s.actor, P = s.players[turn], D = s.players[1 - turn], queue = [];
+    const prompts = !g.pending || g.pending.prompts === true;
     let cursor = 0, steps = 0;
     function frame(kind, target) {
         if (cursor === answers.length)
             emit?.(kind, target, s);
     }
     const other = p => s.players[1 - p.seat], log = (p, text) => s.events.push({ seat: p.seat, turn: s.turn, text });
-    function ask(p, title, options, optional = false, preferPass = false) {
+    function ask(p, title, options, optional = false, preferPass = false, response = '', ability = null) {
         if (!options.length)
             return;
-        if (!optional && options.length === 1)
+        if (!ability && !optional && options.length === 1 && (typeof options[0]==='string' ||
+            s.players.some(u=>u.entry===options[0]||u.members.includes(options[0]))))
             return options[0];
         const labels = options.map(x => {
             if (typeof x === 'string')
@@ -101,9 +113,15 @@ export function resolve(g, action, paid, emit, api) {
             return location + ' ' + x.name + ' #' + x.key;
         });
         if (optional)
-            labels.push('跳过');
+            labels.push(ability?'不发动':'跳过');
         if (cursor === answers.length) {
-            s.pending = { base, a, keys, answers, title, labels, preferPass };
+            const candidates = options.map(x => {
+                if(typeof x==='string')return null
+                if(other(p).energy.includes(x)&&x.type!=='Partner')return {hidden:true}
+                const field=s.players.some(u=>u.entry===x||u.members.includes(x))
+                return {key:x.key,id:x.id,name:x.name,type:x.type,field,mask:!!x.mask}
+            })
+            s.pending = { base, a, keys, answers, title, labels, preferPass, candidates,response,ability,prompts };
             s.actor = p.seat;
             throw pause;
         }
@@ -226,8 +244,9 @@ export function resolve(g, action, paid, emit, api) {
     }
     function cancel(p, card, isCancel = false) {
         for (const player of [P, D]) {
-            const x = ask(player, '取消 ' + card.name + '？', player.hand.filter(c => id(c) === '101' || !isCancel && ch(card) && has(c, '4 88 T8')), true, player === p);
+            const x = ask(player, '取消 ' + card.name + '？', player.hand.filter(c => id(c) === '101' || !isCancel && ch(card) && has(c, '4 88 T8')), true, player === p,'取消');
             if (x) {
+                activate(player,x,x,lines(x).find(line=>line.startsWith('【キャンセル】')))
                 move(player, x, 'waiting');
                 log(player, '取消 · ' + x.name);
                 if (id(x) === '4')
@@ -236,6 +255,11 @@ export function resolve(g, action, paid, emit, api) {
             }
         }
         return false;
+    }
+    function activate(p,c,original=c,text){
+        const {key,id,name,type,cost,attack,defense}=c
+        frame('activate',{seat:p.seat,key,id,name,type,cost,attack,defense,effectId:original.id,effectText:text,
+            zone:p.waiting.includes(c)?'waiting':p.hand.includes(c)?'hand':'board'})
     }
     function run(p, c, k, ref, original = c) {
         source = p;
@@ -253,16 +277,23 @@ export function resolve(g, action, paid, emit, api) {
             if (s.result)
                 throw finished;
         } };
-        const line = lines(original).find(x => x.startsWith(k.startsWith('s') ? '【スパーク】' : k.startsWith('a') ? '【起】' : '【自】') && (!k.startsWith('a') || id(c) !== '57' || x.includes(k === 'a57w' ? '控え室' : 'メンバー')));
+        const line = effectLine(original,k);
         if (!valid(p, original, line))
             return;
-        if (line?.includes('ターン１')) {
-            if (c.used === s.turn)
-                return;
-            if (!k.startsWith('a') && !yes(p, '发动 ' + c.name + '？'))
-                return;
-            c.used = s.turn;
+        const once=line?.includes('【ターン１】')
+        if(once && c.used===s.turn)return
+        const modes=['从休息室选择一名角色登场到成员区','本回合此角色 ATK +4']
+        let mode
+        // Manual skills are confirmed before payment. Legacy snapshots retain their answer order.
+        if(!k.startsWith('a')){
+            if(prompts && p.seat===0 && line){
+                const info=ability(original,line)
+                mode=ask(p,c.name,k==='s49'?modes:['发动'],info.optional,false,'',info)
+                if(!mode)return
+            }else if(once && !yes(p,'发动 '+c.name+'？'))return
         }
+        if(once)c.used=s.turn
+        activate(p,c,original,line)
         log(p, '发动 · ' + c.name);
         if (k.startsWith('s') && cancel(p, c))
             return;
@@ -324,7 +355,7 @@ export function resolve(g, action, paid, emit, api) {
                     place(p, c);
                 break;
             case 's15':
-                if (p.members.includes(null) && yes(p, '移至空席？'))
+                if (p.members.includes(null) && (mode || yes(p, '移至空席？')))
                     place(p, c, true);
                 break;
             case 's7':
@@ -371,7 +402,7 @@ export function resolve(g, action, paid, emit, api) {
                     buff(c, 2);
                 break;
             case 's49':
-                if (pick(['登场', '加攻']) === '登场')
+                if ((mode ?? pick(modes,false,'选择效果')) === modes[0])
                     revive();
                 else
                     buff(c, 4);
@@ -474,7 +505,7 @@ export function resolve(g, action, paid, emit, api) {
                 l = reveal(p, k === 'a1' ? 3 : 2);
                 x = pick(l.filter(ch), true);
                 if (x) {
-                    if (k === 'a1' && pick(['前排', '成员']) === '前排')
+                    if (k === 'a1' && pick(['放置到前排', '放置到成员区']) === '放置到前排')
                         move(p, x, 'entry');
                     else
                         place(p, x);
@@ -499,6 +530,8 @@ export function resolve(g, action, paid, emit, api) {
                 x.name = x === c ? '黄色いバンダナ' : '人形';
                 x.cost = x.mask[0];
                 x.later = x === c ? 'band' : 'drop';
+                refresh(s)
+                frame('flip',x.key)
                 if (x !== c)
                     s.force = true;
                 break;
@@ -526,7 +559,7 @@ export function resolve(g, action, paid, emit, api) {
                     for (const name of ['あゆ', '静流']) {
                         x = pick(w.filter(z => named(z, name)));
                         if (x) {
-                            if (!p.members.includes(null) || pick(['前排', '空席']) === '前排')
+                            if (!p.members.includes(null) || pick(['放置到前排', '放置到空席成员区']) === '放置到前排')
                                 move(p, x, 'entry');
                             else
                                 place(p, x, true);
@@ -632,7 +665,7 @@ export function resolve(g, action, paid, emit, api) {
                     place(p, c, true);
                 break;
             case '4':
-                if (w.includes(c) && yes(p, '横置登场？'))
+                if (w.includes(c) && (mode || yes(p, '横置登场？')))
                     place(p, c, false, true);
                 break;
             case '9':
@@ -811,7 +844,7 @@ export function resolve(g, action, paid, emit, api) {
                 }
             if (queue.length) {
                 const p = queue.some(t => t[0] === P) ? P : D, l = queue.filter(t => t[0] === p);
-                const labels = l.map(([, c, k], i) => i + 1 + ' ' + c.name + ' ' + k);
+                const labels = l.map(([, c, k,,original=c], i) => i + 1 + ' ' + c.name + ' ' + (effectLine(original,k)||k));
                 const item = l[labels.indexOf(ask(p, '选择先结算的能力', labels))];
                 queue.splice(queue.indexOf(item), 1);
                 run(...item);
@@ -874,6 +907,8 @@ export function resolve(g, action, paid, emit, api) {
                                 const row = db.get(x.id);
                                 delete x.mask;
                                 Object.assign(x, { name: row.name, cost: row.cost, attack: row.attack, defense: row.defense });
+                                refresh(s)
+                                frame('flip',x.key)
                             }
                         }
                         else
@@ -927,8 +962,9 @@ export function resolve(g, action, paid, emit, api) {
         check();
         let block;
         if (!P.ban && !c.noBlock && !(id(c) === 'T10' && P.rebirth.length && P.waiting.length >= 5 && c.attacks === 1)) {
-            block = ask(D, c.name + ' 攻击 ' + c.attack + (pa ? ' · 伙伴攻击' : '') + '，选择阻挡', D.hand.filter(z => has(z, '16 27 40 91 T12') || ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2), true);
+            block = ask(D, c.name + ' 攻击 ' + c.attack + (pa ? ' · 伙伴攻击' : '') + '，选择阻挡', D.hand.filter(z => has(z, '16 27 40 91 T12') || ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2), true,false,'阻挡');
             if (block) {
+                activate(D,block,block,lines(block).find(line=>line.startsWith('【ブロッカー】')) || '【ブロッカー】')
                 if (!has(block, '16 27 40 91 T12'))
                     t.blocks = (t.blocks || 0) + 1;
                 move(D, block, 'waiting');
