@@ -11,6 +11,7 @@
     "packages/*"
   ],
   "scripts": {
+    "effects:audit": "node tools/effect-audit.ts",
     "check": "tsc --noEmit",
     "build": "npm run check && npm run build -w client",
     "test": "node --test client/test/*.test.ts server/test/*.test.ts tools/*.test.ts && node server/tools/catalog.ts",

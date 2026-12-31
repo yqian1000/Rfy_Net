@@ -2,7 +2,7 @@
 
 **Status:** in progress
 
-[VA 专项](va-plan.md)已接入房间，逐卡裁定仍在核验。[跨系列统计](template-index.md)已生成文本候选。以下时机表、通用效果引擎和覆盖目标为设计方案。
+[VA 专项](va-plan.md)已接入房间，逐卡裁定仍在核验。[跨系列统计](template-index.md)已生成文本候选。[效果引擎](implementation.md)已承接 VA 结算。以下完整时机表和跨系列覆盖目标仍为设计方案。
 
 [实现](implementation.md) / [专项验收](testing.md) / [路线图](../../../PLAN.md) / [MVP](../../MVP.md) / [开发地图](../../ARCHITECTURE.md) / [回归](../../REGRESSION.md)
 

@@ -6,6 +6,7 @@
 
 | 要做的事 | 先看 | 验证或补充 |
 | --- | --- | --- |
+| 查全卡池效果或安排引擎开发 | [引擎 TODO](features/effects/engine-todo.md) · [模板与操作统计](features/effects/effect-summary.md) | [逐卡明细](features/effects/effect-map.jsonl) · `npm run effects:audit` |
 | 启动和发布 | [项目说明](../README.md) | [客户端资源](../client/README.md) · [服务端配置](../server/README.md) |
 | 改登录、页面或组卡器 | [前后端开发指南](ARCHITECTURE.md) | [构筑规则](../server/rules/deck-construction.md) · [两端一致性](../tools/deck-parity.test.ts) |
 | 改建房、邀请、断线、历史 | [房间协议](../server/README.md) | [消息类型](../packages/contracts/index.ts) · [双人流程](../tools/room-flow.ts) |

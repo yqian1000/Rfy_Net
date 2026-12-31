@@ -118,7 +118,11 @@ Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket �
 
 ### VA 卡效何时执行
 
+全库分析运行 `npm run effects:audit`，仅重建[分类统计](features/effects/effect-summary.md)和逐卡 JSONL。分类口径、待裁定项与开发顺序见[引擎 TODO](features/effects/engine-todo.md)。
+
 [开局规则](../server/src/game.ts) 检查双方全部非伙伴卡是否命中 [VA 卡表](../server/src/va-catalog.ts)。满足条件的新局启用专项结算，伙伴可以跨系列。混合主卡走基础规则。旧档沿用已保存的状态。
+
+[效果引擎](../server/src/effect-engine.ts) 负责执行与恢复，[VA 效果表](../server/src/va-effects.ts) 负责注册，[对局适配层](../server/src/va.ts) 提供规则事件和操作。
 
 以 B037 为例，发动后支付四能量，等待选择手牌。此时刷新，应恢复到同一选择。服务端保留本次命令起点、费用和已选答案，恢复时确定性重算并跳过已发送的帧。只有当前决策者能提交答案。
 

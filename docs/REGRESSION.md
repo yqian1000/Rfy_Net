@@ -14,7 +14,7 @@
 | 房间协议 | `node --test tools/http.test.ts` | 真实 HTTP、Colyseus、房间去重和持久化 |
 | 双人网页 | `npm run test:room` | 两账号、搜索、邀请登录、起始角色、刷新、终局和历史 |
 | 完整网页 | `npm run test:ui` | 桌面和手机的登录、组卡、单机开局及双人网页流程 |
-| VA 卡效 | `node --test server/test/va.test.ts` | [专项实现](features/effects/implementation.md)和[验收范围](features/effects/testing.md) |
+| VA 卡效 | `node --test server/test/effect-engine.test.ts server/test/va.test.ts` | [专项实现](features/effects/implementation.md)和[验收范围](features/effects/testing.md) |
 
 网页自动化使用 5290 / 5291 和内存数据库，避免与体验服务或另一个网页套件争用端口。默认使用 Chrome，PowerShell 中可先设 `$env:CHROME_CHANNEL='msedge'`。完整网页截图在 `artifacts/after`。双人模式已包含在完整网页流程中。
 
