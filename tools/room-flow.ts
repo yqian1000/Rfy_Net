@@ -38,6 +38,18 @@ export async function duel(a: Api, b: Api, origin: string, deck: Deck, first: { 
     assert.equal(done.game.result!.winner, 1)
     assert.equal((await a<{ result: { winner: number } }[]>('matches/' + id)).at(-1)!.result.winner, 0)
     assert.equal((await b<{ id: string }[]>('matches')).filter((m) => m.id === id).length, 1)
+    const offered = await left.send('rematch', { matchId: id })
+    assert.equal(offered.game.id, id)
+    await right.send('decline', { matchId: id })
+    await right.send('rematch', { matchId: id })
+    const next = await left.send('rematch', { matchId: id })
+    assert.notEqual(next.game.id, id)
+    assert.equal(next.game.phase, 'opening')
+    await assert.rejects(right.send('rematch', { matchId: id }))
+    const leftGame = await right.send('leave', { matchId: next.game.id })
+    assert.equal(leftGame.game.result?.winner, 1)
+    assert.equal(leftGame.game.result?.reason, '离开房间')
+    assert.ok(!(await a<TableInfo[]>('rooms')).some((r) => r.code === code))
   } finally {
     await Promise.all([left.room.leave(), right.room.leave()])
   }

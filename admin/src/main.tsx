@@ -127,8 +127,9 @@ function Admin() {
     title: string
     detail: string
     ban?: boolean
-    run: (duration: number) => Promise<void>
+    run: (duration: number, reason?:string) => Promise<void>
   } | null>(null)
+  const [banReason,setBanReason]=useState('')
   const [banSeconds, setBanSeconds] = useState(86400)
   const [staffName, setStaffName] = useState('')
   const [staffPassword, setStaffPassword] = useState('')
@@ -206,11 +207,12 @@ function Admin() {
       setBusy(false)
     }
   }
-  function ask(title: string, detail: string, run: (duration: number) => Promise<void>, ban = false) {
+  function ask(title: string, detail: string, run: (duration: number, reason?:string) => Promise<void>, ban = false) {
+    setBanReason('')
     setBanSeconds(86400)
     setPrompt({ title, detail, run, ban })
   }
-  function guardPlayer(row: Row, title: string, detail: string, run: (duration: number) => Promise<void>, ban = false) {
+  function guardPlayer(row: Row, title: string, detail: string, run: (duration: number, reason?:string) => Promise<void>, ban = false) {
     const warning = busyTitle(row)
     if (warning) ask(warning, '该玩家当前在房间 ' + String(row.room) + '。' + detail, run, ban)
     else if (title || ban) ask(title || '封禁玩家', detail, run, ban)
@@ -635,8 +637,8 @@ function Admin() {
                                   row,
                                   '封禁玩家',
                                   '封禁后该玩家不能登录或入房。请选择封禁时长。',
-                                  (duration) =>
-                                    act('/api/admin/players/' + id + '/freeze', version, id, { duration }),
+                                  (duration,reason) =>
+                                    act('/api/admin/players/' + id + '/freeze', version, id, { duration, reason }),
                                   true,
                                 )
                               }
@@ -931,6 +933,7 @@ function Admin() {
         <dialog ref={dialog} onClose={() => setPrompt(null)}>
           <h2>{prompt.title}</h2>
           <p>{prompt.detail}</p>
+          {prompt.ban && <label className="ban-duration">封禁原因（玩家可见）<input value={banReason} maxLength={200} onChange={e=>setBanReason(e.target.value)}/></label>}
           {prompt.ban && (
             <label className="ban-duration">
               封禁时长
@@ -945,7 +948,7 @@ function Admin() {
           )}
           <div className="row">
             <button onClick={() => dialog.current?.close()}>取消</button>
-            <button className="primary" disabled={busy} onClick={() => prompt.run(banSeconds)}>
+            <button className="primary" disabled={busy || !!prompt.ban && !banReason.trim()} onClick={() => prompt.run(banSeconds,banReason.trim())}>
               确认
             </button>
           </div>

@@ -20,7 +20,7 @@ body,body.signed,#arena{
 }
 :is(body:not(.signed),#arena)::after{left:auto;right:0;background-position:right top}
 @keyframes dial-turn{from{rotate:0deg}to{rotate:360deg}}
-#page:is(.home,.hub)::before{
+#page:is(.home,.hub,.competition,.login)::before{
   content:"";position:fixed;right:0;bottom:0;translate:50% 50%;
   width:min(130vmin,105vw);aspect-ratio:1;pointer-events:none;z-index:-1;
   background:url("/bg_circle_sp.png") center/contain no-repeat;
@@ -238,7 +238,7 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
   opacity:.23;animation:dial-turn var(--dial-period) linear infinite
 }
 @media(prefers-reduced-motion:reduce){
-  #page:is(.home,.hub)::before,.matBackdrop::before{animation:none}
+  #page:is(.home,.hub,.competition,.login)::before,.matBackdrop::before{animation:none}
 }
 .duel .controls{border-color:var(--line)}
 #arena .duel .advance{border-radius:999px}
@@ -313,3 +313,38 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
  .roomSeats>div{padding:10px}
  .roomOffline{width:max-content;max-width:94vw;font-size:12px}
 }
+
+body:has(.loginScreen){padding:0;display:block}
+#arena.loginScreen{position:fixed;inset:0;overflow:auto}
+.loginScreen :is(#emailError,#message){overflow-wrap:anywhere}
+.loginScreen .logo{display:flex;align-items:center}
+.loginScreen .panel.menus{display:block;width:100%;max-width:440px;padding:10px 0;margin:auto}
+#arena.loginScreen .panel button{width:100%;min-height:44px;margin-top:10px}
+#arena.loginScreen #submitEmail,#account .personal>button,#account .personal [aria-pressed=true]{background:var(--action);color:white;border-color:var(--action)}
+#arena.loginScreen #switchMode{border:none;background:transparent}
+#account .personal{display:grid;gap:8px;margin-bottom:12px}
+.personal input{display:block;width:100%;padding:10px;border:1px solid var(--blue);border-radius:12px;font:inherit}
+.personal [role=group]{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+#account .personal button{padding:4px;margin:0;min-height:42px;justify-content:center}
+.personal [role=group] button{font-size:20px}
+.personal [role=group] button:first-child{font-size:14px}
+.personal [role=status]{color:var(--link)}
+@media(max-width:420px){
+ #arena nav button{padding:0 5px;white-space:nowrap}
+ #arena .logo img{width:22vw}
+ #arena header{padding-right:3px}
+}
+
+#arena .outcome::backdrop{background:transparent}
+#arena .outcome{width:100%;height:100%;max-width:none;max-height:none;border:none;border-radius:0;margin:0;position:fixed;inset:0;z-index:110;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:auto;text-align:center;padding:18px;background:#020914de;color:white;animation:shade-in 900ms ease-out both}
+.outcome .goTitle{position:static;background:none;animation:result-title 650ms 700ms both}
+.outcome .goTitle strong{font-size:clamp(54px,10vw,132px)}
+.outcome .lost em{color:#bedcff;text-shadow:0 4px #45628e,0 0 24px #64afff}
+.outcome .resultBody{margin-top:30px;animation:shade-in 420ms 1250ms both;line-height:1.85}
+#arena .outcome h2{font-size:clamp(18px,3vw,28px);margin-bottom:10px;overflow-wrap:anywhere}
+.outcome [role=status]{min-height:2em;color:#ffda63;margin-top:10px}
+.resultActions{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+#arena .resultActions button{padding:12px 24px;font-weight:bold}
+@keyframes shade-in{from{opacity:0}to{opacity:1}}
+@keyframes result-title{0%{opacity:0;scale:.68}69%{opacity:1;scale:1.09}100%{scale:1}}
+@media(prefers-reduced-motion:reduce){#arena .outcome,#arena .outcome *{animation:none}}

@@ -1,4 +1,4 @@
 interface:
   display_name: "RFY 卡牌效果自动化脚本制作"
   short_description: "从卡片方案和疑点确认到引擎实现、回归验证与结算流程复核"
-  default_prompt: "使用 $rfy-effect-automation 制作指定卡片的自动化效果。先拟定方案，有疑点先向我确认，完成后逐项汇总结算流程供我检查。"
+  default_prompt: "使用 $rfy-effect-automation 制作指定卡片的自动化效果。先拟定方案，有疑点先向我确认。若要在效果处理引擎上增加新的处理内容，先向我确认增加内容、修改内容以及效果来源卡片。完成后逐项汇总结算流程供我检查。"

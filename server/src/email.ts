@@ -1,6 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
-import { credentials, loginEmail, registerEmail } from './store.ts'
+import { BanError, credentials, loginEmail, registerEmail } from './store.ts'
 
 const derive = (password: string, salt: Uint8Array, size: number, opts: typeof v1) =>
   new Promise<Buffer>((resolve, reject) =>
@@ -59,7 +59,7 @@ export async function emailAuth(
     try {
       return { session: loginEmail(account.uid, previous) }
     } catch (error) {
-      if (error instanceof Error && error.message === '账号已封禁') return { status: 403, error: 'banned' }
+      if (error instanceof BanError) return { status: 403, error: 'banned', ban:error.ban }
       throw error
     }
   } finally {

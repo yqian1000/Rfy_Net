@@ -711,6 +711,10 @@ function applyWrite(
     db.prepare(
       `UPDATE users SET username=?, status=?, banned_until=CASE WHEN ?='active' THEN 0 ELSE banned_until END, rev=rev+1 WHERE uid=? AND rev=?`,
     ).run(username, status, status, target, write.version)
+    if(status==='frozen'){
+      db.prepare("UPDATE users SET ban_reason=coalesce(nullif(?,''),nullif(ban_reason,''),'管理员封禁') WHERE uid=?").run(write.reason,target)
+      revokeSessions(target)
+    }
     return { status: 200, summary: '更新账号资料', body: { ok: true, version: write.version + 1 } }
   }
   if (op === 'clear' || op === 'delete') {
@@ -749,8 +753,8 @@ function applyWrite(
       if (!Number.isSafeInteger(duration) || duration < 0 || duration > 10 * 365 * 24 * 3600)
         throw Error('封禁时长无效')
       const until = duration > 0 ? Math.floor(Date.now() / 1000) + duration : 0
-      db.prepare(`UPDATE users SET status='frozen', banned_until=?, rev=rev+1 WHERE uid=? AND rev=?`).run(
-        until,
+      db.prepare(`UPDATE users SET status='frozen', banned_until=?, ban_reason=?, rev=rev+1 WHERE uid=? AND rev=?`).run(
+        until,write.reason || '管理员封禁',
         uid,
         write.version,
       )
@@ -759,7 +763,7 @@ function applyWrite(
     }
     if (op === 'unfreeze') {
       if (row.status !== 'frozen') throw Error('账号未封禁')
-      db.prepare(`UPDATE users SET status='active', banned_until=0, rev=rev+1 WHERE uid=? AND rev=?`).run(
+      db.prepare(`UPDATE users SET status='active', banned_until=0, ban_reason='', rev=rev+1 WHERE uid=? AND rev=?`).run(
         uid,
         write.version,
       )

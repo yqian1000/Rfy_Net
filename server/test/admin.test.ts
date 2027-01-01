@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,7 +18,7 @@ test('admin roles, freeze, room queue, archive retry and redacted export', async
   const origin = 'http://127.0.0.1:' + port
   const config = join(dir, 'admin.json')
   await writeFile(config, JSON.stringify({ name: 'root', password: 'temporary-test' }))
-  const child = spawn(process.execPath, ['server/src/main.ts'], {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../src/main.ts', import.meta.url))], {
     stdio: ['ignore', 'pipe', 'inherit'],
     env: {
       ...process.env,
@@ -122,6 +123,7 @@ test('admin roles, freeze, room queue, archive retry and redacted export', async
     version: detail.version,
     confirm: String(target.uid),
     requestId: 'freeze-1',
+    reason:'违规昵称',
     duration: 3600,
   }
   const frozen = await ops('/api/admin/players/' + target.uid + '/freeze', freezeBody)
@@ -136,7 +138,11 @@ test('admin roles, freeze, room queue, archive retry and redacted export', async
     400,
   )
   await player('/api/rooms', { name: '冻结房', mode: 'cpu' }, 401)
-  await player('/api/auth/login', { email: 'player@example.test', password }, 403)
+  const kicked=await player('/api/auth/me')
+  assert.equal(kicked.user,null)
+  assert.deepEqual(kicked.ban,{until:frozen.bannedUntil,reason:'违规昵称'})
+  const refused=await player('/api/auth/login', { email: 'player@example.test', password }, 403)
+  assert.deepEqual(refused.ban,kicked.ban)
   await ops('/api/admin/players/' + target.uid + '/unfreeze', {
     version: frozen.version,
     confirm: String(target.uid),

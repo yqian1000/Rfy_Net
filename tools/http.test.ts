@@ -85,6 +85,33 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   assert.deepEqual(await b('decks'), [])
   await b(path, { ...deck, version: 2 }, 409, 'PUT')
   await duel(a, b, origin, deck, saved)
+  // Backdate a real disconnected seat in this test's isolated SQLite file.
+  const timeoutRoom = await a('rooms', { name: '重连超时', mode: 'duel' })
+  const host = await connect(a, origin, timeoutRoom.code)
+  const guest = await connect(b, origin, timeoutRoom.code)
+  const guestDeck = (await b('decks'))[0]
+  await host.send('ready', { deck: saved.id, version: 2 })
+  await guest.send('ready', { deck: guestDeck.id, version: guestDeck.version })
+  await guest.room.leave()
+  try {
+    const delay = () => new Promise((resolve) => setTimeout(resolve, 100))
+    for (let i = 0; i < 20 && host.state.table.seats[1].online; i++) await delay()
+    const testDb = new DatabaseSync(join(dir, 'test.sqlite'))
+    try {
+      const update = testDb.prepare(
+        "UPDATE rooms SET data=json_set(data,'$.seats[1].offlineSince',?) WHERE code=? AND json_extract(data,'$.seats[1].offlineSince') IS NOT NULL",
+      )
+      assert.equal(update.run(Date.now() - 91000, timeoutRoom.code).changes, 1)
+    } finally {
+      testDb.close()
+    }
+    for (let i = 0; i < 50 && !host.state.game.result; i++) await delay()
+    assert.equal(host.state.table.phase, 'closed')
+    assert.deepEqual(host.state.game.result, { winner: 0, reason: '断线超时' })
+    await b('rooms/join', { code: timeoutRoom.code }, 400)
+  } finally {
+    await host.room.leave()
+  }
   await a('practice', undefined, 404)
   const { code } = await a('rooms', { name: '测试房', mode: 'cpu' })
   assert.ok(!(await b('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.code === code))
@@ -99,7 +126,9 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   const { user } = await a('auth/me')
   await stop()
   const db = new DatabaseSync(join(dir, 'test.sqlite'))
-  const legacy = JSON.parse(String(db.prepare('SELECT data FROM rooms WHERE code=?').get(code)!.data)).game
+  const legacy = JSON.parse(
+    String(db.prepare('SELECT data FROM rooms WHERE code=?').get(code)!.data),
+  ).game
   legacy.id = 'legacy-copy'
   db.exec('CREATE TABLE practice(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)')
   db.prepare('INSERT INTO practice VALUES(?,?)').run(user.uid, JSON.stringify(legacy))

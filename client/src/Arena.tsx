@@ -5,7 +5,19 @@ import { Icon, img, fallback } from './visuals.tsx'
 import { Editor, type Print } from './Editor.tsx'
 import { Rooms, roomCode } from './Rooms.tsx'
 
-type Route = 'home' | 'hub' | 'new' | 'list' | 'edit' | 'rooms' | 'create' | 'room' | 'history'
+type Route =
+  | 'competition'
+  | 'private'
+  | 'join'
+  | 'home'
+  | 'hub'
+  | 'new'
+  | 'list'
+  | 'edit'
+  | 'rooms'
+  | 'create'
+  | 'room'
+  | 'history'
 type Page = { route: Route; source?: Deck; code?: string }
 type Go = (route: Route, params?: Omit<Page, 'route'>) => void
 interface Props {
@@ -16,7 +28,7 @@ interface Props {
   error: string
   clear: () => void
 }
-function Landing({ hub }: { hub: boolean }) {
+export function Showcase() {
   const [cards] = useState<string[]>(nextShowcase)
   const fan = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -25,7 +37,24 @@ function Landing({ hub }: { hub: boolean }) {
       if (node.isConnected) node.classList.add('unfolded')
     })
   }, [])
-  function menu(id: keyof typeof paths, label: string, sub: string, target?: Route, highlight = false) {
+  return (
+    <div className="showcase" ref={fan} aria-hidden="true">
+      {cards.map((id) => (
+        <img key={id} src={img(id)} alt="" />
+      ))}
+    </div>
+  )
+}
+function Landing({ route }: { route: Route }) {
+  const hub = route === 'hub',
+    match = route === 'competition'
+  function menu(
+    id: keyof typeof paths,
+    label: string,
+    sub: string,
+    target?: Route | 'profile',
+    highlight = false,
+  ) {
     return (
       <button className={'mode ' + (highlight ? 'primary' : '')} data-go={target} disabled={!target}>
         <Icon id={id} />
@@ -39,25 +68,30 @@ function Landing({ hub }: { hub: boolean }) {
   }
   return (
     <section className="landing">
-      <div className="showcase" ref={fan} aria-hidden="true">
-        {cards.map((id) => (
-          <img key={id} src={img(id)} alt="" />
-        ))}
-      </div>
+      <Showcase />
       <div className="menus">
-        <div className="eyebrow">RFY NET　 /　 {hub ? 'DECK BUILDER' : 'PLAYER HUB'}</div>
-        <h1>{hub ? '卡组构筑' : '对战大厅'}</h1>
+        <div className="eyebrow">
+          RFY NET　 /　 {hub ? 'DECK BUILDER' : match ? 'MATCH' : 'PLAYER HUB'}
+        </div>
+        <h1>{hub ? '卡组构筑' : match ? '比赛' : '主页'}</h1>
         {hub ? (
           <>
             {menu('plus', '新建卡组', '选择系列，开始构筑', 'new', true)}
             {menu('list', '我的卡组列表', '查看和编辑已保存的卡组', 'list')}
           </>
+        ) : match ? (
+          <>
+            {menu('fight', '房间大厅', '搜索、创建或加入公开房间', 'rooms', true)}
+            {menu('people', '私密房间', '创建仅凭邀请加入的房间', 'private')}
+            {menu('plus', '对局接入', '输入房间号或粘贴邀请链接', 'join')}
+            {menu('cards', '创建房间', '双人对战或单机测试', 'create')}
+          </>
         ) : (
           <>
-            {menu('fight', '房间大厅', '搜索房间，加入对战', 'rooms', true)}
+            {menu('fight', '比赛', '进入大厅或与好友对战', 'competition', true)}
             {menu('cards', '卡组构筑', '管理卡组，搭配你的阵容', 'hub')}
+            {menu('people', '个人资料', '设置头像和昵称', 'profile')}
             {menu('list', '对局记录', '查看已结束的对局', 'history')}
-            {menu('people', '创建房间', '邀请好友或单机测试', 'create')}
           </>
         )}
       </div>
@@ -224,9 +258,16 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
           <button data-go="hub">返回卡组构筑</button>
         </div>
       )
-    if (route === 'home' || route === 'hub') return <Landing hub={route === 'hub'} />
+    if (route === 'home' || route === 'hub' || route === 'competition') return <Landing route={route} />
     if (editor && source) return <Editor {...editor} source={source} refresh={refresh} />
-    if (route === 'rooms' || route === 'room' || route === 'create' || route === 'history')
+    if (
+      route === 'private' ||
+      route === 'join' ||
+      route === 'rooms' ||
+      route === 'room' ||
+      route === 'create' ||
+      route === 'history'
+    )
       return <Rooms route={route} code={page.code} open={(code) => go('room', { code })} />
     if (!data) return <p className="waiting">正在加载…</p>
     const { series, list } = data
@@ -294,7 +335,14 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
   const generation = useRef(0),
     token = generation.current
   const account = useRef<HTMLDialogElement>(null)
-  const home = ['home', 'rooms', 'room', 'create', 'history'].includes(page.route)
+  const home = ['home', 'history'].includes(page.route)
+  const match = ['competition', 'private', 'join', 'rooms', 'room', 'create'].includes(page.route)
+  const [draft, reset] = useState(0)
+  function profile() {
+    clear()
+    reset((n) => n + 1)
+    account.current?.showModal()
+  }
   useLayoutEffect(() => {
     document.body.classList.add('signed')
     return () => {
@@ -319,7 +367,8 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
         }}
         onClick={(e) => {
           const target = (e.target as Element).closest<HTMLElement>('[data-go]')?.dataset.go
-          if (target) go(target as Route)
+          if (target === 'profile') profile()
+          else if (target) go(target as Route)
         }}
       >
         <header>
@@ -331,19 +380,17 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
               <Icon id="home" />
               首页
             </button>
-            <button className={!home ? 'active' : ''} data-go="hub">
+            <button className={match ? 'active' : ''} data-go="competition">
+              <Icon id="fight" />
+              比赛
+            </button>
+            <button className={!home && !match ? 'active' : ''} data-go="hub">
               <Icon id="cards" />
               卡组构筑
             </button>
           </nav>
-          <button
-            id="player"
-            onClick={() => {
-              clear()
-              account.current?.showModal()
-            }}
-          >
-            <b>{user.username.slice(0, 1)}</b>
+          <button id="player" onClick={profile}>
+            <b>{user.avatar || Array.from(user.username)[0]}</b>
             <span>{user.username}</span>
           </button>
         </header>
@@ -380,6 +427,7 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
               </div>
             ))}
           </div>
+          <Profile key={draft} user={user} refresh={refresh} />
           <button id="logout" disabled={busy} onClick={logout}>
             退出登录
           </button>
@@ -389,5 +437,43 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
         </div>
       </dialog>
     </>
+  )
+}
+
+function Profile({ user, refresh }: Pick<Props, 'user' | 'refresh'>) {
+  const [avatar, pick] = useState(user.avatar || ''),
+    [notice, say] = useState(''),
+    [busy, pending] = useState(false)
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const username = new FormData(e.currentTarget).get('username')
+    pending(true)
+    try {
+      await request('profile', 'PUT', { username, avatar })
+      await refresh()
+      say('资料已保存')
+    } catch (err) {
+      say(err instanceof Error ? err.message : '保存失败')
+    } finally {
+      pending(false)
+    }
+  }
+  return (
+    <form className="personal" onSubmit={save}>
+      <label>
+        昵称
+        <input name="username" required defaultValue={user.username} placeholder="1–16 个字符" />
+      </label>
+      <small>1–16 个字符，可用文字、数字、空格和 _ · . -</small>
+      <div aria-label="选择头像" role="group">
+        {['', '🐱', '🐶', '🐰', '🦊', '🐼', '🐧', '🐯', '🐸'].map((a) => (
+          <button type="button" key={a} aria-pressed={avatar === a} onClick={() => pick(a)}>
+            {a || '默认'}
+          </button>
+        ))}
+      </div>
+      <button disabled={busy}>{busy ? '保存中…' : '保存资料'}</button>
+      <span role="status">{notice}</span>
+    </form>
   )
 }

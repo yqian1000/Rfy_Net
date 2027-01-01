@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@rfy/contracts'
 import { api } from '../public/api.ts'
-import { Arena } from './Arena.tsx'
+import { Arena, Showcase } from './Arena.tsx'
 import { canLeave } from '../public/arena.ts'
 const messages: Record<string, string> = {
   invalid_email: '请输入有效的邮箱地址。',
@@ -17,6 +17,14 @@ const messages: Record<string, string> = {
 }
 const reason = new URLSearchParams(location.search).get('error')
 
+function banned(ban: NonNullable<Session['ban']>) {
+  return (
+    '账号已封禁。解除时间：' +
+    (ban.until ? new Date(ban.until * 1000).toLocaleString('zh-CN') : '永久封禁') +
+    '。原因：' +
+    (ban.reason || '管理员封禁')
+  )
+}
 const initial = reason && Object.hasOwn(messages, reason) ? messages[reason] : ''
 const invite = new URLSearchParams(location.search).get('room') ?? sessionStorage.getItem('rfy-invite')
 sessionStorage.removeItem('rfy-invite')
@@ -52,8 +60,11 @@ export function Auth() {
         message('')
         timer.current = window.setTimeout(
           refresh,
-          Math.max(1000, Math.min(60000, data.user.expires * 1000 - Date.now() + 500)),
+          Math.max(1000, Math.min(3000, data.user.expires * 1000 - Date.now() + 500)),
         )
+      } else if (data.ban) {
+        report('')
+        message(banned(data.ban))
       } else if (data.expired || signed.current) message('登录已失效，请重新登录。')
       else message((old) => (old === '正在恢复登录状态…' || old === '暂时无法连接服务器。' ? '' : old))
       signed.current = !!data.user
@@ -104,7 +115,8 @@ export function Auth() {
         Object.fromEntries(new FormData(form)),
       )
       const data = await res.json()
-      if (!res.ok || !data.ok) return report(messages[data.error] || '请求失败，请稍后重试。')
+      if (!res.ok || !data.ok)
+        return report(data.ban ? banned(data.ban) : messages[data.error] || '请求失败，请稍后重试。')
       form.reset()
       setRegister(false)
       channel?.postMessage('login')
@@ -127,7 +139,7 @@ export function Auth() {
         if (code) sessionStorage.setItem('rfy-invite', code)
         return location.assign(data.location)
       }
-      message(messages[data.error] || messages.failed)
+      message(data.ban ? banned(data.ban) : messages[data.error] || messages.failed)
     } catch {
       message(messages.failed)
     } finally {
@@ -152,144 +164,142 @@ export function Auth() {
   }
   return (
     <>
-      <main hidden={!!user}>
-        <section className="art" aria-label="Rebirth For You">
-          <div className="brand">
-            <b>R</b> RFY <span>NET</span>
-          </div>
-          <div className="fan" aria-hidden="true">
-            <i></i>
-            <i></i>
-            <i>
-              <b>R</b>
-            </i>
-          </div>
-          <div className="caption">
-            Rebirth <em>For You</em>
-            <small>ONLINE CARD ARENA</small>
-          </div>
-        </section>
-        <section className="panel">
-          <div id="welcome" hidden={!session || !!user}>
-            <div className="label" id="modeLabel">
-              {register ? 'PLAYER SIGN UP' : 'PLAYER LOGIN'}
+      {!user && (
+        <div id="arena" className="loginScreen">
+          <header>
+            <div className="logo">
+              <img src="/logo_sp.png" alt="Rebirth for you" />
             </div>
-            <h1 id="heading">{register ? '创建玩家账号' : '登录对战平台'}</h1>
-            <form id="emailForm" onSubmit={login} method="post">
-              <label htmlFor="email">邮箱</label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                required
-                maxLength={254}
-                autoComplete="username"
-                placeholder="name@example.com"
-                autoCapitalize="none"
-                spellCheck="false"
-              />
-              <label htmlFor="password">密码</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                minLength={8}
-                maxLength={128}
-                key={String(register)}
-                autoComplete={register ? 'new-password' : 'current-password'}
-                placeholder="8 至 128 个字符"
-              />
-              <div id="emailError" role="alert">
-                {error}
-              </div>
-              <button id="submitEmail" type="submit" disabled={busy}>
-                {busy ? (register ? '正在注册…' : '正在登录…') : register ? '注册并登录' : '登录'}
-              </button>
-            </form>
-            <button
-              type="button"
-              id="switchMode"
-              disabled={busy}
-              onClick={() => {
-                setRegister(!register)
-                clear()
-                requestAnimationFrame(() =>
-                  document
-                    .getElementById(
-                      document.querySelector<HTMLInputElement>('#email')?.value ? 'password' : 'email',
-                    )
-                    ?.focus(),
-                )
-              }}
-            >
-              {register ? '已有账号？返回登录' : '还没有账号？立即注册'}
-            </button>
-            <div id="otherMethods" hidden={register || busy}>
-              <form
-                method="post"
-                action="/api/auth/local/start"
-                hidden={!session?.providers.local}
-                onSubmit={external}
-              >
-                <button id="local" disabled={busy || !session?.providers.local}>
-                  本地体验登录<small>→</small>
+          </header>
+          <div id="page" className="login">
+            <section className="landing">
+              <Showcase />
+              <section className="panel menus">
+                <div id="welcome" hidden={!session || !!user}>
+                  <div className="label" id="modeLabel">
+                    {register ? 'PLAYER SIGN UP' : 'PLAYER LOGIN'}
+                  </div>
+                  <h1 id="heading">{register ? '创建玩家账号' : '登录对战平台'}</h1>
+                  <form id="emailForm" onSubmit={login} method="post">
+                    <label htmlFor="email">邮箱</label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      autoComplete="username"
+                      placeholder="name@example.com"
+                      autoCapitalize="none"
+                      spellCheck="false"
+                    />
+                    <label htmlFor="password">密码</label>
+                    <input
+                      id="password"
+                      name="password"
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      key={String(register)}
+                      autoComplete={register ? 'new-password' : 'current-password'}
+                      placeholder="8 至 128 个字符"
+                    />
+                    <div id="emailError" role="alert">
+                      {error}
+                    </div>
+                    <button id="submitEmail" type="submit" disabled={busy}>
+                      {busy ? (register ? '正在注册…' : '正在登录…') : register ? '注册并登录' : '登录'}
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    id="switchMode"
+                    disabled={busy}
+                    onClick={() => {
+                      setRegister(!register)
+                      clear()
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById(
+                            document.querySelector<HTMLInputElement>('#email')?.value
+                              ? 'password'
+                              : 'email',
+                          )
+                          ?.focus(),
+                      )
+                    }}
+                  >
+                    {register ? '已有账号？返回登录' : '还没有账号？立即注册'}
+                  </button>
+                  <div id="otherMethods" hidden={register || busy}>
+                    <form
+                      method="post"
+                      action="/api/auth/local/start"
+                      hidden={!session?.providers.local}
+                      onSubmit={external}
+                    >
+                      <button id="local" disabled={busy || !session?.providers.local}>
+                        本地体验登录<small>→</small>
+                      </button>
+                    </form>
+                    <form
+                      method="post"
+                      action="/api/auth/discord/start"
+                      hidden={!session?.providers.discord}
+                      onSubmit={external}
+                    >
+                      <button id="discord" disabled={busy || !session?.providers.discord}>
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path
+                            d="M20 5a18 18 0 0 0-5-1.6l-.7 1.4a17 17 0 0 0-4.6 0L9 3.4A18 18 0 0 0 4 5Q.5 10 .7 17.4q2.6 2 5.7 2.8l1.2-2-2-1 .5-.4a14 14 0 0 0 11.8 0l.5.4-2 1 1.2 2q3.1-.8 5.7-2.8Q23.5 10 20 5M8 15a2 2.4 0 1 1 0-4.8A2 2.4 0 1 1 8 15m8 0a2 2.4 0 1 1 0-4.8 2 2.4 0 1 1 0 4.8"
+                            fillRule="evenodd"
+                          />
+                        </svg>
+                        使用 Discord 登录<small></small>
+                      </button>
+                    </form>
+                    <form
+                      method="post"
+                      action="/api/auth/google/start"
+                      hidden={!session?.providers.google}
+                      onSubmit={external}
+                    >
+                      <button id="google" disabled={busy || !session?.providers.google}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="#4285f4"
+                            d="M23 12.3q0-1-.2-2.1H12v4.2h6.1a5 5 0 0 1-2.3 3.4l3.6 2.8Q23 17.4 23 12.3"
+                          />
+                          <path
+                            fill="#34a853"
+                            d="M12 23.5q4.5 0 7.4-2.9l-3.6-2.8A7 7 0 0 1 5.5 14L2 16.8a11 11 0 0 0 10 6.7"
+                          />
+                          <path fill="#fbbc05" d="M5.5 14a7 7 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z" />
+                          <path
+                            fill="#ea4335"
+                            d="M12 .5A11 11 0 0 0 2 7.2L5.5 10A7 7 0 0 1 16.7 7L20 3.8A11 11 0 0 0 12 .5"
+                          />
+                        </svg>
+                        使用 Google 登录<small></small>
+                      </button>
+                    </form>
+                  </div>
+                  <p className="hint" id="demoHint" hidden={!session?.providers.local}>
+                    体验环境的账号和数据仅保存在本机。
+                  </p>
+                </div>
+                <div id="message" role="status">
+                  {notice}
+                </div>
+                <button id="retry" hidden={!failed} onClick={refresh}>
+                  重新连接
                 </button>
-              </form>
-              <form
-                method="post"
-                action="/api/auth/discord/start"
-                hidden={!session?.providers.discord}
-                onSubmit={external}
-              >
-                <button id="discord" disabled={busy || !session?.providers.discord}>
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path
-                      d="M20 5a18 18 0 0 0-5-1.6l-.7 1.4a17 17 0 0 0-4.6 0L9 3.4A18 18 0 0 0 4 5Q.5 10 .7 17.4q2.6 2 5.7 2.8l1.2-2-2-1 .5-.4a14 14 0 0 0 11.8 0l.5.4-2 1 1.2 2q3.1-.8 5.7-2.8Q23.5 10 20 5M8 15a2 2.4 0 1 1 0-4.8A2 2.4 0 1 1 8 15m8 0a2 2.4 0 1 1 0-4.8 2 2.4 0 1 1 0 4.8"
-                      fillRule="evenodd"
-                    />
-                  </svg>
-                  使用 Discord 登录<small></small>
-                </button>
-              </form>
-              <form
-                method="post"
-                action="/api/auth/google/start"
-                hidden={!session?.providers.google}
-                onSubmit={external}
-              >
-                <button id="google" disabled={busy || !session?.providers.google}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#4285f4"
-                      d="M23 12.3q0-1-.2-2.1H12v4.2h6.1a5 5 0 0 1-2.3 3.4l3.6 2.8Q23 17.4 23 12.3"
-                    />
-                    <path
-                      fill="#34a853"
-                      d="M12 23.5q4.5 0 7.4-2.9l-3.6-2.8A7 7 0 0 1 5.5 14L2 16.8a11 11 0 0 0 10 6.7"
-                    />
-                    <path fill="#fbbc05" d="M5.5 14a7 7 0 0 1 0-4L2 7.2a11 11 0 0 0 0 9.6z" />
-                    <path
-                      fill="#ea4335"
-                      d="M12 .5A11 11 0 0 0 2 7.2L5.5 10A7 7 0 0 1 16.7 7L20 3.8A11 11 0 0 0 12 .5"
-                    />
-                  </svg>
-                  使用 Google 登录<small></small>
-                </button>
-              </form>
-            </div>
-            <p className="hint" id="demoHint" hidden={!session?.providers.local}>
-              体验环境的账号和数据仅保存在本机。
-            </p>
+              </section>
+            </section>
           </div>
-          <div id="message" role="status">
-            {notice}
-          </div>
-          <button id="retry" hidden={!failed} onClick={refresh}>
-            重新连接
-          </button>
-        </section>
-      </main>
+        </div>
+      )}
 
       {user && (
         <Arena

@@ -15,6 +15,7 @@ export interface Limits {
 export interface Player {
   uid: number
   username: string
+  avatar?: string
   provider: 'email' | 'local' | 'google' | 'discord'
   score: number
   wins: number
@@ -23,14 +24,15 @@ export interface Player {
   expires: number
 }
 export interface Session {
+  ban?: {until:number;reason:string}
   user: Player | null
   providers: Partial<Record<Player['provider'], boolean>>
   expired: boolean
 }
 export interface Deck {
+  unsupportedEffects?: string[]
   id?: number
   version?: number
-  unsupportedEffects?: string[]
   title: string
   name: string
   cards: Entry[]
@@ -75,7 +77,7 @@ export interface TableInfo {
   phase: RoomPhase
   mine: boolean
   private: boolean
-  seats: { name: string; online: boolean; ready: boolean; offlineSince?: number }[]
+  seats: { name: string; online: boolean; ready: boolean; rematch?: boolean; offlineSince?: number }[]
 }
 export interface RoomAction {
   id: string
@@ -85,7 +87,8 @@ export interface RoomAction {
   concede?: boolean
 }
 export interface RoomMessage {
-  op: 'ready' | 'cancel' | 'leave' | 'act' | 'sync'
+  matchId?: string
+  op: 'rematch' | 'decline' | 'ready' | 'cancel' | 'leave' | 'act' | 'sync'
   requestId: string
   deck?: number
   version?: number

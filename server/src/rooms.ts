@@ -13,6 +13,7 @@ import { noteRoom, roomLogs } from './runtime-log.ts'
 type Seat = {
   uid: number
   name: string
+  rematch?: boolean
   cards?: Definition[]
   deckId?: number
   deckVersion?: number
@@ -73,6 +74,7 @@ function info(r: Table, uid: number): TableInfo {
       name: s.name,
       online: sockets.get(code)?.has(s.uid) ?? false,
       ready: !!s.cards,
+      rematch: !!s.rematch,
       offlineSince: s.offlineSince,
     })),
   }
@@ -122,6 +124,7 @@ function publish(r: Table, by?: Client, requestId?: string, frames?: Frames) {
   }
 }
 function start(r: Table) {
+  for (const s of r.seats) delete s.rematch
   const [a, b] = r.seats
   const game = startMatch([a.cards!, b?.cards ?? a.cards!])
   r.game = game
@@ -129,9 +132,12 @@ function start(r: Table) {
   beginMatch(game, a.uid, b?.uid ?? null, r.code)
   for (const seat of r.seats)
     if (seat.deckId)
-      db.prepare(
-        'INSERT OR IGNORE INTO deck_matches(deck_id,version,match_id,uid) VALUES(?,?,?,?)',
-      ).run(seat.deckId, seat.deckVersion ?? 0, game.id!, seat.uid)
+      db.prepare('INSERT OR IGNORE INTO deck_matches(deck_id,version,match_id,uid) VALUES(?,?,?,?)').run(
+        seat.deckId,
+        seat.deckVersion ?? 0,
+        game.id!,
+        seat.uid,
+      )
 }
 function run(r: Table, seat: number, command: Command, id: string) {
   if (!r.game || command.id !== r.game.id) throw Error('对局已改变')
@@ -171,10 +177,26 @@ function handle(r: Table, user: Player, m: RoomMessage) {
     }
     frames = run(r, seat, command, m.requestId)
     if (!frames) return
+  } else if (m.op === 'rematch' || m.op === 'decline') {
+    if (r.phase !== 'finished' || !r.game?.result || r.game.result.winner < 0 || m.matchId !== r.game.id)
+      throw Error('对局已改变')
+    if (m.op === 'decline') {
+      for (const s of r.seats) delete s.rematch
+    } else {
+      for (const s of r.seats) {
+        const connection = sockets.get(r.code)?.get(s.uid)
+        if (!s.cards || !connection || current(connection.session)?.uid !== s.uid)
+          throw Error('等待对手连接')
+      }
+      member.rematch = true
+      if (r.seats.every((s) => s.rematch)) start(r)
+    }
   } else if (m.op === 'leave') {
-    if (r.phase === 'playing') throw Error('对局进行中，请先认输')
-    if (seat === 0) r.phase = 'closed'
-    else r.seats.splice(seat, 1)
+    if (r.phase === 'playing') {
+      if (m.matchId && m.matchId !== r.game!.id) throw Error('对局已改变')
+      frames = run(r, seat, { id: r.game!.id!, version: r.game!.version, expiry: 'leave' }, m.requestId)
+    }
+    r.phase = 'closed'
   } else if (r.phase === 'waiting' && m.op === 'cancel') delete member.cards
   else if (r.phase === 'waiting' && m.op === 'ready') {
     if (!Number.isSafeInteger(m.version)) throw Error('请选择已保存的卡组')
@@ -186,7 +208,7 @@ function handle(r: Table, user: Player, m: RoomMessage) {
     if (r.mode === 'cpu' || (r.seats.length === 2 && r.seats.every((s) => s.cards && !s.offlineSince)))
       start(r)
   } else throw Error('当前操作不可用')
-  save(r, user.uid, r.phase === 'finished' ? 'finish' : m.op)
+  save(r, user.uid, m.op === 'act' && r.phase === 'finished' ? 'finish' : m.op)
   return frames
 }
 class TableRoom extends Room {
@@ -208,7 +230,7 @@ class TableRoom extends Room {
           return
         }
         const frames = transaction(() => handle(r, user, m))
-        if (m.op === 'leave') client.send('left', {})
+        if (m.op === 'leave' && !r.game) client.send('left', {})
         publish(r, client, m.requestId, frames)
       } catch (e) {
         const message = e instanceof Error ? e.message : '操作失败'
@@ -249,7 +271,11 @@ class TableRoom extends Room {
     if (!db.prepare('SELECT 1 FROM rooms WHERE code=?').get(this.code)) return
     const r = read(this.code)
     const seat = r.seats.find((s) => s.uid === uid)
-    if (!seat || r.phase === 'closed' || r.phase === 'finished') return
+    if (!seat || r.phase === 'closed') return
+    if (r.phase === 'finished') {
+      for (const s of r.seats) delete s.rematch
+      if (!this.peers.size) r.phase = 'closed'
+    }
     seat.offlineSince = Date.now()
     if (r.phase === 'waiting') delete seat.cards
     save(r, uid, 'disconnect')
@@ -267,13 +293,17 @@ function active() {
 }
 function sweep() {
   drainRoomCommands()
+  for (const peers of sockets.values())
+    for (const { client, session } of peers.values()) {
+      if (!current(session)) client.leave(4003)
+    }
   for (const r of active()) {
-    if (r.mode === 'cpu') continue
+    if (r.mode === 'cpu' && r.phase === 'waiting') continue
     const seat = r.seats.findIndex((s) => s.offlineSince && Date.now() - s.offlineSince >= grace)
     if (seat < 0) continue
     transaction(() => {
       if (r.phase === 'playing') {
-        const all = r.seats.every((s) => s.offlineSince)
+        const all = r.mode === 'duel' && r.seats.every((s) => s.offlineSince)
         if (all && r.seats.some((s) => Date.now() - s.offlineSince! < grace)) return
         run(
           r,
@@ -281,8 +311,8 @@ function sweep() {
           { id: r.game!.id!, version: r.game!.version, expiry: all ? 'abandoned' : 'offline' },
           randomUUID(),
         )
-      } else if (seat === 0) r.phase = 'closed'
-      else r.seats.splice(seat, 1)
+      }
+      r.phase = 'closed'
       save(r, null, 'timeout')
     })
     publish(r)
@@ -326,7 +356,7 @@ function migratePractice() {
 export async function attachRooms(server: Server) {
   migratePractice()
   await matchMaker.setup()
-  new WebSocketTransport({ server, maxPayload: 8192 })
+  new WebSocketTransport({ server, maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 })
   matchMaker.defineRoomType('battle', TableRoom).filterBy(['code'])
   await matchMaker.accept()
   for (const r of active()) {
@@ -368,14 +398,12 @@ export function listRooms(query: string) {
     })
     .filter(
       (r) =>
-        !q ||
-        [r.code, r.name, ...r.seats.map((s) => s.name)].some((v) => v.toLowerCase().includes(q)),
+        !q || [r.code, r.name, ...r.seats.map((s) => s.name)].some((v) => v.toLowerCase().includes(q)),
     )
 }
 export function describeRoom(code: string) {
   const row = db.prepare('SELECT phase, data, updated FROM rooms WHERE code=?').get(code) as
-    | { phase: string; data: string; updated: number }
-    | undefined
+    { phase: string; data: string; updated: number } | undefined
   if (!row) return null
   const r = JSON.parse(row.data) as Table
   const events = db
@@ -485,8 +513,7 @@ export function drainRoomCommands() {
     try {
       transaction(() => {
         const row = db.prepare('SELECT data, updated FROM rooms WHERE code=?').get(cmd.code) as
-          | { data: string; updated: number }
-          | undefined
+          { data: string; updated: number } | undefined
         if (!row) throw Error('房间不存在')
         if (Number(row.updated) !== Number(cmd.version)) throw Error('房间已变更')
         const r = JSON.parse(row.data) as Table
@@ -537,8 +564,7 @@ export function submitRoomCommand(input: {
   if (existing) {
     if (existing.code !== input.code) throw Error('请求编号重复')
     const row = db.prepare('SELECT phase, updated FROM rooms WHERE code=?').get(input.code) as
-      | { phase: string; updated: number }
-      | undefined
+      { phase: string; updated: number } | undefined
     return {
       status: existing.status,
       detail: existing.detail,
@@ -551,13 +577,14 @@ export function submitRoomCommand(input: {
      VALUES(?,?,?,?,?,?,'pending','',?)`,
   ).run(input.code, input.op, input.reason, input.actor, input.request, input.version, Date.now())
   drainRoomCommands()
-  const done = db.prepare('SELECT status, detail FROM room_commands WHERE request=?').get(input.request) as {
+  const done = db
+    .prepare('SELECT status, detail FROM room_commands WHERE request=?')
+    .get(input.request) as {
     status: string
     detail: string
   }
   const row = db.prepare('SELECT phase, updated FROM rooms WHERE code=?').get(input.code) as
-    | { phase: string; updated: number }
-    | undefined
+    { phase: string; updated: number } | undefined
   return {
     status: done.status,
     detail: done.detail,

@@ -38,7 +38,8 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 | ready | deck、version | 等待中，指定已保存的卡组 ID 和卡组版本。单机立即开局，双人需两人均在线并准备 |
 | cancel | 无 | 等待中撤销准备 |
 | act | action | 指定对局 ID、对局版本和动作下标，可附支付键。认输使用 concede |
-| leave | 无 | 进行中拒绝，等待房房主离开会关闭房间，其他座位可退出 |
+| leave | 对局中携带 matchId | 进行中主动离开判负，关闭房间。等待阶段只关闭房间 |
+| rematch / decline | matchId | 申请或同意再战 / 拒绝或撤回。仅正常结算且双方在线时可开新局，同房号、新对局 ID、沿用原卡组快照 |
 
 示例为一条带手选支付的行动。实际下标和卡片实例键取自最新快照。
 
@@ -48,9 +49,12 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 
 - `state` 包含 table、seat、game。等待阶段 game 为 null。提交者的响应带 requestId，其他玩家分别收到自身视角。`failure` 带请求号和错误说明，`left` 表示主动退出成功。
 - `act` 按对局、座位、请求号去重。相同载荷重发不会重复结算，同号不同载荷会被拒绝。过期行动需重新同步并按最新合法列表操作。
-- 同账号同房只保留最新控制连接。双人房等待断线清除准备，超时后房主房间关闭或客人释放座位。进行中对手离线时普通行动暂停，仍可认输。90 秒后按单方或双方离线处理。单机房不走超时清理。
+- 同账号同房只保留最新控制连接。WebSocket 每 5 秒探测，允许 3 次未响应。等待房掉线清除准备。对局中断线暂停普通操作，90 秒内可重连。单方超时判负，双方均超时不计胜负，结算后关房。单机等待房保留。
 - 单进程重启后活动房座位先标为离线，等待房清除准备。用原账号和房号重新配座。代理需转发 HTTP 和同源 WebSocket Upgrade。
 
 ### 持久化边界
 
 `rooms` 保存最新房间状态，`room_events` 记录房号、用户、事件种类和时间。`matches` 保存初始局面和版本信息，`match_commands` 保存命令与有序步骤。正常终局经 [archive.ts](src/archive.ts) 重放比对后写入 `archives`。旧 `/api/practice` 已下线，旧表迁入的对局仅从迁入局面开始记录。
+### 玩家资料与封禁
+
+登录后 PUT /api/profile 提交 username、avatar。昵称执行 NFKC 规范化和中英日词表检查。管理员 freeze 提交 duration（秒，0 表示永久）和玩家可见的 reason。封禁撤销所有会话，原会话查询 /api/auth/me 或正确凭据登录被拒绝时返回 ban.until（Unix 秒）及 ban.reason。网页每 3 秒检查会话。解封后需重新登录。

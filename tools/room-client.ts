@@ -1,7 +1,7 @@
 import { Client } from '@colyseus/sdk'
-import type { RoomMessage } from '@rfy/contracts'
+import type { RoomMessage, TableInfo } from '@rfy/contracts'
 import type { snapshot } from '../server/src/match.ts'
-type State = { seat: number; game: ReturnType<typeof snapshot>; requestId: string }
+type State = { table:TableInfo; seat: number; game: ReturnType<typeof snapshot>; requestId: string }
 type Ticket = Parameters<Client['consumeSeatReservation']>[0]
 import { randomUUID } from 'node:crypto'
 

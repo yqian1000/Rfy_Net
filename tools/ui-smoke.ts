@@ -4,9 +4,17 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+const adminPassword = crypto.randomUUID()
 const start = async (...args: string[]) => {
   const p = spawn(process.execPath, args, {
-    env: { ...process.env, NODE_ENV: 'test', RFY_TEST_DB: ':memory:' },
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      RFY_TEST_DB: ':memory:',
+      RFY_ADMIN_CONFIG: 'artifacts/' + adminPassword + '.json',
+      RFY_ADMINS: 'test-admin:' + adminPassword,
+      RFY_ADMIN: 'on',
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   children.push(p)
@@ -37,14 +45,32 @@ try {
       const shot = async (id: string, selector: string) => {
         await p.waitForSelector(selector)
         await p.evaluate(() =>
-          Promise.allSettled([...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode())),
+          Promise.allSettled(
+            [...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode()),
+          ),
         )
-        await p.screenshot({ path: dir + '/' + name + '-' + id + '.png', animations: 'disabled' })
+        await p.screenshot({
+          timeout: 30000,
+          path: dir + '/' + name + '-' + id + '.png',
+          animations: 'disabled',
+        })
       }
       await p.goto('http://localhost:5290/')
       await shot('login', '#local')
-      await p.click('#local')
+      await Promise.all([p.waitForEvent('load'), p.click('#local')])
       await shot('home', '.landing')
+      await p.click('[data-go=profile]')
+      await p.fill('.personal input', 'Ｆ.u.c.k')
+      await p.click('.personal > button')
+      await p.getByText(/昵称含敏感词/).waitFor()
+      await p.fill('.personal input', '星空Rinりん')
+      await p.locator('.personal').getByRole('button', { name: '🐱', exact: true }).click()
+      await p.click('.personal > button')
+      await p.getByText('资料已保存').waitFor()
+      await shot('profile', '#account')
+      await p.reload()
+      await p.waitForSelector('#player:has-text("星空Rinりん")', { state: 'attached' })
+      assert.equal(await p.textContent('#player b'), '🐱')
       await p.click('.menus [data-go=hub]')
       await p.click('.menus [data-go=new]')
       await shot('new', '[data-title=va]')
@@ -64,18 +90,6 @@ try {
       await p.waitForSelector('#Character .tile')
       await p.click('nav [data-go=home]')
       const api = 'http://localhost:5291/api/'
-      const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
-      const response = await p.request.post(api + 'decks', {
-        headers: { Origin: 'http://localhost:5290' },
-        data: { name: 'VA', title: 'va', cards },
-      })
-      assert.equal(response.status(), 200)
-      await p.click('.menus [data-go=rooms]')
-      await shot('lobby', '.roomTools')
-      await p.click('.roomTools [data-go=create]')
-      await p.getByText('单机测试', { exact: true }).click()
-      await p.click('.roomForm .primary')
-      await shot('room', '[data-ready]')
       const dj = fixture(await (await p.request.get(api + 'cards?title=dj')).json(), 'DJ/')
       const other = await p.request.post(api + 'decks', {
         headers: { Origin: 'http://localhost:5290' },
@@ -83,11 +97,42 @@ try {
       })
       assert.equal(other.status(), 200)
       const otherId = String((await other.json()).id)
+      const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
+      const response = await p.request.post(api + 'decks', {
+        headers: { Origin: 'http://localhost:5290' },
+        data: { name: 'VA', title: 'va', cards },
+      })
+      assert.equal(response.status(), 200)
+      await p.click('nav [data-go=competition]')
+      await shot('competition', '.menus [data-go=private]')
+      await p.click('[data-go=private]')
+      assert.ok(await p.isChecked('[name=private]'))
+      await p.click('[data-go=competition]')
+      await p.click('[data-go=join]')
+      await p.fill('[name=code]', 'bad')
+      await p.click('.roomForm .primary')
+      await p.waitForSelector('.roomForm [role=alert]')
+      await p.click('nav [data-go=competition]')
+      await p.click('.menus [data-go=rooms]')
+      await shot('lobby', '.roomTools')
+      await p.click('.roomTools [data-go=create]')
+      await p.getByText('单机测试', { exact: true }).click()
+      await p.click('.roomForm .primary')
+      await shot('room', '[data-ready]')
+      const select = p.locator('select').filter({ has: p.locator('option', { hasText: 'M5' }) })
+      await select.selectOption(otherId)
+      await p.getByText(/种卡暂不支持卡效/).click()
+      const note = await p.locator('details[open]').innerText()
+      for (const [id] of dj.slice(0, -1)) assert.ok(note.includes(id))
+      assert.ok(!note.includes(dj.at(-1)![0]))
+      await select.selectOption(String((await response.json()).id))
+      await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
       await p.click('[data-ready]')
       await shot('opening', '.picker[open]')
       await p.reload()
       await p.waitForSelector('.picker[open]')
       await p.click('.picker .dialogClose')
+      await p.click('.outcome [data-go=rooms]')
       await p.click('#player')
       await p.click('#logout')
       await p.waitForSelector('#local')
@@ -105,14 +150,6 @@ try {
       p.on('pageerror', (e) => errors.push(e.message))
       p.on('dialog', (d) => d.accept())
       const post = (path: string, data: object) =>
-      const select = p.locator('select').filter({ has: p.locator('option', { hasText: 'M5' }) })
-      await select.selectOption(otherId)
-      await p.getByText(/种卡暂不支持卡效/).click()
-      const note = await p.locator('details[open]').innerText()
-      for (const [id] of dj.slice(0, -1)) assert.ok(note.includes(id))
-      assert.ok(!note.includes(dj.at(-1)![0]))
-      await select.selectOption(String((await response.json()).id))
-      await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
         p.request.post(api + path, { headers: { Origin: origin }, data })
       assert.equal(
         (await post('auth/register', { email: name + '@example.test', password: 'room-test' })).status(),
@@ -124,6 +161,7 @@ try {
       return p
     }),
   )
+  for (const page of [a, b]) await page.click('nav [data-go=competition]')
   await a.click('.menus [data-go=create]')
   await a.fill('[name=name]', '两人测试')
   await a.click('.roomForm .primary')
@@ -151,11 +189,49 @@ try {
   await b.click('[data-concede]')
   await a.getByText('胜利', { exact: false }).first().waitFor()
   await b.getByText('败北', { exact: false }).first().waitFor()
-  await b.click('.controls [data-go=rooms]')
+  await a.screenshot({ path: dir + '/win.png', animations: 'disabled' })
+  await a.getByText('You Win', { exact: true }).waitFor()
+  await b.getByText('You Lose', { exact: true }).waitFor()
+  await a.getByText('再来一局', { exact: true }).click()
+  await b.getByText('同意再来一局', { exact: true }).click()
+  await a.waitForSelector('.picker[open]')
+  await a.click('.picker .dialogClose')
+  await b.getByText(/胜利 · 对手离开房间/).waitFor()
+  await b.click('.outcome [data-go=rooms]')
   await b.click('nav [data-go=home]')
   await b.click('[data-go=history]')
-  await b.getByText('回顾对局').click()
+  await b.getByText('回顾对局').first().click()
   await b.waitForSelector('[aria-label=回放进度]')
+  const admin = async (path: string, data?: object) => {
+    const response = await a.request.fetch(api + 'admin/' + path, {
+      method: data ? 'POST' : 'GET',
+      headers: { Origin: origin },
+      data,
+    })
+    assert.equal(response.status(), 200)
+    return response.json()
+  }
+  await admin('login', { name: 'test-admin', password: adminPassword })
+  const { user } = await (await a.request.get(api + 'auth/me')).json()
+  const { version } = await admin('players/' + user.uid)
+  await admin('players/' + user.uid + '/freeze', {
+    version,
+    requestId: crypto.randomUUID(),
+    confirm: String(user.uid),
+    duration: 3600,
+    reason: '测试违规昵称',
+  })
+  await a
+    .locator('#message')
+    .filter({ hasText: /解除时间.*测试违规昵称/ })
+    .waitFor()
+  await a.fill('#email', 'a@example.test')
+  await a.fill('#password', 'room-test')
+  await a.click('#submitEmail')
+  await a
+    .locator('#emailError')
+    .filter({ hasText: /解除时间.*测试违规昵称/ })
+    .waitFor()
   assert.deepEqual(errors, [])
   console.log('PASS room search, invitation login, both starters, reload, result and history')
 } finally {

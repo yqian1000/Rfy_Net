@@ -75,6 +75,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS email_credentials (
   scrypt_v1 BLOB NOT NULL
 ) STRICT`)
 for (const [table, column, ddl] of [
+  ['users', 'ban_reason', `ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''`],
+  ['users', 'avatar', `ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`],
   ['users', 'status', `ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`],
   ['users', 'rev', `ALTER TABLE users ADD COLUMN rev INTEGER NOT NULL DEFAULT 1`],
   ['users', 'banned_until', `ALTER TABLE users ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0`],
@@ -111,26 +113,50 @@ export function consume(provider: string, browser: string, state: string) {
 export function logout(session: string) {
   db.prepare('DELETE FROM sessions WHERE digest=?').run(hash(session))
 }
+db.exec(
+  'CREATE TABLE IF NOT EXISTS ban_notices(digest TEXT PRIMARY KEY,uid INTEGER REFERENCES users(uid) ON DELETE CASCADE,expires INTEGER NOT NULL) STRICT',
+)
+export class BanError extends Error {
+  ban: { until: number; reason: string }
+  uid: number
+  constructor(row: { until: number; reason: string; uid: number }) {
+    super('账号已封禁')
+    this.ban = { until: row.until, reason: row.reason }
+    this.uid = row.uid
+  }
+}
+export function banNotice(session: string) {
+  return db
+    .prepare(
+      "SELECT banned_until AS until,ban_reason AS reason FROM ban_notices JOIN users USING(uid) WHERE digest=? AND expires>unixepoch() AND status='frozen' AND (banned_until=0 OR banned_until>unixepoch())",
+    )
+    .get(hash(session))
+}
 export function revokeSessions(uid: number) {
+  db.prepare(
+    "INSERT OR REPLACE INTO ban_notices SELECT digest,uid,expires FROM sessions JOIN users USING(uid) WHERE uid=? AND status='frozen'",
+  ).run(uid)
   db.prepare('DELETE FROM sessions WHERE uid=?').run(uid)
 }
 export function expireBans() {
   db.prepare(
-    `UPDATE users SET status='active', banned_until=0, rev=rev+1
+    `UPDATE users SET status='active', banned_until=0, ban_reason='', rev=rev+1
      WHERE status='frozen' AND banned_until>0 AND banned_until<=unixepoch()`,
   ).run()
 }
 export function accountOpen(uid: number) {
   expireBans()
-  const row = db.prepare('SELECT status FROM users WHERE uid=?').get(uid) as { status: string } | undefined
-  if (row?.status === 'frozen') throw Error('账号已封禁')
+  const row = db
+    .prepare('SELECT uid,status,banned_until AS until,ban_reason AS reason FROM users WHERE uid=?')
+    .get(uid) as { uid: number; status: string; until: number; reason: string } | undefined
+  if (row?.status === 'frozen') throw new BanError(row)
 }
 export function login(provider: string, subject: string, username: string, previous: string) {
   return createSession(previous, () =>
     db
       .prepare(
         `INSERT INTO users(provider,subject,username) VALUES(?,?,?)
-    ON CONFLICT(provider,subject) DO UPDATE SET last_login=unixepoch(), username=excluded.username
+    ON CONFLICT(provider,subject) DO UPDATE SET last_login=unixepoch()
     RETURNING uid`,
       )
       .get(provider, subject, username),
@@ -185,15 +211,15 @@ function createSession(
 export function current(session: string) {
   return db
     .prepare(
-      `SELECT uid, username, provider, score, wins, total_matches AS totalMatches,
+      `SELECT uid, username, avatar, provider, score, wins, total_matches AS totalMatches,
     deck_count AS deckCount, expires FROM sessions JOIN users USING(uid)
-    WHERE digest=? AND expires>unixepoch()`,
+    WHERE digest=? AND expires>unixepoch() AND status='active'`,
     )
     .get(hash(session)) as import('@rfy/contracts').Player | undefined
 }
 function purge() {
   db.exec(
-    'DELETE FROM pending WHERE expires<=unixepoch(); DELETE FROM sessions WHERE expires<=unixepoch()',
+    'DELETE FROM ban_notices WHERE expires<=unixepoch(); DELETE FROM pending WHERE expires<=unixepoch(); DELETE FROM sessions WHERE expires<=unixepoch()',
   )
 }
 purge()

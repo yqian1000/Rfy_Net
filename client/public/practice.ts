@@ -597,7 +597,7 @@ export async function practice(
       if (payment) controls = payment.pa ? '选择 3 张竖置伙伴后确认攻击' : '金色为已选费用 · 点选可替换或取消'
       if (g.actor === 1) controls = '等待对手操作…'
       if (g.result)
-        controls = `<h2>${g.result.winner < 0 ? '未计胜负' : g.result.winner === 0 ? '胜利' : '败北'} · ${g.result.winner < 0 ? '' : g.result.winner === 0 ? '对方' : '我方'}${g.result.reason}</h2><button data-go="rooms">返回房间大厅</button>`
+        controls = '对局结束'
     }
     const opponent = g.players[1]
     inspected ??= starters[0] || p.entry || (p.hand as Card[])[0]
@@ -637,7 +637,11 @@ export async function practice(
     patchChildren(page, template.content)
     if (hoverKey !== null && busy) show(visible.get(hoverKey!))
     if (g.kind === 'activate') page.querySelector<HTMLElement>('.chronicle')!.scrollTop = 0
-    if (!playing && !minimized && modalChoice()) showCandidates()
+    if (!playing && g.result) {
+      page.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close())
+      page.dispatchEvent(new Event('match-finished'))
+    }
+    else if (!playing && !minimized && modalChoice()) showCandidates()
     // Set layout variables through CSSOM, including after a keyed DOM patch.
     for (const row of page.querySelectorAll<HTMLElement>('.reRow,.energyLane')) {
       row.style.setProperty('--gaps', String(Math.max(1, row.children.length - 1)))

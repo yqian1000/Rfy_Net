@@ -1,7 +1,9 @@
 import './runtime-log.ts'
 import { attachRooms, rooms } from './rooms.ts'
 import { createServer } from 'node:http'
-import { decks } from './decks.ts'
+import { nickname } from './profile.ts'
+import { BanError, banNotice, hash, db } from './store.ts'
+import { decks, readBody } from './decks.ts'
 import { admin, adminConfigUsed, adminEnabled } from './admin.ts'
 import { emailAuth } from './email.ts'
 import { current, demo, lifetime, login, logout, token } from './store.ts'
@@ -133,15 +135,42 @@ const server = createServer(async (req, res) => {
     )
     const session = cookies[prefix + 'session'] || ''
     if (/^\/api\/admin(\/|$)/.test(pathname))
-      return await admin(req, new URL(req.url!, origin), cookies[prefix + 'admin'] || '', json, setCookie)
+      return await admin(
+        req,
+        new URL(req.url!, origin),
+        cookies[prefix + 'admin'] || '',
+        json,
+        setCookie,
+      )
     if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname))
       return await rooms(req, new URL(req.url!, origin), session, json)
     if (/^\/api\/(series|cards|attributes|decks)(\/|$)/.test(pathname))
       return await decks(req, new URL(req.url!, origin), current(session)?.uid, json)
+    if (req.method === 'PUT' && pathname === '/api/profile') {
+      if (!current(session)) return json(401, { error: '请重新登录' })
+      const data = (await readBody(req)) as Record<string, unknown> | null
+      const name = nickname(data?.username)
+      const avatar = data?.avatar
+      if (!name) return json(400, { error: '昵称含敏感词或格式不符，请换一个昵称。' })
+      if (
+        typeof avatar !== 'string' ||
+        !['', '🐱', '🐶', '🐰', '🦊', '🐼', '🐧', '🐯', '🐸'].includes(avatar)
+      )
+        return json(400, { error: '请选择有效头像' })
+      const user = current(session)
+      if (!user) return json(401, { error: '请重新登录' })
+      db.prepare('UPDATE users SET username=?, avatar=?, rev=rev+1 WHERE uid=?').run(
+        name,
+        avatar,
+        user.uid,
+      )
+      return json(200, { ok: true })
+    }
     if (get && pathname === '/api/auth/me') {
       const user = current(session) ?? null
-      if (session && !user) setCookie('session', '', 0)
-      return json(200, { user, providers, expired: !!session && !user })
+      const ban = !user && session ? banNotice(session) : undefined
+      if (session && !user && !ban) setCookie('session', '', 0)
+      return json(200, { user, providers, ban, expired: !!session && !user })
     }
     if (req.method === 'DELETE' && pathname === '/api/auth/session') {
       logout(session)
@@ -156,7 +185,7 @@ const server = createServer(async (req, res) => {
       attempts.set(key, count)
       if (count > 20) return json(429, { error: 'busy' })
       const result = await emailAuth(req, pathname === '/api/auth/register', session)
-      if (result.error) return json(result.status, { error: result.error })
+      if (result.error) return json(result.status, { error: result.error, ban: result.ban })
       setCookie('session', result.session!, lifetime)
       return json(200, { ok: true })
     }
@@ -170,7 +199,7 @@ const server = createServer(async (req, res) => {
       try {
         setCookie('session', login('local', 'demo', '体验玩家', session)!, lifetime)
       } catch (error) {
-        if (error instanceof Error && error.message === '账号已封禁') return json(403, { error: 'banned' })
+        if (error instanceof BanError) return json(403, { error: 'banned', ban: error.ban })
         throw error
       }
       return json(200, { location: webOrigin + '/' })
@@ -197,9 +226,18 @@ const server = createServer(async (req, res) => {
       if (result.error) return redirect('/?error=' + result.error)
       setCookie('flow', '', 0)
       try {
-        setCookie('session', login(name, result.subject!, result.username, session)!, lifetime)
+        setCookie(
+          'session',
+          login(name, result.subject!, nickname(result.username) ?? '玩家', session)!,
+          lifetime,
+        )
       } catch (error) {
-        if (error instanceof Error && error.message === '账号已封禁') return redirect('/?error=banned')
+        if (error instanceof BanError) {
+          const notice = token()
+          db.prepare('INSERT INTO ban_notices VALUES(?,?,unixepoch()+120)').run(hash(notice), error.uid)
+          setCookie('session', notice, 120)
+          return redirect('/?error=banned')
+        }
         throw error
       }
       return redirect('/')

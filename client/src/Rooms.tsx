@@ -7,11 +7,11 @@ import { practice } from '../public/practice.ts'
 import { Icon } from './visuals.tsx'
 
 type Props = {
-  route: 'rooms' | 'room' | 'create' | 'history'
+  route: 'private' | 'join' | 'rooms' | 'room' | 'create' | 'history'
   code?: string
   open: (code: string) => void
 }
-import type {Game} from '../public/board.ts'
+import type { Game } from '../public/board.ts'
 type State = { table: TableInfo; game: Game | null; seat: number; requestId?: string }
 type Stored = Deck & { id: number; errors: string[] }
 const message = (e: unknown) => (e instanceof Error ? e.message : '连接失败')
@@ -64,7 +64,7 @@ function Lobby({ open }: Pick<Props, 'open'>) {
   }
   return (
     <section className="shelf roomPage">
-      <Heading title="房间大厅" back="home" />
+      <Heading title="房间大厅" back="competition" />
       <div className="roomTools">
         <form onSubmit={join}>
           <input
@@ -121,7 +121,7 @@ function Lobby({ open }: Pick<Props, 'open'>) {
     </section>
   )
 }
-function Create({ open }: Pick<Props, 'open'>) {
+function Create({ open, locked = false }: Pick<Props, 'open'> & { locked?: boolean }) {
   const [cpu, choose] = useState(false),
     [busy, pending] = useState(false),
     [error, fail] = useState('')
@@ -133,7 +133,7 @@ function Create({ open }: Pick<Props, 'open'>) {
       const table: TableInfo = await request('rooms', 'POST', {
         name: data.get('name'),
         mode: cpu ? 'cpu' : 'duel',
-        private: data.has('private'),
+        private: locked || data.has('private'),
       })
       open(table.code)
     } catch (e) {
@@ -143,24 +143,26 @@ function Create({ open }: Pick<Props, 'open'>) {
   }
   return (
     <section className="shelf roomPage narrow">
-      <Heading title="创建房间" />
+      <Heading title={locked ? '私密房间' : '创建房间'} back={locked ? 'competition' : 'rooms'} />
       <form className="roomBox roomForm" onSubmit={create}>
         <label>
           房间名称
           <input name="name" required maxLength={32} defaultValue="一起对战吧" />
         </label>
-        <div className="roomModes">
-          {['双人对战', '单机测试'].map((s, i) => (
-            <button key={s} type="button" aria-pressed={cpu === !!i} onClick={() => choose(!!i)}>
-              {s}
-            </button>
-          ))}
-        </div>
+        {!locked && (
+          <div className="roomModes">
+            {['双人对战', '单机测试'].map((s, i) => (
+              <button key={s} type="button" aria-pressed={cpu === !!i} onClick={() => choose(!!i)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
         {cpu ? (
           <p>仅自己可见。电脑使用相同卡组，双方独立洗牌。离开后可在大厅续局。</p>
         ) : (
           <label className="roomCheck">
-            <input name="private" type="checkbox" />
+            <input name="private" type="checkbox" defaultChecked={locked} disabled={locked} />
             仅通过房间号或链接加入
           </label>
         )}
@@ -178,6 +180,13 @@ function Board({ state, send }: { state: State; send: Send }) {
   const host = useRef<HTMLDivElement>(null)
   const update = useRef<(g: Game) => void>(null)
   const first = useRef(state.game!)
+  const [finished, finish] = useState(false)
+  useLayoutEffect(() => {
+    const node = host.current!
+    const done = () => finish(true)
+    node.addEventListener('match-finished', done)
+    return () => node.removeEventListener('match-finished', done)
+  }, [])
   useLayoutEffect(() => {
     let live = true,
       dispose: (() => void) | undefined
@@ -205,9 +214,103 @@ function Board({ state, send }: { state: State; send: Send }) {
     }
   }, [])
   useEffect(() => {
-    if (state.game && !state.requestId) update.current?.(state.game)
+    if (state.game && (!state.requestId || state.table.phase === 'closed')) update.current?.(state.game)
   }, [state])
-  return <div ref={host} className="practice" />
+  return (
+    <>
+      <div ref={host} className="practice" />
+      {finished && state.game?.result && <MatchResult state={state} send={send} />}
+    </>
+  )
+}
+function MatchResult({ state, send }: { state: State; send: Send }) {
+  const { table, seat } = state,
+    game = state.game!,
+    { winner, reason } = game.result!
+  const [error, fail] = useState(''),
+    [busy, pending] = useState(false)
+  const win = winner === 0,
+    draw = winner < 0
+  const me = table.seats[seat],
+    other = table.seats[1 - seat]
+  const available = table.phase === 'finished' && !draw && (table.mode === 'cpu' || other?.online)
+  const detail = draw ? reason : (win ? '对手' : '我方') + (reason === '断线超时' ? '掉线超时' : reason)
+  async function vote(op: 'rematch' | 'decline') {
+    pending(true)
+    fail('')
+    try {
+      await send({ op, matchId: game.id })
+    } catch (e) {
+      fail(message(e))
+    } finally {
+      pending(false)
+    }
+  }
+  const modal = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const node = modal.current!
+    node.showModal()
+    return () => node.close()
+  }, [])
+  return (
+    <dialog
+      ref={modal}
+      onCancel={(e) => e.preventDefault()}
+      className="outcome"
+      role="dialog"
+      aria-modal="true"
+      aria-label="对局结果"
+    >
+      <div className={'goTitle ' + (win ? 'won' : 'lost')}>
+        <strong>
+          {draw ? (
+            'No Contest'
+          ) : (
+            <>
+              You <em>{win ? 'Win' : 'Lose'}</em>
+            </>
+          )}
+        </strong>
+      </div>
+      <div className="resultBody">
+        <h2>
+          {draw ? '未计胜负' : win ? '胜利' : '败北'} · {detail}
+        </h2>
+        {game.players.map((p, i) => (
+          <p key={i}>
+            {i ? '对手' : '我方'}　退场区 {p.retire.length} 张　卡组剩余 {p.deck} 张
+          </p>
+        ))}
+        <div role="status">
+          {error ||
+            (me.rematch
+              ? '等待对手同意…'
+              : other?.rematch
+                ? '对手邀请你使用原卡组再来一局'
+                : table.phase === 'closed'
+                  ? '房间已关闭'
+                  : other && !other.online
+                    ? '对手已离开'
+                    : '')}
+        </div>
+        <div className="resultActions">
+          <button data-go="rooms" autoFocus>
+            返回大厅
+          </button>
+          {available && !me.rematch && (
+            <button className="primary" disabled={busy} onClick={() => vote('rematch')}>
+              {other?.rematch ? '同意再来一局' : '再来一局'}
+            </button>
+          )}
+          {available && (me.rematch || other?.rematch) && (
+            <button disabled={busy} onClick={() => vote('decline')}>
+              {me.rematch ? '取消邀请' : '拒绝'}
+            </button>
+          )}
+        </div>
+      </div>
+    </dialog>
+  )
 }
 function Table({ code }: { code: string }) {
   const [state, receive] = useState<State>(),
@@ -270,6 +373,10 @@ function Table({ code }: { code: string }) {
         channel.onLeave((code) => {
           if (!live) return
           reset()
+          if (code === 4003) {
+            location.reload()
+            return
+          }
           if (code === 4001) {
             notify('此账号已在其他页面进入房间')
             return
@@ -315,7 +422,21 @@ function Table({ code }: { code: string }) {
       pending(false)
     }
   }
-  if (notice || !state || state.table.phase === 'closed')
+  useEffect(() => {
+    if (notice || !state?.game || state.table.phase !== 'playing') return
+    const matchId = state.game.id
+    function leave(event: MouseEvent) {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-go]')) return
+      event.stopPropagation()
+      event.preventDefault()
+      if (confirm('离开房间将立即判负并关闭房间，确认离开？')) {
+        transport.current?.({ op: 'leave', matchId }).catch((e) => tip(message(e)))
+      }
+    }
+    document.addEventListener('click', leave, true)
+    return () => document.removeEventListener('click', leave, true)
+  }, [notice, state?.game?.id, state?.table.phase])
+  if (notice || !state || (state.table.phase === 'closed' && !state.game?.result))
     return (
       <section className="shelf roomPage narrow">
         <Heading title="对战房间" />
@@ -327,6 +448,7 @@ function Table({ code }: { code: string }) {
       </section>
     )
   const { table, seat, game } = state
+  const unsupported = decks.find((deck) => deck.id === selected)?.unsupportedEffects ?? []
   const self = table.seats[seat]
   const cpu = table.mode === 'cpu'
   if (game)
@@ -372,7 +494,6 @@ function Table({ code }: { code: string }) {
                 {i === 0 ? '房主' : cpu ? '电脑' : '对手'}
                 {i === seat ? ' · 我' : ''}
               </small>
-  const unsupported = decks.find((deck) => deck.id === selected)?.unsupportedEffects ?? []
               <h2>{table.seats[i]?.name || (cpu ? '电脑玩家' : '等待加入')}</h2>
               <span>
                 {cpu && i
@@ -410,7 +531,10 @@ function Table({ code }: { code: string }) {
             <p style={{ overflowWrap: 'anywhere' }}>{unsupported.join('、')}</p>
           </details>
         )}
-        <p>双方主卡均为 VA 时启用卡效，否则整局关闭所有卡效。{!cpu && '双方准备后开始，掉线保留座位 90 秒。'}</p>
+        <p>
+          双方主卡均为 VA 时启用卡效，否则整局关闭所有卡效。
+          {!cpu && '双方准备后开始，掉线保留座位 90 秒。'}
+        </p>
         {error && <p role="alert">{error}</p>}
         {selected ? (
           <button
@@ -505,8 +629,38 @@ function History() {
   )
 }
 export function Rooms({ route, open, code }: Props) {
+  if (route === 'join') return <Join open={open} />
+  if (route === 'private') return <Create open={open} locked />
   if (route === 'create') return <Create open={open} />
   if (route === 'history') return <History />
   if (route === 'room' && code) return <Table code={code} />
   return <Lobby open={open} />
+}
+
+function Join({ open }: Pick<Props, 'open'>) {
+  const [error, fail] = useState('')
+  return (
+    <section className="shelf roomPage narrow">
+      <Heading title="对局接入" back="competition" />
+      <form
+        className="roomBox roomForm"
+        onSubmit={(e) => {
+          e.preventDefault()
+          let code = String(new FormData(e.currentTarget).get('code')).trim()
+          try {
+            code = new URL(code).searchParams.get('room') || code
+          } catch {}
+          if (/^[a-f0-9]{12}$/i.test(code)) open(code.toUpperCase())
+          else fail('请输入 12 位房间号或有效的邀请链接。')
+        }}
+      >
+        <label>
+          房间号或邀请链接
+          <input name="code" required />
+        </label>
+        <button className="primary">加入房间</button>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </section>
+  )
 }
