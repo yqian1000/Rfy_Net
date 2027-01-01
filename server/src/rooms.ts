@@ -171,6 +171,7 @@ function handle(r: Table, user: Player, m: RoomMessage) {
       id: a.id,
       version: a.version,
       index: a.index,
+      loopCount: a.loopCount,
       selection: a.selection,
       payment: a.payment,
       concede: a.concede === true,

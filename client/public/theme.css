@@ -370,3 +370,26 @@ body:has(.loginScreen){padding:0;display:block}
 .targetCards .face[aria-pressed=true]{outline:3px solid #ed2466;outline-offset:-3px}
 
 #board #Character:has(>.tile:nth-child(43)){overflow-y:auto}
+
+.pileBox .abilityButtons input[inputmode="numeric"] {
+  width: 6em;
+  text-align: center;
+  border: 2px solid #3186c5;
+  border-radius: 2em;
+  padding: .5em;
+  font: inherit;
+}
+.pileBox .pendingOrder { display:grid; max-height:60vh; overflow:auto; }
+.pileBox .pendingOrder button { white-space:normal; height:auto; padding: .7em 1em; text-align:left; }
+.pileBox [data-order]::after {
+  content: attr(data-order);
+  position:absolute;
+  inset:4px 4px auto auto;
+  color:white;
+  background:#d71658;
+  border-radius:50%;
+  width:1.6em;
+  line-height:1.6em;
+  font-weight:800;
+  z-index:3;
+}

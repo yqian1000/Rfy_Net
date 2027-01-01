@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 拆分卡片能力、判断对象和结算依赖 | [卡文拆分规范与实例](features/effects/effect-parsing.md) | [效果文本解析 Skill](../.agents/skills/rfy-effect-parser/SKILL.md) |
 | 查 DJ 卡效自动化 | [DJ 逐卡清单与已确认逻辑](features/effects/dj-review.md) | 按实体、印刷号及 QA 核查 |
+| 查 TH 卡文与裁定 | [TH 符号修正与已确认逻辑](features/effects/th-review.md) | [逐卡原文与处理](features/effects/th-sources.md) · 已接入，含 ReCombo 判定示例 |
 | 制作卡效脚本或接入整个系列 | [卡牌效果自动化流程](features/effects/automation-workflow.md) | [脚本制作 Skill](../.agents/skills/rfy-effect-automation/SKILL.md) · [Cursor 与 Codex 调用](features/effects/effect-parsing.md#调用项目技能) |
 | 查全卡池效果或安排引擎开发 | [引擎 TODO](features/effects/engine-todo.md) · [模板与操作统计](features/effects/effect-summary.md) | [逐卡明细](features/effects/effect-map.jsonl) · `npm run effects:audit` |
 | 启动和发布 | [项目说明](../README.md) | [客户端资源](../client/README.md) · [服务端配置](../server/README.md) |

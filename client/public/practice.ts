@@ -103,7 +103,10 @@ export async function practice(
   const batch = new Set<number>()
   let minimized = false,
     fieldIndex: number | null = null
-  const modalChoice = () => pendingAbility() || cardChoices().length > 0
+  const declaration = () => g.prompt === '宣言数字（1～9）'
+  const ordering = () => g.prompt === '选择先结算的能力'
+  const modalChoice = () =>
+    !!g.actions[0]?.loopMax || declaration() || ordering() || pendingAbility() || cardChoices().length > 0
   function targetBar() {
     const chosen = g.actions[fieldIndex ?? -1]?.candidate
     const skip = g.actions.findIndex((a) => a.kind === 'answer' && a.label === '跳过')
@@ -467,6 +470,62 @@ export async function practice(
     box.showModal()
   }
   function showCandidates() {
+    const max = g.actions[0]?.loopMax
+    if (max) {
+      const box = page.querySelector<HTMLDialogElement>('.pileBox')!
+      const proposing = g.prompt === '声明复制循环次数'
+      box.setAttribute('aria-label', g.prompt!)
+      box.oncancel = (e) => e.preventDefault()
+      box.innerHTML =
+        '<div class="effectHeader"><h2>' +
+        esc(g.prompt!) +
+        '</h2></div>' +
+        '<form class="abilityButtons"><input aria-label="循环次数" type="number" inputmode="numeric" step="1" min="' +
+        (proposing ? 1 : 0) +
+        '" max="' +
+        max +
+        '" value="' +
+        (proposing ? 1 : max) +
+        '" required autofocus><button type="submit" class="primary">' +
+        (proposing ? '确认次数' : '同意或按输入次数中断') +
+        '</button></form>'
+      box.querySelector('form')!.onsubmit = (e) => {
+        e.preventDefault()
+        const loopCount = box.querySelector('input')!.valueAsNumber
+        if (!busy && active() && Number.isSafeInteger(loopCount)) {
+          box.close()
+          void send({ id: g.id, version: g.version, index: 0, loopCount })
+        }
+      }
+      box.showModal()
+      return
+    }
+    if (declaration() || ordering()) {
+      const dialog = page.querySelector<HTMLDialogElement>('.pileBox')!
+      dialog.setAttribute('aria-label', g.prompt!)
+      dialog.oncancel = (e) => e.preventDefault()
+      dialog.innerHTML =
+        '<div class="effectHeader"><h2>' +
+        esc(g.prompt!) +
+        '</h2></div>' +
+        (declaration()
+          ? '<form class="abilityButtons"><input aria-label="宣言数字" type="text" inputmode="numeric" pattern="[1-9]" maxlength="1" required placeholder="1～9" autofocus><button type="submit" class="primary">确认宣言</button></form>'
+          : '<div class="abilityButtons pendingOrder">' +
+            g.actions
+              .map((a, i) => '<button data-action="' + i + '">' + esc(a.label) + '</button>')
+              .join('') +
+            '</div>')
+      const form = dialog.querySelector('form')
+      if (form)
+        form.onsubmit = (event) => {
+          event.preventDefault()
+          const value = form.querySelector('input')!.value
+          const index = g.actions.findIndex((a) => a.kind === 'answer' && a.label === value)
+          if (/^[1-9]$/.test(value) && index >= 0) chooseAction(index)
+        }
+      dialog.showModal()
+      return
+    }
     const info = pendingAbility()
     if (info) return showAbility(info)
     const box = page.querySelector<HTMLDialogElement>('.pileBox')!
@@ -802,6 +861,11 @@ export async function practice(
       if (!batch.delete(i) && batch.size < g.actions[i].batch!) batch.add(i)
       const dialog = page.querySelector<HTMLDialogElement>('.pileBox')!
       b!.setAttribute('aria-pressed', String(batch.has(i)))
+      dialog.querySelectorAll<HTMLElement>('[data-batch]').forEach((el) => {
+        const n = [...batch].indexOf(Number(el.dataset.batch))
+        if (n < 0) delete el.dataset.order
+        else el.dataset.order = String(n + 1)
+      })
       const confirm = dialog.querySelector<HTMLButtonElement>('[data-batchconfirm]')!
       const count = g.actions[i].batch!
       confirm.disabled = !batch.size || (!!g.actions[i].exact && batch.size !== count)

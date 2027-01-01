@@ -9,7 +9,10 @@ export const finished = Symbol()
 export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit) {
   const base = g.pending?.base ?? structuredClone(g),
     answers = g.pending
-      ? [...g.pending.answers, action.selection ?? (action.cost ? paid.map((x) => x.key) : action.index!)]
+      ? [
+          ...g.pending.answers,
+          action.loopCount ?? action.selection ?? (action.cost ? paid.map((x) => x.key) : action.index!),
+        ]
       : []
   const a = g.pending?.a ?? action,
     keys = g.pending?.keys ?? paid.map((c) => c.key)
@@ -50,6 +53,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     batch?: { count: number; items: T[]; exact: boolean },
     energyCost?: number,
     force = false,
+    loopMax?: number,
   ): T | undefined {
     if (!options.length) return
     if (
@@ -84,7 +88,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
         const field = s.players.some((u) => u.entry === x || u.members.includes(x))
         return {
           key: x.key,
-          id: x.id,
+          id: x.mask && x.id.startsWith('TH/') ? '' : x.id,
           name: x.name,
           type: x.type,
           rest: field ? !!x.rest : undefined,
@@ -97,6 +101,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
         a,
         keys,
         answers,
+        loopMax,
         batch: batch?.count,
         exact: batch?.exact,
         energyCost,
@@ -114,6 +119,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     }
 
     const answer = answers[cursor++]
+    if (loopMax !== undefined) return String(answer) as T
     if (Array.isArray(answer) && batch) batch.items.push(...answer.map((i) => options[i]))
     if (energyCost && answer === 0)
       for (const card of p.energy.filter((x) => !x.rest).slice(0, energyCost)) card.rest = true
@@ -346,8 +352,10 @@ export interface Context
   optionalSlot: (empty: boolean, rest?: boolean) => void
   hasSpark: (card: Piece) => boolean
   sparkKeys: (original: Piece) => string[]
-  enqueueSpark: (p: Side, c: Piece, original?: Piece, key?: string) => void
+  enqueueSpark: (p: Side, c: Piece, original?: Piece, key?: string, repeat?: number) => void
   millTop: () => void
+  discardBoard?: (p: Side, cards: Piece[]) => void
+  maskOnArrival?: (x: Piece, apply: () => void) => void
   exchangeMembers: (pairs: { old: Piece; next: Piece; slot: number }[], rest: boolean) => void
   mode?: string
   modes: string[]
@@ -364,6 +372,8 @@ type Hooks = Pick<
   | 'move'
   | 'place'
   | 'remove'
+  | 'discardBoard'
+  | 'maskOnArrival'
   | 'exchangeMembers'
   | 'targets'
   | 'yes'
@@ -503,6 +513,8 @@ export function createContext(
     revive,
     pay,
     reveal,
+    discardBoard: hooks.discardBoard,
+    maskOnArrival: hooks.maskOnArrival,
     exchangeMembers: hooks.exchangeMembers,
     millTop() {
       const x = top(s, p)
@@ -561,6 +573,7 @@ export function emitActivation(frame: Session['frame'], p: Side, c: Piece, origi
 }
 
 interface Activation {
+  notified?: boolean
   direct?: boolean
   once: boolean
   manual: boolean
@@ -592,7 +605,7 @@ export function resolveAbility(
 
   const start = () => {
     if (once) c.used = s.turn
-    emitActivation(frame, p, c, original, line)
+    if (!definition.notified) emitActivation(frame, p, c, original, line)
     log(p, '发动 · ' + c.name)
   }
   const run = () => programs.resolve(k, createContext(session, hooks, p, c, k, reference, mode, modes))

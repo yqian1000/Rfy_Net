@@ -1,4 +1,4 @@
-import { djBook } from './dj-catalog.ts'
+import { sharedBook } from './dj-catalog.ts'
 import { readFileSync } from 'node:fs'
 export interface Print extends Omit<import('./game.ts').Definition, 'id'> {
   cardNumber: string
@@ -21,4 +21,4 @@ export const id = (c?: { id: string; mask?: unknown } | null) =>
     : ''
 
 export const supportsEffects = (card: { id: string; type: string }) =>
-  card.type === 'Partner' || isVA(card) || djBook.has(card.id)
+  card.type === 'Partner' || isVA(card) || sharedBook.has(card.id)

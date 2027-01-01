@@ -4,6 +4,8 @@
 
 ## 自动化
 
+- TH 修改运行 `node --test server/test/th.test.ts`。对照[TH 裁定及回归](features/effects/th-review.md)核对里侧移区、重置、独立 Spark、同格动画、额外费用和组合条件。界面运行 `node tools/va-browser.ts` 检查宣言输入框，构建和全量测试覆盖旧系列。
+
 使用 Node.js 24，首次安装在根目录执行 `npm ci`。下表列出按变更选择的入口。根测试包含客户端、服务端、跨端用例和卡池快照校验，浏览器用例单独执行。
 
 | 改动 | 根目录命令 | 重点 |

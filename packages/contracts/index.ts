@@ -85,6 +85,7 @@ export interface RoomAction {
   id: string
   version: number
   index?: number
+  loopCount?: number
   selection?: number[]
   payment?: number[]
   concede?: boolean

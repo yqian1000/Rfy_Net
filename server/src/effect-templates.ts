@@ -308,7 +308,7 @@ export interface Binding {
 export type Book = ReadonlyMap<string, Binding>
 export const unbound: Book = new Map()
 export function binding(book: Book, c: Maybe) {
-  return c && !c.mask ? book.get(c.id) : undefined
+  return c && !c.mask && !c.thBlank ? book.get(c.id) : undefined
 }
 // The original ability supplies the restrictions. Each candidate supplies its own traits.
 export function eligibility(book: Book, original: Piece, key: string): Eligible {

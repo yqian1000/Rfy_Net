@@ -16,6 +16,7 @@ export type Command = {
   id: string
   version: number
   index?: number
+  loopCount?: number
   selection?: number[]
   payment?: number[]
   concede?: boolean
@@ -143,7 +144,7 @@ export function advance(input: Game, seat: number, command: Command, computer: b
               : { winner: -1, reason: '双方离线，未计胜负' }
       g.events.push({ turn: g.turn, seat: who, text: g.result.reason })
     } else if (c.concede === true) concede(g, who, c.version)
-    else act(g, who, c.version, c.index!, emit, c.payment, c.selection)
+    else act(g, who, c.version, c.index!, emit, c.payment, c.selection, c.loopCount)
     // A restored pending VA snapshot can predate the room identity.
     g.id = input.id
     steps.push(step)

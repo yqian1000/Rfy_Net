@@ -153,3 +153,7 @@ Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket �
 ## M5 卡效范围
 
 GET /api/decks 在本人每副卡组上返回 unsupportedEffects（不支持的主卡印刷号数组）。准备页可展开查看，不向对方广播。列表和开局共用 va-catalog.ts 的 supportsEffects，伙伴不参与判断。任一方含未覆盖主卡时整局采用基础模式，旧档保留原 va 标志。[模板映射](features/effects/va-index.md)。
+
+## TH 对战选择与恢复
+
+TH 复用房间 action。数字宣言的输入框将 1～9 映射到已有答案下标 0～8。仅复制循环的待机行动携带可选上限 `loopMax`，客户端经 `RoomAction.loopCount` 提交安全整数。声明至少一次，对方可输入零至声明值。服务端校验后记录为当前命令答案，按原顺序恢复。旧命令无此字段。详见 [TH 裁定](features/effects/th-review.md)。

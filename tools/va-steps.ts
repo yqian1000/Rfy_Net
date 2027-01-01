@@ -34,7 +34,10 @@ try {
   const state = await api({})
   let dispose: (() => void) | undefined,
     generation = 0
-  const mount = async (saved: Game, request: (data: { index?: number }) => Game | Promise<Game>) => {
+  const mount = async (
+    saved: Game,
+    request: (data: { index?: number; loopCount?: number }) => Game | Promise<Game>,
+  ) => {
     const token = ++generation
     dispose?.()
     page.replaceChildren()
@@ -287,6 +290,44 @@ try {
           )
       }
     }
+    const declaration = {
+      ...state,
+      frames: [],
+      actor: 0,
+      prompt: '宣言数字（1～9）',
+      actions: Array.from({ length: 9 }, (_, index) => ({ kind: 'answer', index, label: String(index + 1) })),
+    }
+    let sent: number | undefined
+    await mount(declaration, async ({ index }) => {
+      sent = index
+      return state
+    })
+    const input = page.querySelector<HTMLInputElement>('.pileBox[open] input[inputmode=numeric]')!
+    if (!input) throw Error('Missing TH declaration input')
+    input.value = '0'
+    if (input.checkValidity()) throw Error('Invalid declaration accepted')
+    input.value = '7'
+    await click('.pileBox[open] button[type=submit]')
+    if (sent !== 6) throw Error('Incorrect TH declaration ' + sent)
+    let repeat: number | undefined
+    await mount(
+      {
+        ...declaration,
+        prompt: '同意 5 次或指定提前中断次数',
+        actions: [{ kind: 'answer', index: 0, label: '循环次数', loopMax: 5 }],
+      },
+      async (data) => {
+        repeat = data.loopCount
+        return state
+      },
+    )
+    const count = page.querySelector<HTMLInputElement>('.pileBox[open] input[aria-label=循环次数]')!
+    if (count.value !== '5') throw Error('Missing proposed count')
+    count.value = '6'
+    if (count.checkValidity()) throw Error('Invalid loop count accepted')
+    count.value = '2'
+    await click('.pileBox[open] button[type=submit]')
+    if (repeat !== 2) throw Error('Incorrect interruption count')
     await report('PASS')
   }
 } catch (e) {

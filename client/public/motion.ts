@@ -825,6 +825,7 @@ export async function playFrames(
         : null,
     ])
     if (!active()) return
+    if(frame.kind==='placementPause'&&!reduced.matches)await wait(200)
     if (frame.kind === 'activate') await activateCard(page, board, frame.target)
     if (frame.kind === 'cancelled') await cancelledCard(board, frame.target, art)
     if (attacking) await strike(board, frame, frames[i + 1]?.kind === 'retire', before)

@@ -1,3 +1,4 @@
+import { thCostAvailable, thAura, resolveTH } from './th-effects.ts'
 import { EffectRegistry, type Context, type Maybe } from './effect-engine.ts'
 import { board, ch, energy, mem, named, re } from './effect-selectors.ts'
 import { djEvents, djGroup, djGrowth, djHas, djRules, type DJRule } from './dj-catalog.ts'
@@ -8,7 +9,8 @@ const freePartners = (p: Side) => partners(p).filter((x) => !x.rest)
 const rested = (p: Side) => partners(p).filter((x) => x.rest).length
 const vacancy = (p: Side) => mem(p).length < 3
 export function djValid(p: Side, r: DJRule) {
-  if (r.combo !== undefined && !p.rebirth.some((x) => !r.combo || named(x, r.combo))) return false
+  if (r.combo !== undefined && !p.rebirth.some((x) => x.thCombo || !r.combo || named(x, r.combo)))
+    return false
   const group = r.levelGroup
   return (
     !r.level ||
@@ -30,11 +32,12 @@ export function djLocked(d: Side) {
 }
 export function djActions(g: Game, p: Side): Action[] {
   const out: Action[] = []
-  for (const zone of ['members', 'entry', 'waiting', 'hand'] as const) {
+  for (const zone of ['members', 'entry', 'waiting', 'hand', 'retire'] as const) {
     for (const c of [p[zone]].flat()) {
       if (!c) continue
       for (const r of djEvents(c, 'skill')) {
         const tag = {
+          retire: 'リタイア',
           members: 'メンバー',
           entry: 'エントリー',
           waiting: '控え室',
@@ -47,6 +50,8 @@ export function djActions(g: Game, p: Side): Action[] {
           r.cost > p.energy.filter((x) => !x.rest).length
         )
           continue
+        if (r.key.includes('/TH/') && g.phase !== 'main') continue
+        if (!thCostAvailable(p, c, r)) continue
         const n =
           r.op === 'partnerRemove'
             ? 2
@@ -85,11 +90,13 @@ export function djAuras(g: Game, p: Side) {
     for (const r of djEvents(source, 'aura')) {
       if (!djValid(p, r)) continue
       if (
-        r.line.startsWith('【永】【エントリー】')
+        r.op === 'handArrival'
           ? source !== e
-          : r.line.startsWith('【永】【メンバー】')
-            ? !p.members.includes(source)
-            : !p.rebirth.includes(source)
+          : r.line.startsWith('【永】【エントリー】')
+            ? source !== e
+            : r.line.startsWith('【永】【メンバー】')
+              ? !p.members.includes(source)
+              : !p.rebirth.includes(source)
       )
         continue
       const add = (attack = 0, defense = 0) => out.push({ source, aura: { attack, defense } })
@@ -127,7 +134,7 @@ export function djAuras(g: Game, p: Side) {
           if (rested(p) >= 3) add(2)
           break
         case 'restMembers':
-          if (mem(p).filter((m) => m.rest).length >= 3) add(1, 1)
+          if (mem(p).filter((m) => m.rest && !m.thIgnore).length >= 3) add(1, 1)
           break
         case 'firstThree':
         case 'firstOne':
@@ -144,6 +151,10 @@ export function djAuras(g: Game, p: Side) {
           add()
           break
         default:
+          if (r.key.startsWith('dj/TH/')) {
+            thAura(g, p, r, add)
+            break
+          }
           throw Error('Unknown DJ aura ' + r.op)
       }
     }
@@ -152,6 +163,11 @@ export function djAuras(g: Game, p: Side) {
 }
 export const djPrograms = new EffectRegistry<Context>()
 function resolveDJ(ctx: Context, r: DJRule) {
+  if (
+    r.key.startsWith('dj/TH/') &&
+    ['handEntry', 'remove', 'returnSelf', 'waitingEntry', 'bottomPartners'].includes(r.op)
+  )
+    return resolveTH(ctx, r)
   const { p, c, d, e, h, ref, move, place, draw, discard, kill, buff, enemy, own, pick, yes, pay, s } = ctx
   const group = (x: Maybe) => djGroup(x, r.group)
   const waiting = () => p.waiting.filter((x) => !djHas(x, 'waitingShield'))
@@ -755,6 +771,7 @@ function resolveDJ(ctx: Context, r: DJRule) {
       buff(c, 2, 1)
       break
     default:
+      if (r.key.startsWith('dj/TH/')) return resolveTH(ctx, r)
       throw Error('Unknown DJ operation ' + r.op)
   }
 }

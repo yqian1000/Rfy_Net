@@ -1,3 +1,4 @@
+import {thPrints} from './th-catalog.ts'
 import { supportsEffects } from './va-catalog.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { db } from './store.ts'
@@ -320,5 +321,5 @@ export function cardDetails(id: string) {
   const card = catalog.get(id)?.card
   if (!card) return {}
   const { effect, attributes, rarity, attack, defense, cost } = card
-  return { effect, attributes, rarity, attack, defense, cost }
+  return { effect:thPrints.get(id)?.effect??effect, attributes, rarity, attack, defense, cost }
 }

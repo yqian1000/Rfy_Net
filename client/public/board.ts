@@ -32,6 +32,7 @@ export type Frame = Board &
     | { kind: 'attack' | 'pa' | 'reveal' | 'flip'; target: number }
     | {
         kind:
+          | 'placementPause'
           | 'openingOrder'
           | 'openingDraw'
           | 'openingReveal'

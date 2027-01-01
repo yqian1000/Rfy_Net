@@ -1,3 +1,5 @@
+import { djHas } from './dj-catalog.ts'
+import { named } from './effect-selectors.ts'
 export interface Definition {
   initial?: boolean
   id: string
@@ -8,6 +10,14 @@ export interface Definition {
   defense: number
 }
 export interface Piece extends Definition {
+  thHandTurn?: number
+  thBlank?: boolean
+  thNoName?: boolean
+  thIgnore?: boolean
+  thCombo?: boolean
+  thFlip?: boolean
+  thSupport?: boolean
+  thRevive?: 'attack' | 'any'
   partnerAttack?: boolean
   key: number
   readyOnAttack?: number
@@ -31,6 +41,8 @@ export interface Piece extends Definition {
   souls?: Piece[]
 }
 export interface Side {
+  thLock?: boolean
+  thSilence?: boolean
   misuzu?: number
   sets?: number
   ban?: boolean
@@ -61,6 +73,8 @@ export interface Candidate {
 export interface Action {
   batch?: number
   exact?: boolean
+  loopMax?: number
+  loopCount?: number
   selection?: number[]
   kind: string
   index?: number
@@ -69,7 +83,7 @@ export interface Action {
   slot?: number
   cost?: number
   candidate?: Candidate | null
-  zone?: 'entry' | 'members' | 'waiting' | 'hand' | 'rebirth'
+  zone?: 'retire' | 'entry' | 'members' | 'waiting' | 'hand' | 'rebirth'
   source?: number
   label?: string
   response?: string
@@ -104,6 +118,7 @@ export interface Game {
     a: Action
     keys: number[]
     answers: (number | number[])[]
+    loopMax?: number
     batch?: number
     exact?: boolean
     energyCost?: number
@@ -217,6 +232,7 @@ export function choices(g: Game): Action[] {
   if (g.pending)
     return g.pending.labels.map((label, index) => ({
       kind: 'answer',
+      ...(g.pending!.loopMax ? { loopMax: g.pending!.loopMax } : {}),
       ...(g.pending!.batch ? { batch: g.pending!.batch, exact: g.pending!.exact } : {}),
       ...(index === 0 && g.pending!.energyCost ? { cost: g.pending!.energyCost } : {}),
       index,
@@ -248,7 +264,7 @@ export function choices(g: Game): Action[] {
       const actions: Action[] = [{ kind: 'battle' }, ...(g.va ? extras(g, p) : [])]
       const available = p.energy.filter(ready).length
       for (const c of p.hand) {
-        if (c.type === 'Rebirth') actions.push({ kind: 'set', card: c.key })
+        if (c.type === 'Rebirth' && !p.thLock) actions.push({ kind: 'set', card: c.key })
         if (c.type === 'Character' && c.cost <= available)
           for (const slot of [-1, ...slots]) actions.push({ kind: 'play', card: c.key, slot, cost: c.cost })
       }
@@ -263,7 +279,8 @@ export function choices(g: Game): Action[] {
       for (const slot of slots)
         if (ready(p.members[slot])) {
           actions.push({ kind: 'attack', slot })
-          if (pa) actions.push({ kind: 'pa', slot, cost: 3 })
+          if (pa && (!djHas(p.entry, 'flan') || named(p.members[slot], 'レミリア')))
+            actions.push({ kind: 'pa', slot, cost: 3 })
         }
       return actions
     }
@@ -386,11 +403,18 @@ export function act(
   emit?: Emit,
   payment?: number[],
   selection?: number[],
+  loopCount?: number,
 ) {
   if (g.result || seat !== g.actor || g.version !== version || !Number.isInteger(index))
     throw Error('对局状态已变更')
   const a = choices(g)[index]
   if (!a) throw Error('操作无效')
+  if (a.loopMax !== undefined) {
+    const min = g.pending?.title === '声明复制循环次数' ? 1 : 0
+    const count = loopCount ?? (min === 1 ? 1 : a.loopMax)
+    if (!Number.isSafeInteger(count) || count < min || count > a.loopMax) throw Error('无效循环次数')
+    a.loopCount = count
+  } else if (loopCount !== undefined) throw Error('此操作不接受循环次数')
   const p = g.players[seat]
   if (payment !== undefined && a.cost === undefined) throw Error('此操作无需支付能量')
   if (selection !== undefined) {
@@ -491,6 +515,10 @@ export function bot(g: Game) {
     p = g.players[g.actor]
   const find = (kind: string) => list.find((a) => a.kind === kind)
   let action = list[0]
+  if (g.pending?.title.includes('复制对方退场区的闪光')) {
+    const index = list.findIndex((a) => a.candidate?.id && !a.candidate.id.startsWith('TH/002B-058'))
+    return index >= 0 ? index : list.length - 1
+  }
   if (g.pending) return g.pending.preferPass ? list.length - 1 : 0
   if (g.phase === 'energy') {
     action =
@@ -524,12 +552,16 @@ function projectSeat(g: Game, seat: number, frame = false) {
   const { phase, version, turn, actor, first, result } = g
   const players = g.players.map((p) => {
     const own = p.seat === seat
+    const visible = <T extends Piece | null>(x: T): T =>
+      x?.mask && x.id.startsWith('TH/') ? { ...x, id: '' } : x
     return {
       ...p,
       continuous: g.va ? continuousKeys(g, p) : [],
       deck: p.deck.length,
       hand: own ? p.hand : p.hand.length,
-      entry: phase === 'bonus' || (!own && phase === 'opening') ? null : p.entry,
+      entry: phase === 'bonus' || (!own && phase === 'opening') ? null : visible(p.entry),
+      members: p.members.map(visible),
+      rebirth: p.rebirth.map(visible),
       energy: [...p.energy]
         .sort((a, b) => Number(partner(b)) - Number(partner(a)))
         .map((c) => (partner(c) ? c : own ? { ...c, covered: true } : { rest: !!c.rest })),
