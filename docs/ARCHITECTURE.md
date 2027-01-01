@@ -86,7 +86,7 @@ Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket �
 | [rooms.ts](../server/src/rooms.ts) | 会话、房号、房间命令 | 配座、准备、断线、事务、按连接推送 |
 | [match.ts](../server/src/match.ts) | 完整局面、真实座位、命令 | 推进玩家和电脑操作，转换双方视角，构造快照 |
 | [game.ts](../server/src/game.ts) | 行动方、版本、动作及费用 | `choices` 列合法行动，`act` 校验并推进，`bot` 选行动，`view` 过滤信息 |
-| [va.ts](../server/src/va.ts) | 启用 VA 的对局、动作与支付 | 发动、响应、持续修正、暂停与恢复选择 |
+| [va.ts](../server/src/va.ts) | 启用 VA 或 DJ 的对局、动作与支付 | 发动、响应、持续修正、暂停与恢复选择 |
 | [archive.ts](../server/src/archive.ts) | 初始局面、有序步骤、最终状态 | 记录命令、重放校验、归档，失败时回滚事务 |
 
 ## 04　双人对战如何同步
@@ -123,17 +123,17 @@ Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket �
 
 补卡、扩展模板或接入新系列时，按[卡牌效果自动化流程](features/effects/automation-workflow.md)记录裁定、实现与验收范围。
 
-### VA 卡效何时执行
+### VA 与 DJ 卡效何时执行
 
 全库分析运行 `npm run effects:audit`，仅重建[分类统计](features/effects/effect-summary.md)和逐卡 JSONL。分类口径、待裁定项与开发顺序见[引擎 TODO](features/effects/engine-todo.md)。
 
-[开局规则](../server/src/game.ts) 检查双方全部非伙伴卡是否命中 [VA 卡表](../server/src/va-catalog.ts)。满足条件的新局启用专项结算，伙伴可以跨系列。混合主卡走基础规则。旧档沿用已保存的状态。
+[开局规则](../server/src/game.ts) 检查双方全部非伙伴卡是否通过 [supportsEffects](../server/src/va-catalog.ts)。VA 和 [DJ](features/effects/dj-review.md) 可互相对战，伙伴可以跨系列。有未接入的主卡则走基础规则。旧档沿用已保存的状态。
 
-[效果引擎](../server/src/effect-engine.ts) 负责执行与恢复，[模板库](../server/src/effect-templates.ts) 提供显式绑定，[VA 效果表](../server/src/va-effects.ts) 负责注册，[对局适配层](../server/src/va.ts) 提供规则事件和操作。
+[效果引擎](../server/src/effect-engine.ts) 负责执行与恢复，[模板库](../server/src/effect-templates.ts) 提供显式绑定，[VA 效果表](../server/src/va-effects.ts) 和 [DJ 效果表](../server/src/dj-effects.ts) 负责注册，[对局适配层](../server/src/va.ts) 提供规则事件和操作。
 
 以 B037 为例，发动后支付四能量，等待选择手牌。此时刷新，应恢复到同一选择。服务端保留本次命令起点、费用和已选答案，恢复时确定性重算并跳过已发送的帧。只有当前决策者能提交答案。
 
-[重复效果索引](features/effects/template-index.md) 按实体去重，筛选至少 10 张、跨至少 2 个标题的相同规范化文本。它提供复核候选。实际可执行范围看 [VA 专项](features/effects/va-plan.md) 和[测试](../server/test/va.test.ts)。
+[重复效果索引](features/effects/template-index.md) 按实体去重，筛选至少 10 张、跨至少 2 个标题的相同规范化文本。它提供复核候选。实际可执行范围看 [DJ 专项](features/effects/dj-review.md)、[VA 专项](features/effects/va-plan.md) 和[测试](../server/test/va.test.ts)。
 
 ### 遇到异常先查哪份数据
 

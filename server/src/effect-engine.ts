@@ -206,7 +206,7 @@ export interface Operations {
   p: Side
   c: Piece
   draw: (player: Side, n?: number) => void
-  topEnergy: (n: number) => void
+  topEnergy: (n: number, rest?: boolean) => void
   buff: (card: Maybe, attack: number, defense?: number) => void
   discard: (card: Maybe) => Maybe
   kill: (card: Maybe) => Maybe
@@ -302,6 +302,8 @@ export interface Context
   hasSpark: (card: Piece) => boolean
   sparkKeys: (original: Piece) => string[]
   enqueueSpark: (p: Side, c: Piece, original?: Piece, key?: string) => void
+  millTop: () => void
+  exchangeMembers: (pairs: { old: Piece; next: Piece; slot: number }[], rest: boolean) => void
   mode?: string
   modes: string[]
   refresh: (game: Game) => void
@@ -317,6 +319,7 @@ type Hooks = Pick<
   | 'move'
   | 'place'
   | 'remove'
+  | 'exchangeMembers'
   | 'targets'
   | 'yes'
   | 'refresh'
@@ -378,10 +381,10 @@ export function createContext(
     log(u, '公开 ' + l.map((x) => x.name).join('、'))
     return l
   }
-  const topEnergy = (n: number) => {
+  const topEnergy = (n: number, rest = true) => {
     while (n--) {
       const x = top(s, p)
-      move(p, x, 'energy', true)
+      move(p, x, 'energy', rest)
       if (s.result) throw finished
     }
   }
@@ -410,6 +413,12 @@ export function createContext(
     revive,
     pay,
     reveal,
+    exchangeMembers: hooks.exchangeMembers,
+    millTop() {
+      const x = top(s, p)
+      move(p, x, 'waiting', false, false)
+      if (s.result) throw finished
+    },
     topEnergy,
     draw,
     buff,

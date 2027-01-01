@@ -532,7 +532,7 @@ function Table({ code }: { code: string }) {
           </details>
         )}
         <p>
-          双方主卡均为 VA 时启用卡效，否则整局关闭所有卡效。
+          双方主卡全部属于 VA 或 DJ 时启用卡效，伙伴不限系列。含未支持的主卡时整局关闭卡效。
           {!cpu && '双方准备后开始，掉线保留座位 90 秒。'}
         </p>
         {error && <p role="alert">{error}</p>}

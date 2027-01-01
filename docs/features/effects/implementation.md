@@ -4,7 +4,7 @@
 
 ## 一次发动怎样执行
 
-1. [game.ts](../../../server/src/game.ts) 的 `createGame` 检查双方全部非伙伴卡是否命中 [va-catalog.ts](../../../server/src/va-catalog.ts) 的 `isVA`。新局保留 `va` 标记。印刷卡号用于查表，实体编号用于复用对应效果。
+1. [game.ts](../../../server/src/game.ts) 的 `createGame` 检查双方全部非伙伴卡是否命中 [va-catalog.ts](../../../server/src/va-catalog.ts) 的 `supportsEffects`（VA 或 DJ）。新局保留 `va` 标记。印刷卡号用于查表，实体编号用于复用对应效果。
 2. `choices` 在主阶段与战斗阶段调用 [va.ts](../../../server/src/va.ts) 的 `extras` 追加合法发动入口。已有等待项时，决策方从当前答案列表选择。`act` 确认版本、行动方、行动和支付。VA 对局的 `open` 与 `bonus` 仍走基础流程。
 3. [效果引擎](../../../server/src/effect-engine.ts) 用 beginCommand 建立可重算的命令，nextTrigger 按行动方优先挑选能力，resolveAbility 处理次数、确认、发动帧和取消，再由 EffectRegistry 按键执行步骤。[VA 效果表](../../../server/src/va-effects.ts) 定义能力、触发区域、阻挡、取消和持续条件。[选择器](../../../server/src/effect-selectors.ts) 负责实体匹配及读取原文。
 4. [match.ts](../../../server/src/match.ts) 负责推进和按座位投影。检查 `view`、`snapshot`、`relativeTarget` 以及 [board.ts](../../../client/public/board.ts) 的帧类型。网页的 [practice.ts](../../../client/public/practice.ts) 提交选择，[motion.ts](../../../client/public/motion.ts) 表现已发生的变化。
@@ -56,10 +56,10 @@ filters: {
 
 VA B048、B056、T009 用 discardOne 检查弃置成员是否成功，B065 用 remove 检查首次移除结果。普通模板 removeRest 和因果模板 removeRestThenBuff 共用同一移除操作。实卡绑定时按原文明确选择，不能仅凭操作相同合并。
 
-[模板库](../../../server/src/effect-templates.ts) 用稳定语义键定义能力，印刷号通过只读 Book 显式绑定。extras、resolve、refresh 和 continuousKeys 默认使用空绑定表，生产准入仍仅为 VA。[独立测试](../../../server/test/effect-templates.test.ts) 传入合成绑定和印刷数值，覆盖[确认单](va-template-review.md)。禁止将统计编号当作运行时键。后续接入实卡时应将同一张审核表传给上述四个入口。
+[模板库](../../../server/src/effect-templates.ts) 用稳定语义键定义能力，印刷号通过只读 Book 显式绑定。extras、resolve、refresh 和 continuousKeys 默认使用 [DJ 绑定表](../../../server/src/dj-catalog.ts)，VA 继续使用原注册表。[独立测试](../../../server/test/effect-templates.test.ts) 传入合成绑定和印刷数值，覆盖[确认单](va-template-review.md)。禁止将统计编号当作运行时键。后续接入实卡时应将同一张审核表传给上述四个入口。
 
 readyOnAttack 记录来源实例的待触发次数。攻击时支援先横置，再消费计数并入队。即使没有合法目标也会消费；离场和回合结束清零。准备阶段限制 freeze 仅用于准备阶段，其他禁止直立文本需单独核对。
 
 ## M5 共用闪光结算
 
-[四组 VA 实体与跨系列样例](va-index.md)复用 effect-templates.ts 的 sparkStep。只允许无等级、非直接选取的闪光步骤从这个入口复用。原有 VA 注册键继续负责触发和恢复。额外的 DJ、AG 绑定只存在于测试局面。
+[四组 VA 实体与跨系列样例](va-index.md)复用 effect-templates.ts 的 sparkStep。只允许无等级、非直接选取的闪光步骤从这个入口复用。原有 VA 注册键继续负责触发和恢复。DJ 已按[实体表](../../../server/src/dj-bindings.ts)接入，AG 仍为测试样例。

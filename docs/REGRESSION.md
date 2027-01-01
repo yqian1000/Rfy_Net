@@ -15,6 +15,7 @@
 | 开发者后台 | `node --test server/test/admin.test.ts` | 配置文件登录、子级管理者越权、封禁时长、普通玩家拒绝、重复操作、关闭中的房间、导出脱敏、导出玩家日志、更新账号资料、清理和删除用户、清空账号和房间 |
 | 双人网页 | `npm run test:room` | 两账号、搜索、邀请登录、起始角色、刷新、终局和历史 |
 | 完整网页 | `npm run test:ui` | 桌面和手机的登录、组卡、单机开局及双人网页流程 |
+| DJ 卡效 | `node --test server/test/dj.test.ts` | [逐卡清单、项目裁定和验收范围](features/effects/dj-review.md) |
 | VA 卡效 | `node --test server/test/effect-engine.test.ts server/test/effect-templates.test.ts server/test/va.test.ts` | [专项实现](features/effects/implementation.md)和[验收范围](features/effects/testing.md) |
 
 网页自动化使用 5290 / 5291 和内存数据库，避免与体验服务或另一个网页套件争用端口。默认使用 Chrome，PowerShell 中可先设 `$env:CHROME_CHANNEL='msedge'`。完整网页截图在 `artifacts/after`。双人模式已包含在完整网页流程中。
@@ -80,6 +81,6 @@
 - B021 闪光只显示发动，B015 可不发动，B009 不发动保留回合次数，B049 直接选择登场或 ATK +4。等待确认时刷新后不能重复结算。
 - 分别测试自动支付和手选费用移至第二个成员席，兼容只收到补位帧的情况。确认原卡已在成员区落定且参赛区空出才显示翻牌提示，提示消失后再补位。阶段提示在动作结束后显示。命中时伤害飘字与防御力削减同时开始。场外目标按卡面选择，隐藏能量保留卡背。检查同一前排的费用、攻击和剩余防御从旧值滚动到新值，战斗伤害只计算一次。
 
-M5 运行 node --test server/test/effect-templates.test.ts 核对 VA 印刷号与跨系列样例。npm run test:ui 切换 DJ 与 VA 卡组，检查未支持卡号列表排除伙伴并随选择清除。
+M5 运行 node --test server/test/effect-templates.test.ts 核对 VA 印刷号与跨系列样例。npm run test:ui 依次切换 GU、DJ 与 VA 卡组，检查未支持卡号列表排除伙伴并随选择清除。
 
 登录与资料回归使用 `node --test server/test/profile.test.ts` 和 `npm run test:ui`，检查三语过滤、头像昵称刷新、比赛导航、私密房预选及无效房间号反馈。

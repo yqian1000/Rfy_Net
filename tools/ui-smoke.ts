@@ -91,11 +91,18 @@ try {
       await p.click('nav [data-go=home]')
       const api = 'http://localhost:5291/api/'
       const dj = fixture(await (await p.request.get(api + 'cards?title=dj')).json(), 'DJ/')
+      const gu = fixture(await (await p.request.get(api + 'cards?title=gu')).json(), 'GU/')
+      const supported = await p.request.post(api + 'decks', {
+        headers: { Origin: 'http://localhost:5290' },
+        data: { name: 'DJ', title: 'dj', cards: dj },
+      })
+      assert.equal(supported.status(), 200)
+      const djId = String((await supported.json()).id)
       const other = await p.request.post(api + 'decks', {
         headers: { Origin: 'http://localhost:5290' },
-        data: { name: 'M5', title: 'dj', cards: dj },
+        data: { name: 'M5', title: 'gu', cards: gu },
       })
-      assert.equal(other.status(), 200)
+      assert.equal(other.status(), 200, await other.text())
       const otherId = String((await other.json()).id)
       const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
       const response = await p.request.post(api + 'decks', {
@@ -123,12 +130,16 @@ try {
       await select.selectOption(otherId)
       await p.getByText(/种卡暂不支持卡效/).click()
       const note = await p.locator('details[open]').innerText()
-      for (const [id] of dj.slice(0, -1)) assert.ok(note.includes(id))
-      assert.ok(!note.includes(dj.at(-1)![0]))
+      for (const [id] of gu.slice(0, -1)) assert.ok(note.includes(id))
+      assert.ok(!note.includes(gu.at(-1)![0]))
+      await select.selectOption(djId)
+      await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
       await select.selectOption(String((await response.json()).id))
       await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
+      await select.selectOption(djId)
       await p.click('[data-ready]')
       await shot('opening', '.picker[open]')
+      await p.getByText(/房间对战 · 卡片效果已启用/).waitFor({state:'attached'})
       await p.reload()
       await p.waitForSelector('.picker[open]')
       await p.click('.picker .dialogClose')

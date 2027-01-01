@@ -22,7 +22,8 @@ export interface Piece extends Definition {
   next?: boolean
   noBlock?: boolean
   noPA?: boolean
-  later?: 'band' | 'drop'
+  djBanNext?: boolean
+  later?: 'band' | 'drop' | 'return'
   blocks?: number
   attacks?: number
   souls?: Piece[]
@@ -66,7 +67,12 @@ export interface Action {
   source?: number
   label?: string
   response?: string
-  ability?: { id: string; name: string; text: string; optional: boolean } | null
+  ability?: {
+    id: string
+    name: string
+    text: string
+    optional: boolean
+  } | null
 }
 export interface Game {
   id?: string
@@ -83,6 +89,7 @@ export interface Game {
   result: { winner: number; reason: string } | null
   supportKey?: number
   fight?: number
+  djPartnerAttack?: boolean
   count?: number
   force?: boolean
   lastSkillTurn?: number
@@ -98,7 +105,12 @@ export interface Game {
     labels: string[]
     candidates?: (Candidate | null)[]
     response?: string
-    ability?: { id: string; name: string; text: string; optional: boolean } | null
+    ability?: {
+      id: string
+      name: string
+      text: string
+      optional: boolean
+    } | null
   }
 }
 export type Emit = (kind: string, target?: unknown, state?: Game) => void

@@ -6,7 +6,7 @@
 
 以下保留无专项卡效对局的验收基线。当前通过[房间大厅](ARCHITECTURE.md)选择双人对战或单机测试，按房间恢复进度，结束后查看个人记录，不计排位。单机房中双方使用相同构筑并独立洗牌。
 
-双方主卡均为 VA 的新局另见 [VA 专项](features/effects/va-plan.md)，其效果、响应和胜负检查可能改变基础流程。正式裁定请查[规则摘要](../server/rules/rules-core.md)和[卡片 QA](../server/rules/card-qa-index.md)。
+双方主卡全部属于 VA 或 DJ 的新局另见 [VA 专项](features/effects/va-plan.md)和 [DJ 专项](features/effects/dj-review.md)，其效果、响应和胜负检查可能改变基础流程。正式裁定请查[规则摘要](../server/rules/rules-core.md)和[卡片 QA](../server/rules/card-qa-index.md)。
 
 ## 从开局到结束
 

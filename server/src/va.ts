@@ -6,7 +6,6 @@ import {
   templateActions,
   templateAuras,
   templatePrograms,
-  unbound,
   type Book,
 } from './effect-templates.ts'
 import { ch, re, mem, lv, has, named, lines, spark, chOrRe } from './effect-selectors.ts'
@@ -30,6 +29,8 @@ import {
   type Maybe,
   type Destination,
 } from './effect-engine.ts'
+import { djBook, djEvents, djRules, djHas, djGroup, djGrowth } from './dj-catalog.ts'
+import { djPrograms, djActions, djAuras, djValid, djBlock, djSpecial, djLocked } from './dj-effects.ts'
 import type { Game, Side, Piece, Emit, Action } from './game.ts'
 interface Rules {
   top(g: Game, p: Side): Piece
@@ -47,6 +48,7 @@ function ability(c: Piece, text: string) {
   }
 }
 function effectLine(c: Piece, k: string) {
+  if (djRules.has(k)) return djRules.get(k)!.line
   const tag = k.startsWith('s') ? '【スパーク】' : k.startsWith('a') ? '【起】' : '【自】'
   const matches = lines(c).filter((x) => x.startsWith(tag))
   if (k === '2b') return matches[1]
@@ -59,12 +61,12 @@ function valid(p: Side, c: Piece, line?: string) {
 }
 
 function continuous(g: Game, p: Side, book: Book) {
-  return [...collectAuras(g, p, continuousRules, id), ...templateAuras(book, g, p)]
+  return [...collectAuras(g, p, continuousRules, id), ...templateAuras(book, g, p), ...djAuras(g, p)]
 }
-export function continuousKeys(g: Game, p: Side, book = unbound) {
+export function continuousKeys(g: Game, p: Side, book: Book = djBook) {
   return g.turn && !g.result ? continuous(g, p, book).map((x) => x.source.key) : []
 }
-export function refresh(g: Game, book = unbound) {
+export function refresh(g: Game, book: Book = djBook) {
   for (const p of g.players) {
     const c = p.entry
     if (!ch(c)) continue
@@ -79,9 +81,9 @@ export function refresh(g: Game, book = unbound) {
     c.defense = d + (c.def || 0)
   }
 }
-export function extras(g: Game, p: Side, book = unbound): Action[] {
+export function extras(g: Game, p: Side, book: Book = djBook): Action[] {
   if (g.phase === 'attack') return p.entry?.solo && !g.count ? [{ kind: 'solo', label: '无需支援攻击' }] : []
-  const out = templateActions(book, g, p)
+  const out = [...templateActions(book, g, p), ...djActions(g, p)]
   for (const [zone, ids] of Object.entries(active) as [keyof typeof active, string][])
     for (const c of [p[zone]].flat().filter((x): x is Piece => !!x)) {
       if (!has(c, ids)) continue
@@ -118,7 +120,7 @@ export function extras(g: Game, p: Side, book = unbound): Action[] {
           c.key,
       })
     }
-  return out
+  return djLocked(g.players[1 - p.seat]) ? out.filter((a) => a.zone !== 'entry') : out
 }
 
 export function resolve(
@@ -127,7 +129,7 @@ export function resolve(
   paid: Piece[],
   emit: Emit | undefined,
   api: Rules,
-  book = unbound,
+  book: Book = djBook,
 ) {
   const session = beginCommand(g, action, paid, emit)
   const { s, P, D, a, keys, ask, queue, frame, other, log, execute } = session
@@ -139,9 +141,25 @@ export function resolve(
       queue.push([p, c, key, ref])
     }
   }
-  const hasSpark = (card: Piece) => spark(card) || matches(book, card, 'spark').length > 0
+  function dj(event: string, p: Side, c: Maybe, ref?: Piece) {
+    if (!c) return
+    for (const r of djEvents(c, event)) {
+      if (
+        event === 'support' &&
+        r.line.includes('をサポート') &&
+        (!ref || !(r.group ? djGroup(ref, r.group) : growth(p)))
+      )
+        continue
+      if (event === 'allyLost' && (!ref || ref === c || !djGroup(ref, r.group))) continue
+      if (event === 'newEntry' && r.op === 'growthEntry' && (!ref || !(djGrowth(ref) || growth(p)))) continue
+      queue.push([p, c, r.key, ref])
+    }
+  }
+  const hasSpark = (card: Piece) =>
+    spark(card) || djEvents(card, 'spark').length > 0 || matches(book, card, 'spark').length > 0
   function sparkKeys(original: Piece) {
     const keys: string[] = matches(book, original, 'spark')
+    keys.push(...djEvents(original, 'spark').map((x) => x.key))
     if (spark(original)) keys.push('s' + id(original))
     return keys
   }
@@ -164,7 +182,10 @@ export function resolve(
   function canBlock(p: Side, c: Piece) {
     const rule = binding(book, c)
     return (
-      (blockers.has(id(c)) || !!rule?.blocker || !!rule?.templates.includes('growthBlock')) &&
+      (djBlock(p, c) ||
+        blockers.has(id(c)) ||
+        !!rule?.blocker ||
+        !!rule?.templates.includes('growthBlock')) &&
       (!rule?.templates.includes('growthBlock') || growth(p))
     )
   }
@@ -219,18 +240,30 @@ export function resolve(
       'souls',
       'blocks',
       'attacks',
+      'djBanNext',
       'readyOnAttack',
     ] as const)
       delete c[k]
     if (row) Object.assign(c, { name: row.name, attack: row.attack, defense: row.defense, cost: row.cost })
   }
-  function move(p: Side, c: Maybe, z: Destination, rest = false, effect = true, revealed = false) {
+  function move(
+    p: Side,
+    c: Maybe,
+    z: Destination,
+    rest = false,
+    effect = true,
+    revealed = false,
+    deferGain = false,
+  ) {
     if (!c) return
     const old = p.members.includes(c),
       front = p.entry === c,
       hand = p.hand.includes(c),
       prev = p.entry,
       atk = prev?.attack
+    if (old && z === 'hand') dj('returned', p, c)
+    if (hand && z === 'waiting') dj('discarded', p, c)
+    if (old && z === 'waiting') for (const m of mem(p)) dj('allyLost', p, m, c)
     if (z === 'waiting' && effect && (old || front)) {
       for (const m of mem(p)) if (id(m) === '24' && named(c, '観鈴')) queue.push([p, m, '24', c])
       if (old && id(p.entry) === '59') queue.push([p, p.entry!, '59', c])
@@ -245,6 +278,8 @@ export function resolve(
       if (ch(c)) {
         buff(c, p.next || 0)
         p.next = 0
+        if (hand) dj('fromHand', p, c)
+        for (const m of mem(p)) dj('newEntry', p, m, c)
         if (hand) trigger('fromHand', p, c)
         if (hand && id(c) === '13') queue.push([p, c, '13'])
         if (hand && id(c) === '67' && named(prev, '瑚太朗', 'ポチ')) queue.push([p, c, '67', atk])
@@ -255,6 +290,7 @@ export function resolve(
       else {
         p.sets = (p.sets || 0) + 1
         p.rebirth.push(c)
+        dj('set', p, c)
         if (triggers.set.includes(id(c))) queue.push([p, c, id(c)])
       }
     } else {
@@ -263,7 +299,7 @@ export function resolve(
         c.rest = rest || (chOrRe(c) && mem(other(p)).some((m) => id(m) === '83' && lv(other(p)) >= 6))
     }
     recompute(s)
-    if (z === 'hand') frame('gain', shown ? { seat: p.seat, id: c.id } : { seat: p.seat })
+    if (z === 'hand' && !deferGain) frame('gain', shown ? { seat: p.seat, id: c.id } : { seat: p.seat })
     return c
   }
 
@@ -291,7 +327,8 @@ export function resolve(
             )!,
           )
       ]
-    const front = p.entry === c
+    const front = p.entry === c,
+      waiting = p.waiting.includes(c)
     remove(p, c)
     if (!ch(c)) {
       p.waiting.push(c)
@@ -300,6 +337,10 @@ export function resolve(
     if (p.members[i]) move(p, p.members[i], 'waiting', false, false)
     p.members[i] = c
     c.rest = rest
+    dj('member', p, c)
+    dj(front ? 'frontMember' : 'otherMember', p, c)
+    if (fromHand) dj('handMember', p, c)
+    if (waiting) dj('waitingMember', p, c)
     if (
       (front && triggers.memberFromEntry.includes(id(c))) ||
       (!front && triggers.memberFromOther.includes(id(c))) ||
@@ -312,7 +353,12 @@ export function resolve(
   }
   let source = P
   function targets(p: Side, list: Maybe[], character = true) {
-    const legal = list.filter((c): c is Piece => !!c && (!c.shield || (!character && c.shield === 'char')))
+    const legal = list.filter(
+      (c): c is Piece =>
+        !!c &&
+        !(p.entry === c && djHas(c, 'untargetable')) &&
+        (!c.shield || (!character && c.shield === 'char')),
+    )
     const first = legal.filter((c) => id(c) === '90' && p.members.includes(c))
     return first.length ? first : legal
   }
@@ -349,16 +395,28 @@ export function resolve(
   function run(p: Side, c: Piece, k: string, reference?: Piece | number | null, original = c) {
     source = p
     const rule = definition(k)
-    const eligible = eligibility(book, original, k)
+    const djRule = djRules.get(k)
+    if (djRule && !djValid(p, djRule)) return
+    const baseEligible = eligibility(book, original, k)
+    const eligible: typeof baseEligible = (card, role) =>
+      !(p.waiting.includes(card) && djHas(card, 'waitingShield')) && baseEligible(card, role)
     if (reference && typeof reference !== 'number' && !eligible(reference, 'reference')) return
     if (rule && lv(p) < (rule.level ?? 0)) return
     const line = rule?.text ?? effectLine(original, k)
     if (!valid(p, original, line)) return
     resolveAbility(
       session,
-      rule ? templatePrograms : programs,
+      djRule ? djPrograms : rule ? templatePrograms : programs,
       {
         eligible,
+        exchangeMembers(pairs, rest) {
+          // Snapshot all choices before changing a zone. No frame or queued ability
+          // may expose the temporary vacancies between the two halves of the swap.
+          const gains = pairs.map(({ old }) => (old.mask ? { seat: p.seat } : { seat: p.seat, id: old.id }))
+          for (const { old } of pairs) move(p, old, 'hand', false, true, false, true)
+          for (const { next, slot } of pairs) place(p, next, false, rest, slot)
+          for (const gain of gains) frame('gain', gain)
+        },
         draw,
         move,
         place,
@@ -378,10 +436,10 @@ export function resolve(
           line && rule?.event !== 'attackDelay' && !(s.directChoices && k === 's87')
             ? ability(original, line)
             : undefined,
-        once: rule ? rule.event === 'skill' : !!line?.includes('【ターン１】'),
-        direct: rule ? rule.direct : !!s.directChoices && directTargets.has(k),
-        manual: rule ? rule.event === 'skill' : k.startsWith('a'),
-        spark: rule ? rule.event === 'spark' : k.startsWith('s'),
+        once: djRule ? djRule.once : rule ? rule.event === 'skill' : !!line?.includes('【ターン１】'),
+        direct: djRule ? false : rule ? rule.direct : !!s.directChoices && directTargets.has(k),
+        manual: djRule ? djRule.event === 'skill' : rule ? rule.event === 'skill' : k.startsWith('a'),
+        spark: djRule ? djRule.event === 'spark' : rule ? rule.event === 'spark' : k.startsWith('s'),
         modes: k === 's49' ? ['从休息室选择一名角色登场到成员区', '本回合此角色 ATK +4'] : [],
       },
       cancel,
@@ -428,6 +486,7 @@ export function resolve(
   function battle() {
     s.phase = 'attack'
     for (const owner of [P, D]) if (owner.entry) trigger('battleStart', owner, owner.entry)
+    for (const x of [P.entry, ...mem(P)]) dj('battle', P, x)
     if (id(P.entry) === '17') queue.push([P, P.entry!, '17'])
     check()
     if (s.turn === 1) end()
@@ -435,6 +494,8 @@ export function resolve(
   function end() {
     s.phase = 'end'
     frame('phase')
+    for (const x of mem(P)) dj('end', P, x)
+    if (queue.length) check()
     for (let i = 0; i < 50; i++) {
       let again = false
       for (const p of [P, D]) {
@@ -446,7 +507,12 @@ export function resolve(
         for (const x of [p.entry, ...mem(p)])
           if (x?.later) {
             again = true
+            const later = x.later
             delete x.later
+            if (later === 'return') {
+              move(p, x, 'hand')
+              continue
+            }
             if (x.name === '黄色いバンダナ') {
               if (yes(p, '放回牌底抽牌？')) {
                 move(p, x, 'bottom')
@@ -478,6 +544,7 @@ export function resolve(
           'noPA',
           'fixed',
           'attacks',
+          'djBanNext',
           'readyOnAttack',
           'blocks',
           'next',
@@ -508,19 +575,29 @@ export function resolve(
     s.fight = s.count
     if (m) s.supportKey = m.key
     c.attacks = (c.attacks || 0) + 1
-    const pa = (a.kind === 'pa' || c.next) && !t.noPA
+    if (c.djBanNext) {
+      c.noBlock = true
+      delete c.djBanNext
+    }
+    let pa = (a.kind === 'pa' || c.next) && !t.noPA
     delete c.next
     delete t.noPA
     if (m) {
       if (!(id(m) === '62' && lv(P) >= 3 && s.count === 1 && mem(P).length < 3)) m.rest = true
+      dj('support', P, m, c)
       trigger('support', P, m, c)
       if (triggers.support.includes(id(m))) queue.push([P, m, id(m), c])
     }
     const ready = c.readyOnAttack ?? 0
     delete c.readyOnAttack
     for (let i = 0; i < ready; i++) queue.push([P, c, 'readyMember'])
+    dj('attack', P, c, m ?? undefined)
     if (triggers.attack.includes(id(c))) queue.push([P, c, id(c), m])
     check()
+    if (s.djPartnerAttack) {
+      pa = true
+      delete s.djPartnerAttack
+    }
     let block
     if (
       !P.ban &&
@@ -531,7 +608,10 @@ export function resolve(
         D,
         c.name + ' 攻击 ' + c.attack + (pa ? ' · 伙伴攻击' : '') + '，选择阻挡',
         D.hand.filter(
-          (z) => canBlock(D, z) || (ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2),
+          (z) =>
+            canBlock(D, z) ||
+            djSpecial(D, z) ||
+            (ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2),
         ),
         true,
         false,
@@ -543,7 +623,9 @@ export function resolve(
           D,
           block,
           block,
-          lines(block).find((line) => line.startsWith('【ブロッカー】')) || '【ブロッカー】',
+          djEvents(block, 'block')[0]?.line ??
+            lines(block).find((line) => line.startsWith('【ブロッカー】')) ??
+            '【ブロッカー】',
         )
         if (!canBlock(D, block)) t.blocks = (t.blocks || 0) + 1
         move(D, block, 'waiting')
@@ -559,12 +641,15 @@ export function resolve(
     if (pa || D.damage >= t.defense) {
       move(D, t, 'retire')
       frame('retire')
+      dj('defeat', P, c, t)
       if (triggers.retireOpponent.includes(id(c))) queue.push([P, c, id(c)])
       check()
     }
     delete c.hit
     delete s.fight
     delete s.supportKey
+    if (P.entry === c) dj('attackEnd', P, c)
+    if (queue.length) check()
   }
   execute(() => {
     for (const x of P.energy) if (keys.includes(x.key)) x.rest = true
@@ -578,6 +663,7 @@ export function resolve(
             'energy',
           )
         s.phase = 'main'
+        for (const m of mem(P)) dj('main', P, m)
         for (const m of mem(P)) if (triggers.mainStart.includes(id(m))) queue.push([P, m, id(m)])
         break
       case 'play':
@@ -596,7 +682,9 @@ export function resolve(
         const c = a.zone && [P[a.zone]].flat().find((z) => z?.key === a.source)
         if (!c) throw Error('找不到发动来源')
         const skill = matches(book, c, 'skill').find((key) => definition(key)?.text === a.ability?.text)
-        if (skill) run(P, c, skill)
+        const djSkill = djEvents(c, 'skill').find((r) => r.line === a.ability?.text)
+        if (djSkill) run(P, c, djSkill.key)
+        else if (skill) run(P, c, skill)
         else run(P, c, 'a' + id(c) + (id(c) === '57' && a.zone === 'waiting' ? 'w' : ''))
         break
       }

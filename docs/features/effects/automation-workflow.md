@@ -141,7 +141,7 @@
 ## 5　绑定实卡，检查整卡与旧档
 
 1. VA 从[印刷映射](../../../server/src/va-catalog.ts)到效果表逐项核对。新系列使用独立的审核表，显式列出印刷号、印刷数值、能力和关键词。未委托实卡接入时在第 4 步结束。
-2. 当前模板适配默认使用空表。新系列接入时，检查 [game.ts](../../../server/src/game.ts) 的建局、合法动作、执行和投影路径，确保 extras、resolve、refresh、continuousKeys 使用同一份绑定。只增加模板定义不会开启实卡。
+2. 当前模板适配默认使用 [DJ 绑定表](../../../server/src/dj-catalog.ts)。新系列接入时，检查 [game.ts](../../../server/src/game.ts) 的建局、合法动作、执行和投影路径，确保 extras、resolve、refresh、continuousKeys 使用同一份绑定。只增加模板定义不会开启实卡。
 3. 核对同卡全部能力及相互作用，包括不同区域的起动、持续限制、阻挡、取消、复制来源和异画。每个印刷版本给出可追溯的测试或等价依据。只有部分能力通过时保留“部分绑定”。
 4. 新增等待点或改变答案顺序时保留旧局解释路径。参考 directChoices。涉及新字段时检查[共享协议](../../../packages/contracts/index.ts)、[房间投影](../../../server/src/match.ts)、[归档](../../../server/src/archive.ts)和客户端操作。旧局和旧回放用原规则验证。
 

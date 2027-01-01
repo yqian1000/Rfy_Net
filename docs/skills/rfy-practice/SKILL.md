@@ -9,7 +9,7 @@ description: 维护 RFY Net 的 Colyseus 房间、单机测试、双人对战、
 
 ## 先确定可复现局面
 
-记录模式、真实座位、视角、行动方、阶段、版本、动作和预期。固定规则测试的种子与起始局面。涉及卡效时先用印刷卡号查 [QA 索引](../../../server/rules/card-qa-index.md)、[裁定](../../../server/rules/card-qa.md)和[规则摘要](../../../server/rules/rules-core.md)。区分[基础玩法](../../MVP.md)、[已接入 VA](../../features/effects/va-plan.md)和待复核候选。
+记录模式、真实座位、视角、行动方、阶段、版本、动作和预期。固定规则测试的种子与起始局面。涉及卡效时先用印刷卡号查 [QA 索引](../../../server/rules/card-qa-index.md)、[裁定](../../../server/rules/card-qa.md)和[规则摘要](../../../server/rules/rules-core.md)。区分[基础玩法](../../MVP.md)、[已接入 VA](../../features/effects/va-plan.md)、[已接入 DJ](../../features/effects/dj-review.md)和待复核候选。
 
 ## 按变更选择入口
 
@@ -22,6 +22,7 @@ description: 维护 RFY Net 的 Colyseus 房间、单机测试、双人对战、
 | 大厅、邀请、配座 | `client/src/Rooms.tsx`、`server/src/rooms.ts`、`packages/contracts/index.ts` | 两个独立会话，公开与邀请房，满座、本人重入、断线与过期凭证 |
 | 准备与准入 | `server/src/decks.ts` 的 `practiceDeck`、共享 `deck-rules` | 草稿能保存，准备要求完整有效且版本一致。锁定卡组不随编辑漂移 |
 | 开局、支付、伤害、胜负 | `server/src/game.ts` 和 `server/test/game.test.ts` | `choices` 与 `act` 一致。拒绝越权、过期版本、重复或非法支付，原局面不变 |
+| DJ 效果 | `server/src/dj-bindings.ts`、`dj-catalog.ts`、`dj-effects.ts`、`server/test/dj.test.ts` | 核对印刷号、团体本领与联动，保留 D1～D3，验证等待和对战 |
 | VA 效果 | `server/src/va-catalog.ts`、`va.ts`、`server/test/va.test.ts` | 触发与未触发、可选与必做、支付、目标、取消、响应、机器人。每个等待点做 JSON 往返 |
 | 推进、可见性、归档 | `server/src/match.ts`、`archive.ts`、`rooms.ts` | 真实座位与相对视角、请求去重、终局重放、旧档兼容和历史访问权限 |
 | 对战盘与动效 | `client/public/board.ts`、`practice.ts`、`drag.ts`、`motion.ts` | 点击拖拽选择同一动作，播放中锁定提交，卸载清理，桌面、手机双方向和减少动态效果 |
