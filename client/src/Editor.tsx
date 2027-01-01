@@ -333,7 +333,9 @@ export function Editor({
         <aside id="library">
           <form
             id="filters"
-            onInput={(e) => filter(new FormData(e.currentTarget))}
+            onChange={(e) => {
+              if (e.target instanceof HTMLInputElement) filter(new FormData(e.currentTarget))
+            }}
             onSubmit={(e) => e.preventDefault()}
             onReset={() => {
               tab('Character')
@@ -358,6 +360,20 @@ export function Editor({
               autoComplete="off"
               spellCheck={false}
             />
+            {kind === 'Partner' && (
+              <select
+                aria-label="伙伴系列"
+                title={series.find((t) => t.id === partnerSeries)?.name}
+                value={partnerSeries}
+                onChange={(e) => setPartnerSeries(e.target.value)}
+              >
+                {series.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <small id="traitStatus" role="status" hidden={!attribute || !missing}>
               {sync === 'done'
                 ? '有 ' + missing + ' 张角色卡缺少特征数据，结果可能不完整。'
@@ -387,19 +403,6 @@ export function Editor({
                   />
                 </div>
               ))}
-              {kind === 'Partner' && (
-                <select
-                  aria-label="伙伴系列"
-                  value={partnerSeries}
-                  onChange={(e) => setPartnerSeries(e.target.value)}
-                >
-                  {series.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              )}
               <div className="traits" style={kind === 'Partner' ? { display: 'none' } : undefined}>
                 {Object.entries({
                   normal: '普通',

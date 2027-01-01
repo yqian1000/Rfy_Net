@@ -349,7 +349,6 @@ body:has(.loginScreen){padding:0;display:block}
 @media(max-width:900px){.bar{grid-template-columns:36px minmax(0,1fr) auto auto}.bar>span{display:none}}
 #arena option.unfinished{color:#777}
 #arena #board .tile:hover{z-index:2}
-#advanced select{width:100%;max-width:100%}
 
 .duel .power .payPicked .energyFront{display:block;opacity:.58}
 .duel .power .payPicked>.face{opacity:.65}
@@ -385,7 +384,7 @@ body:has(.loginScreen){padding:0;display:block}
 #board :is(.Rebirth,.Partner) .grid{grid-template-columns:repeat(8,max-content)}
 
 #arena #board :is(.Rebirth,.Partner) .tile{width:min(69cqh,calc((100cqw - 21px)/8))}
-#arena #filters :is(input[type=search],select[aria-label="伙伴系列"]){box-sizing:border-box;width:100%;height:36px;min-height:36px;display:block;margin:6px 0}
+#arena #filters :is(input[type=search],select[aria-label="伙伴系列"]){box-sizing:border-box;width:100%;height:36px;min-height:36px;display:block;margin:6px 0;font-size:13px;line-height:20px;padding:4px 8px;}
 #arena button.unfinished:disabled{filter:grayscale(1);opacity:.48;cursor:not-allowed}
 
 #arena .duel dialog:has(.standbyList) { width:min(94vw,850px); max-height:90dvh; gap:10px; }

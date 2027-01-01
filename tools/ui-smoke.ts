@@ -97,8 +97,12 @@ try {
       await p.click('[data-title=va]')
       await shot('editor', '#results img')
       await p.click('#tab-Partner')
-      if (!(await p.locator('#advanced').evaluate((el) => el.hasAttribute('open'))))
-        await p.click('#advanced summary')
+      const partnerSelect = p.locator('[aria-label=伙伴系列]')
+      await partnerSelect.waitFor()
+      assert.equal(
+        await partnerSelect.evaluate((el) => getComputedStyle(el).fontSize),
+        await p.locator('[name=query]').evaluate((el) => getComputedStyle(el).fontSize),
+      )
       assert.equal(await p.inputValue('[aria-label=伙伴系列]'), 'va')
       assert.equal(
         (await p.locator('[aria-label=伙伴系列]').boundingBox())!.height,
@@ -106,6 +110,9 @@ try {
       )
       await p.selectOption('[aria-label=伙伴系列]', 'dj')
       await p.waitForSelector('#results [data-card^="DJ/"]')
+      await partnerSelect.press('ArrowDown')
+      assert.equal(await partnerSelect.inputValue(), 'th')
+      await p.waitForSelector('#results [data-card^="TH/"]')
       await p.click('#tab-Character')
       await p.fill('[name=query]', 'KGND/001B-012')
       await p.waitForSelector('#results [data-card^="KGND/001B-012"]')
