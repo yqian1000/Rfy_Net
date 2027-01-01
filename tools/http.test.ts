@@ -80,17 +80,24 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
     canSave: true,
     errors: [],
   })
-  const deck = { name: 'VA', title: 'va', cards, starter: cards[0][0] }
+  const deck = { name: 'VA', title: 'va', cards }
   await a('decks', { ...deck, cards: [cards[0], cards[0]] }, 400)
   const draft = await a('decks', { ...deck, starter: cards.at(-1)![0] })
-  assert.ok(draft.errors.some((msg: string) => msg.includes('初始参赛卡')))
+  assert.deepEqual(draft.errors, [])
   assert.equal((await a('auth/me')).user.username, credentials.username)
   const saved = await a('decks', deck)
+  const highest = cards
+    .map(([id]) => pool.find((c) => c.id === id)!)
+    .sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1))[0]
+  assert.equal((await a('decks'))[0].cover, highest.id)
   const path = 'decks/' + saved.id
   await a(path, { ...deck, version: saved.version }, 200, 'PUT')
   await a(path, { ...deck, version: saved.version }, 409, 'PUT')
   assert.deepEqual(await b('decks'), [])
   await b(path, { ...deck, version: 2 }, 409, 'PUT')
+  const [matchA, matchB] = await Promise.all([a('rooms/match', {}), b('rooms/match', {})])
+  assert.equal(matchA.code, matchB.code)
+  assert.equal(matchA.seats.length, 2)
   await duel(a, b, origin, deck, saved)
   // Backdate a real disconnected seat in this test's isolated SQLite file.
   const timeoutRoom = await a('rooms', { name: '重连超时', mode: 'duel' })
@@ -119,13 +126,25 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   } finally {
     await host.room.leave()
   }
+  const thCards = fixture(await a('cards?title=th'), 'TH/')
+  const th = await a('decks', { name: 'TH', title: 'th', cards: thCards })
+  assert.deepEqual(th.errors, [])
+  const thRoom = await a('rooms', { name: 'TH', mode: 'cpu' })
+  const thPlayer = await connect(a, origin, thRoom.code)
+  try {
+    const { game } = await thPlayer.send('ready', { deck: th.id, version: th.version })
+    assert.ok(game.va && game.starters.length && game.starters.every((c) => c.id.startsWith('TH/')))
+    await thPlayer.send('act', { action: { id: game.id!, version: game.version, index: 0 } })
+  } finally {
+    await thPlayer.room.leave()
+  }
   await a('practice', undefined, 404)
   const { code } = await a('rooms', { name: '测试房', mode: 'cpu' })
   assert.ok(!(await b('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.code === code))
   await b('rooms/join', { code }, 400)
   const player = await connect(a, origin, code)
   const { game } = await player.send('ready', { deck: saved.id, version: 2 })
-  assert.ok(game.va && !game.starters.length && game.actor === 0)
+  assert.ok(game.va && game.starters.length && game.actor === 0)
   const action = { id: game.id!, version: game.version, index: 0 }
   const next = await player.send('act', { action })
   await assert.rejects(player.send('act', { action }))

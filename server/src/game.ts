@@ -70,7 +70,15 @@ export interface Candidate {
   key?: number
   zone?: string
 }
+export interface StandbyEffect {
+  id: string
+  name: string
+  text: string
+  location: string
+  skip?: number
+}
 export interface Action {
+  standby?: StandbyEffect
   batch?: number
   exact?: boolean
   loopMax?: number
@@ -97,6 +105,7 @@ export interface Action {
 export interface Game {
   id?: string
   players: Side[]
+  standbyQueue?: boolean
   directChoices?: boolean
   va: boolean
   seed: number
@@ -114,6 +123,7 @@ export interface Game {
   force?: boolean
   lastSkillTurn?: number
   pending?: {
+    standby?: StandbyEffect[]
     base: Game
     a: Action
     keys: number[]
@@ -241,6 +251,7 @@ export function choices(g: Game): Action[] {
       candidate: locatedCandidate(g.players, g.pending!.candidates?.[index]),
       response: g.pending!.response,
       ability: g.pending!.ability,
+      standby: g.pending!.standby?.[index],
     }))
   const p = g.players[g.actor],
     partners = p.hand.filter(partner)

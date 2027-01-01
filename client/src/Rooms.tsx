@@ -21,7 +21,7 @@ type State = {
 type Stored = Deck & { id: number; errors: string[] }
 const message = (e: unknown) => (e instanceof Error ? e.message : '连接失败')
 export const roomCode = () => new URLSearchParams(location.search).get('room')?.toUpperCase() || undefined
-function Heading({ title, back = 'rooms' }: { title: string; back?: string }) {
+function Heading({ title, back = 'competition' }: { title: string; back?: string }) {
   return (
     <div className="heading">
       <button aria-label="返回" data-go={back}>
@@ -31,102 +31,46 @@ function Heading({ title, back = 'rooms' }: { title: string; back?: string }) {
     </div>
   )
 }
-function Lobby({ open }: Pick<Props, 'open'>) {
-  const [query, set] = useState(''),
-    [list, loaded] = useState<TableInfo[]>(),
-    [error, fail] = useState('')
-  const [revision, bump] = useState(0)
+function Matchmaking({ open, solo = false }: Pick<Props, 'open'> & { solo?: boolean }) {
+  const [error, fail] = useState('')
   useEffect(() => {
-    let live = true
-    const fetchList = () =>
-      request('rooms?q=' + encodeURIComponent(query.trim()))
-        .then((v: TableInfo[]) => {
-          if (live) {
-            loaded(v)
-            fail('')
-          }
-        })
-        .catch((e: unknown) => {
-          if (live) fail(message(e))
-        })
-    const timer = setTimeout(fetchList, 150),
-      poll = setInterval(fetchList, 6000)
-    return () => {
-      live = false
-      clearTimeout(timer)
-      clearInterval(poll)
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    window.addEventListener('pagehide', cancel)
+    async function enter() {
+      while (!controller.signal.aborted) {
+        const room: TableInfo | null = await request(
+          solo ? 'rooms' : 'rooms/match',
+          'POST',
+          solo ? { mode: 'cpu', name: '单机测试' } : {},
+          controller.signal,
+        )
+        if (room) {
+          if (!controller.signal.aborted) open(room.code)
+          return
+        }
+      }
     }
-  }, [query, revision])
-  function join(e: FormEvent) {
-    e.preventDefault()
-    let code = query.trim()
-    try {
-      code = new URL(code).searchParams.get('room') || code
-    } catch {}
-    if (/^[a-f0-9]{12}$/i.test(code)) open(code.toUpperCase())
-    else bump((n) => n + 1)
-  }
+    enter().catch((e) => {
+      if (!controller.signal.aborted) fail(message(e))
+    })
+    return () => {
+      cancel()
+      window.removeEventListener('pagehide', cancel)
+    }
+  }, [solo])
   return (
-    <section className="shelf roomPage">
-      <Heading title="房间大厅" back="competition" />
-      <div className="roomTools">
-        <form onSubmit={join}>
-          <input
-            type="search"
-            aria-label="搜索房间"
-            placeholder="搜索房名、房主或输入房间号"
-            value={query}
-            onChange={(e) => set(e.target.value)}
-          />
-          <button>搜索 / 加入</button>
-        </form>
-        <button className="primary" data-go="create">
-          <Icon id="plus" />
-          创建房间
-        </button>
+    <section className="shelf">
+      <Heading title={solo ? '单机测试' : '匹配模式'} />
+      <div className="roomBox">
+        <p role="status">{error || (solo ? '正在创建房间…' : '正在匹配对手…')}</p>
+        <button data-go="competition">{error || solo ? '返回' : '取消匹配'}</button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {!list ? (
-        <p>正在获取房间…</p>
-      ) : list.length === 0 ? (
-        <div className="roomBox emptyRooms">
-          <h2>{query ? '没有匹配的房间' : '暂无开放房间'}</h2>
-          <p>创建双人房邀请好友，或选择单机测试与电脑对战。</p>
-        </div>
-      ) : (
-        <div className="roomList">
-          {list.map((r) => (
-            <article key={r.code} className="roomBox">
-              <small>
-                {r.mine ? '我的房间 · ' : ''}
-                {r.mode === 'cpu' ? '单机测试' : r.private ? '邀请房' : '双人对战'}　{r.code}
-              </small>
-              <h2>{r.name}</h2>
-              <p>
-                {r.seats.map((s) => s.name).join('　vs　')}
-                {r.mode === 'cpu' ? '　vs　电脑' : ''}
-              </p>
-              <div className="roomActions">
-                <span>
-                  {r.phase === 'playing'
-                    ? '对局中'
-                    : r.mode === 'cpu'
-                      ? '等待准备'
-                      : r.seats.length + ' / 2 人'}
-                </span>
-                <button disabled={!r.mine && r.seats.length === 2} onClick={() => open(r.code)}>
-                  {r.mine ? '返回房间' : r.seats.length === 2 ? '已满' : '加入房间'}
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
     </section>
   )
 }
-function Create({ open, soloOnly = false }: Pick<Props, 'open'> & { soloOnly?: boolean }) {
-  const [cpu, choose] = useState(soloOnly),
+function Create({ open }: Pick<Props, 'open'>) {
+  const [cpu, choose] = useState(false),
     [busy, pending] = useState(false),
     [error, fail] = useState('')
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -147,23 +91,21 @@ function Create({ open, soloOnly = false }: Pick<Props, 'open'> & { soloOnly?: b
   }
   return (
     <section className="shelf roomPage narrow">
-      <Heading title={soloOnly ? '单机测试' : '创建房间'} back={soloOnly ? 'competition' : 'rooms'} />
+      <Heading title="创建房间" />
       <form className="roomBox roomForm" onSubmit={create}>
         <label>
           房间名称
           <input name="name" required maxLength={32} defaultValue="一起对战吧" />
         </label>
-        {!soloOnly && (
-          <div className="roomModes">
-            {['双人对战', '单机测试'].map((s, i) => (
-              <button key={s} type="button" aria-pressed={cpu === !!i} onClick={() => choose(!!i)}>
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="roomModes">
+          {['双人对战', '单机测试'].map((s, i) => (
+            <button key={s} type="button" aria-pressed={cpu === !!i} onClick={() => choose(!!i)}>
+              {s}
+            </button>
+          ))}
+        </div>
         {cpu ? (
-          <p>仅自己可见。电脑使用相同卡组，双方独立洗牌。离开后可在大厅续局。</p>
+          <p>仅自己可见。电脑使用相同卡组，双方独立洗牌。</p>
         ) : (
           <label className="roomCheck">
             <input name="private" type="checkbox" />
@@ -298,8 +240,8 @@ function MatchResult({ state, send }: { state: State; send: Send }) {
                     : '')}
         </div>
         <div className="resultActions">
-          <button data-go="rooms" autoFocus>
-            返回大厅
+          <button data-go="competition" autoFocus>
+            返回比赛
           </button>
           {available && !me.rematch && (
             <button className="primary" disabled={busy} onClick={() => vote('rematch')}>
@@ -454,7 +396,7 @@ function Table({ code }: { code: string }) {
         <div className="roomBox roomForm">
           <p role="status">{notice || '房间已关闭'}</p>
           <button onClick={() => retry((n) => n + 1)}>重新连接</button>
-          <button data-go="rooms">返回大厅</button>
+          <button data-go="competition">返回比赛</button>
         </div>
       </section>
     )
@@ -548,7 +490,7 @@ function Table({ code }: { code: string }) {
           </details>
         )}
         <p>
-          双方主卡全部属于 VA 或 DJ 时启用卡效，伙伴不限系列。含未支持的主卡时整局关闭卡效。
+          双方主卡全部属于 VA、DJ 或 TH 时启用卡效，伙伴不限系列。含未支持的主卡时整局关闭卡效。
           {!cpu && '双方准备后开始，掉线保留座位 90 秒。'}
         </p>
         {error && <p role="alert">{error}</p>}
@@ -646,11 +588,11 @@ function History() {
 }
 export function Rooms({ route, open, code }: Props) {
   if (route === 'join') return <Join open={open} />
-  if (route === 'solo') return <Create open={open} soloOnly />
+  if (route === 'solo') return <Matchmaking open={open} solo />
   if (route === 'create') return <Create open={open} />
   if (route === 'history') return <History />
   if (route === 'room' && code) return <Table code={code} />
-  return <Lobby open={open} />
+  return <Matchmaking open={open} />
 }
 
 function Join({ open }: Pick<Props, 'open'>) {

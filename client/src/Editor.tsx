@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useEffect, useMemo, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, useEffect, useMemo } from 'react'
 import { copyLimit, inspectDeck } from '@rfy/deck-rules'
 import type { Card, Deck, Series } from '@rfy/contracts'
 import { request, ruleMessage, tip, guardEditor } from '../public/arena.ts'
@@ -56,7 +56,6 @@ export function Editor({
   const results = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null),
     board = useRef<HTMLElement>(null)
-  const starterDialog = useRef<HTMLDialogElement>(null)
   const [partnerSeries, setPartnerSeries] = useState(title.id)
   const [series, setSeries] = useState<Series[]>([])
   useEffect(() => {
@@ -64,12 +63,7 @@ export function Editor({
       .then(setSeries)
       .catch(() => tip('系列加载失败'))
   }, [])
-  const starters = library.filter(
-    (c) => cards.has(c.id) && c.type === 'Character' && c.cost != null && c.cost <= 2,
-  )
-  const starter = starters.find((c) => c.id === deck.starter)
   const check = inspectDeck(pool, cards, rules)
-  if (!starter) check.errors.push('请设置初始参赛卡（2 费及以下成员）')
   useLayoutEffect(() => guardEditor(check.errors, dirty), [check.errors, dirty])
   useEffect(() => {
     const compact = matchMedia('(max-height: 720px), (max-width: 700px)')
@@ -129,23 +123,6 @@ export function Editor({
     () => [...cards].flatMap(([id, n]) => Array<Print>(n).fill(pool.get(id)!)).sort(compare),
     [cards, pool],
   )
-  useLayoutEffect(() => {
-    const observer = new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const grid = target as HTMLElement,
-          h = (grid.firstElementChild as HTMLElement)?.offsetHeight
-        if (!h) continue
-        grid.style.setProperty('--row-height', grid.clientHeight + 'px')
-        const steps = Number(grid.style.getPropertyValue('--steps'))
-        grid.style.setProperty(
-          '--stride',
-          Math.max(0, Math.min(h + 3, (grid.clientHeight - h) / Math.max(1, steps))) + 'px',
-        )
-      }
-    })
-    board.current!.querySelectorAll('.grid').forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
-  }, [groups])
   function label(c: Print) {
     const n = copyLimit(c, rules)
     return n == null ? '' : n === 0 ? '禁用' : '限 ' + n + ' 张'
@@ -162,7 +139,6 @@ export function Editor({
     if (n) next.set(c.id, n)
     else {
       next.delete(c.id)
-      if (deck.starter === c.id) update({ ...deck, starter: undefined })
     }
     if (dialog.current?.open) document.getElementById('detailStatus')!.textContent = ''
     if (delta > 0) {
@@ -197,7 +173,18 @@ export function Editor({
           } else adjust(c, delta)
         }}
       >
-        <img loading="lazy" src={img(c.id)} alt={c.name} />
+        <img
+          loading="lazy"
+          src={img(c.id)}
+          alt={c.name}
+          onLoad={(e) => {
+            const image = e.currentTarget
+            image.classList.toggle(
+              'portraitRe',
+              c.type === 'Rebirth' && image.naturalWidth > image.naturalHeight,
+            )
+          }}
+        />
         {badge && (
           <span className={'limitBadge ' + (copyLimit(c, rules) === 0 ? 'banned' : 'limited')}>{badge}</span>
         )}
@@ -257,7 +244,6 @@ export function Editor({
         name,
         title: deck.title,
         version: deck.version,
-        starter: starter?.id,
         cards: [...cards],
       })
       if (!board.current) return
@@ -290,38 +276,9 @@ export function Editor({
         />
         <span>{title.name}</span>
         <button
-          title={starter?.name ?? '请选择初始参赛卡'}
-          onClick={() => starterDialog.current?.showModal()}
-        >
-          {starter ? '已设置' : '设置'}
-        </button>
-        <dialog ref={starterDialog} className="startPicker">
-          <h2>初始参赛卡</h2>
-          {starters.length
-            ? starters.map((c) => (
-                <button
-                  key={c.id}
-                  aria-pressed={starter === c}
-                  onClick={() => {
-                    mark(true)
-                    update({ ...deck, starter: c.id })
-                    starterDialog.current?.close()
-                  }}
-                >
-                  <img width="80" src={img(c.id)} alt={c.name} />
-                  {c.id}
-                </button>
-              ))
-            : '请先加入 2 费及以下成员卡'}
-          <form method="dialog">
-            <button>关闭</button>
-          </form>
-        </dialog>
-        <button
           id="clearDeck"
           onClick={() => {
             if (cards.size && confirm('清空当前卡组的全部卡片？')) {
-              update({ ...deck, starter: undefined })
               setCards(new Map())
               mark(true)
             }
@@ -365,16 +322,7 @@ export function Editor({
                       : ' / ' + (k === 'Partner' ? rules.partners : rules.maxRebirth)}
                   </span>
                 </h2>
-                <div
-                  id={k}
-                  className="grid"
-                  style={
-                    {
-                      '--steps':
-                        k === 'Character' ? Math.min(5, Math.max(0, Math.ceil(rows.length / 7) - 1)) : 0,
-                    } as CSSProperties
-                  }
-                >
+                <div id={k} className="grid">
                   {rows.length ? rows.map((c, i) => tile(c, i, -1)) : <small>尚未加入{types[k]}</small>}
                 </div>
               </div>

@@ -417,6 +417,7 @@ test('TH all 71 automatic abilities enter an actual event window', () => {
         : piece()
     for (const u of [p(), d()]) {
       u.energy.push(piece(), piece())
+      u.waiting.push(withGroup('紺珠伝'), {...piece(),name:'霊夢'}, {...piece(),name:'魔理沙'})
       u.members = [withGroup(levelGroup), withGroup(levelGroup), withGroup(levelGroup)]
       u.retire = Array.from({ length: 5 }, () => withGroup(levelGroup))
       u.rebirth = [{ ...piece('001B-095'), thCombo: true }]
@@ -433,7 +434,7 @@ test('TH all 71 automatic abilities enter an actual event window', () => {
       case 'otherMember':
       case 'member':
       case 'handMember':
-        p().hand = [c]
+        p().hand = event === 'nonDeck' || id === '002B-056' ? [c, piece()] : [c]
         if (id === 'PR-0008') d().members = [piece('001B-065'), piece('001B-065'), null]
         take('play', event === 'nonDeck' || event === 'fromHand' ? -1 : 2)
         break
@@ -474,6 +475,7 @@ test('TH all 71 automatic abilities enter an actual event window', () => {
         take('battle')
         break
       case 'enemyBattle':
+        if (id === '002B-086') d().members[0]!.name = '千亦'
         d().entry = c
         take('battle')
         break
@@ -677,5 +679,45 @@ test('TH printed movement costs and shared Rebirth skills can be activated and r
     go(action)
     finish()
     assert.ok(activations.includes(c.key))
+  }
+})
+
+test('待机效果按触发实例选择，保留最后一条和来源位置', () => {
+  const { g, p, flash, go, finish } = fixture()
+  g.standbyQueue = true
+  p().rebirth.push(piece('001B-098'))
+  flash('001B-065')
+  const rows = choices(g).filter((a) => a.standby)
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].standby!.location, '参赛区')
+  assert.equal(rows[0].standby!.id, rows[1].standby!.id)
+  go(1)
+  assert.equal(choices(g).filter((a) => a.standby).length, 1)
+  finish()
+  assert.equal(p().entry!.plus, 8)
+})
+
+test('单条可选待机效果能直接跳过', () => {
+  const { g, flash, go, activations } = fixture()
+  g.standbyQueue = true
+  flash('001B-035')
+  const rows = choices(g).filter((a) => a.standby)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].standby!.skip, 1)
+  go(rows[0].standby!.skip!)
+  assert.ok(!g.pending)
+  assert.deepEqual(activations, [])
+})
+
+test('TH/001B-022 requires the named Rebirth before entering standby', () => {
+  for (const enabled of [false, true]) {
+    const { g, p, go } = fixture()
+    g.standbyQueue = true
+    g.phase = 'attack'
+    p().members[0] = piece('001B-022')
+    p().entry = piece('001B-022')
+    p().rebirth = [{ ...piece('001B-095'), name: enabled ? '神術「吸血鬼幻想」' : '其他 Rebirth' }]
+    go(choices(g).findIndex(a => a.kind === 'attack' && a.slot === 0))
+    assert.equal(choices(g).some(a => a.standby?.id === 'TH/001B-022'), enabled)
   }
 })

@@ -1,3 +1,4 @@
+import { thCostAvailable } from './th-effects.ts'
 import { thPrints } from './th-catalog.ts'
 import {
   binding,
@@ -60,6 +61,31 @@ function effectLine(c: Piece, k: string) {
 function valid(p: Side, c: Piece, line?: string) {
   const n = line?.normalize('NFKC').match(/本領発揮Lv(\d+)/)
   return (!n || lv(p) >= +n[1]) && (!line?.includes('【Reコンボ】') || p.rebirth.length > 0)
+}
+
+// Only the cost immediately following the timing gates the whole ability.
+function triggerCostAvailable(p: Side, line?: string) {
+  const cost = line?.normalize('NFKC').match(/時、(?:[^。]*?なら、)?あなたは([^。]*?)ことで/)?.[1]
+  if (!cost) return true
+  const ready = p.energy.filter(x => !x.rest)
+  const payment = cost.match(/^(?:エネ)?(\d+)する/)
+  if (payment) return ready.length >= Number(payment[1])
+  if (cost.includes('パートナーから'))
+    return ready.filter(x => x.type === 'Partner').length >= (cost.includes('3枚') ? 3 : 1)
+  if (cost.includes('手札から')) {
+    const cards = cost.includes('【のびしろ】') ? p.hand.filter(djGrowth)
+      : cost.includes('キャラを1枚') ? p.hand.filter(ch) : p.hand
+    return cards.length >= (cost.includes('2枚') ? 2 : 1)
+  }
+  if (cost.includes('エネルギーから')) {
+    if (cost.includes('【レスト】')) return ready.length > 0
+    return p.energy.filter(x => x.type !== 'Partner').length >= (cost.includes('2枚') ? 2 : 1)
+  }
+  const candidates = cost.includes('メンバーから') ? mem(p) : cost.includes('控え室から') ? p.waiting : null
+  if (!candidates) return true
+  const name = cost.match(/《([^》]+)》/)?.[1]
+  const group = cost.match(/〔([^〕]+)〕/)?.[1]
+  return candidates.filter(x => (!name || named(x,name)) && (!group || djGroup(x,group))).length >= (cost.includes('2枚') ? 2 : 1)
 }
 
 function continuous(g: Game, p: Side, book: Book) {
@@ -168,7 +194,7 @@ export function resolve(
   const recompute = (state: Game) => refresh(state, book)
   const activeTH = (p: Side, c: Maybe, op: string) =>
     djEvents(c, 'aura').some((r) => r.op === op && djValid(p, r))
-  function enqueue(item: (typeof queue)[number]) {
+  function eligibleTrigger(item: (typeof queue)[number]) {
     const [owner, card, key, , original = card] = item
     const rule = definition(key),
       djRule = djRules.get(key)
@@ -180,7 +206,13 @@ export function resolve(
       (lv(owner) < (rule?.level ?? 0) || !valid(owner, original, rule?.text ?? effectLine(original, key)))
     )
       return
-    queue.push(item)
+    if (key === 'th/revive') return owner.hand.length > 0
+    const line = djRule?.line ?? rule?.text ?? effectLine(original, key)
+    if (djRule && !thCostAvailable(owner, card, djRule)) return false
+    return triggerCostAvailable(owner, line)
+  }
+  function enqueue(item: (typeof queue)[number]) {
+    if (eligibleTrigger(item)) queue.push(item)
   }
   function trigger(event: Parameters<typeof matches>[2], p: Side, c: Piece, ref?: Piece) {
     for (const key of matches(book, c, event)) {
@@ -411,6 +443,7 @@ export function resolve(
     }
     recompute(s)
     if (fromDeck && c.id.startsWith('TH/')) refreshDeck(p)
+    if (effect && !refilling && z !== 'hand' && !retirement && !(front && z === 'rebirth')) frame('step')
     if (z === 'hand' && !deferGain) frame('gain', shown ? { seat: p.seat, id: c.id } : { seat: p.seat })
     return c
   }
@@ -540,7 +573,7 @@ export function resolve(
     return false
   }
 
-  function run(p: Side, c: Piece, k: string, reference?: Piece | number | null, original = c) {
+  function run(p: Side, c: Piece, k: string, reference?: Piece | number | null, original = c, confirmed = false) {
     source = p
     if (k === 'th/revive') {
       if (p.retire.includes(c)) {
@@ -602,6 +635,7 @@ export function resolve(
       [p, c, k, reference, original],
       {
         line,
+        confirmed,
         info:
           line && rule?.event !== 'attackDelay' && !(s.directChoices && k === 's87')
             ? ability(original, line)
@@ -626,6 +660,51 @@ export function resolve(
       api.shuffle(s, p.deck)
     }
   }
+  function sourceLocation(p: Side, c: Piece) {
+    const slot = p.members.indexOf(c)
+    if (slot >= 0) return '成员区 ' + (slot + 1) + '号'
+    if (p.entry === c) return '参赛区'
+    if (p.rebirth.includes(c)) return 'Rebirth 区'
+    if (p.retire.includes(c)) return '退场区'
+    if (p.waiting.includes(c)) return '休息室'
+    if (p.hand.includes(c)) return '手牌'
+    if (p.energy.includes(c)) return '能量区'
+    if (p.entry?.souls?.includes(c)) return '魂'
+    if (p.deck.includes(c)) return '牌库'
+    return '已离场'
+  }
+  function resolveStandby() {
+    const owner = queue.some(([p]) => p === P) ? P : D
+    const items = queue.filter(([p]) => p === owner)
+    const labels: string[] = []
+    const rows: NonNullable<Game['pending']>['standby'] = items.map(([p, c, k, , original = c], i) => {
+      const location = sourceLocation(p, c)
+      const text = k === 'th/revive' ? '弃一张手牌返回参赛区' :
+        definition(k)?.text ?? effectLine(original, k) ?? k
+      labels.push((i + 1) + ' ' + c.name + ' ' + text)
+      return { id: c.id, name: c.name, text, location }
+    })
+    // Keep activation indices stable. Optional passes follow all activation actions.
+    const indices = items.map((_, i) => i)
+    items.forEach(([, c, k, , original = c], i) => {
+      const rule = definition(k)
+      const direct = !djRules.has(k) && (rule ? rule.direct : s.directChoices && directTargets.has(k))
+      if (k === 'th/revive' || (!direct && rule?.event !== 'attackDelay' &&
+          !(s.directChoices && k === 's87') && ability(original, rows[i].text).optional)) {
+        rows[i].skip = labels.length
+        indices.push(i)
+        labels.push('跳过 ' + labels[i])
+      }
+    })
+    const choice = ask(owner, '待机效果', labels, false, false, '', null, false, undefined, undefined, true, undefined, rows)!
+    const index = labels.indexOf(choice)
+    const item = items[indices[index]]
+    queue.splice(queue.indexOf(item), 1)
+    if (index < items.length) {
+      const [p, c, k, ref, original] = item
+      run(p, c, k, ref, original, true)
+    }
+  }
   function check() {
     let ordering = false
     while (!s.result) {
@@ -638,6 +717,13 @@ export function resolve(
         emitActivation(frame, u, x, x, effectLine(x, key))
       }
       if (queue.length) {
+        if (s.standbyQueue) {
+          // Earlier choices may have spent the energy or moved the required Rebirth.
+          for (let i = queue.length - 1; i >= 0; i--)
+            if (!eligibleTrigger(queue[i])) queue.splice(i, 1)
+          if (queue.length) resolveStandby()
+          continue
+        }
         ordering ||= queue.length > 1
         run(
           ...nextTrigger(queue, P, D, ask, (c, key) => definition(key)?.text ?? effectLine(c, key), ordering),

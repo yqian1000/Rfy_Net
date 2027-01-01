@@ -252,15 +252,10 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
 .orderFace.first{--light:#28aae1;--dark:#006c98}
 .orderFace.second{--light:#e9718a;--dark:#af2955}
 
-/* Ten columns. Keep the last card visible when preceding rows overlap. */
+/* Each deck zone scrolls independently. */
 #board{display:grid;overflow:hidden;grid-template-rows:26px minmax(0,2.8fr) repeat(2,minmax(0,1fr)) 20px}
 #board .zone{display:grid;margin:0}
-#board .grid{
-  container-type:size;overflow:clip;scrollbar-gutter:auto;padding:0;
-  grid-template-columns:repeat(10,minmax(0,1fr));gap:0 2px;
-  grid-auto-rows:var(--stride,auto)
-}
-#arena #board .tile{width:min(100%,calc(70cqh / (1 + var(--steps) * .12)));justify-self:center}
+#board .grid{container-type:size;grid-template-columns:repeat(7,minmax(0,1fr));scrollbar-gutter:auto}
 #board .tile:focus-visible{z-index:1}
 #decklogForm:has([aria-busy=true]) #importStatus{color:var(--blue)}
 #importDeck[aria-busy=true]::before{content:"";display:inline-block;width:1em;height:1em;margin-right:6px;vertical-align:middle;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
@@ -350,17 +345,9 @@ body:has(.loginScreen){padding:0;display:block}
 @media(prefers-reduced-motion:reduce){#arena .outcome,#arena .outcome *{animation:none}}
 
 #arena .unfinished{filter:grayscale(1);opacity:.62}
-.bar{grid-template-columns:44px minmax(0,30%) minmax(0,1fr) auto auto auto}
-@media(max-width:900px){.bar{grid-template-columns:36px minmax(0,1fr) auto auto auto}.bar>span{display:none}}
-.startPicker{max-width:min(90vw,720px);max-height:80dvh;border:2px solid var(--blue);border-radius:16px}
-#arena .startPicker button{display:inline-grid;margin:4px;justify-items:center}
-#arena .startPicker [aria-pressed=true]{outline:3px solid var(--blue)}
-#board .grid{--cols:7;grid-template-columns:repeat(var(--cols),minmax(0,1fr));padding-inline:1.6%;gap:0;justify-content:center}
-#board .Rebirth .grid{--cols:8}
-#board .Partner .grid{--cols:3}
-#board :is(.Rebirth,.Partner) .grid{grid-template-columns:repeat(var(--cols),min(12%,calc(var(--row-height,100px) * .58)))}
+.bar{grid-template-columns:44px minmax(0,30%) minmax(0,1fr) auto auto}
+@media(max-width:900px){.bar{grid-template-columns:36px minmax(0,1fr) auto auto}.bar>span{display:none}}
 #arena option.unfinished{color:#777}
-#arena #board .tile{width:min(118%,calc(70cqh / (1 + var(--steps) * .12)))}
 #arena #board .tile:hover{z-index:2}
 #advanced select{width:100%;max-width:100%}
 
@@ -369,7 +356,6 @@ body:has(.loginScreen){padding:0;display:block}
 
 .targetCards .face[aria-pressed=true]{outline:3px solid #ed2466;outline-offset:-3px}
 
-#board #Character:has(>.tile:nth-child(43)){overflow-y:auto}
 
 .pileBox .abilityButtons input[inputmode="numeric"] {
   width: 6em;
@@ -393,3 +379,27 @@ body:has(.loginScreen){padding:0;display:block}
   font-weight:800;
   z-index:3;
 }
+
+#board .zone .grid{grid-auto-rows:max-content;align-content:start;justify-content:start;align-items:start;overflow:auto;gap:3px;padding:0}
+#arena #board .zone .tile{width:100%;justify-self:start}
+#board :is(.Rebirth,.Partner) .grid{grid-template-columns:repeat(8,max-content)}
+
+#arena #board :is(.Rebirth,.Partner) .tile{width:min(69cqh,calc((100cqw - 21px)/8))}
+#arena #filters :is(input[type=search],select[aria-label="伙伴系列"]){box-sizing:border-box;width:100%;height:36px;min-height:36px;display:block;margin:6px 0}
+#arena button.unfinished:disabled{filter:grayscale(1);opacity:.48;cursor:not-allowed}
+
+#arena .duel dialog:has(.standbyList) { width:min(94vw,850px); max-height:90dvh; gap:10px; }
+.standbyList { overflow:auto; overscroll-behavior:contain; display:grid; gap:9px; }
+.standbyRow { display:grid; grid-template-columns:84px minmax(0,1fr) 96px; align-items:center; gap:14px; padding:10px; background:#f5fbff; border:1px solid #b3dff6; border-radius:14px; text-align:left; color:#173957; overflow-wrap:anywhere; }
+.standbyRow strong { color:#07568c; font-size:16px; }
+.standbyRow p { margin:6px 0 0; font-size:14px; line-height:1.55; white-space:pre-line; }
+.standbyArt { position:relative; }
+.standbyArt img { display:block; width:100%; border-radius:6px; }
+.standbyArt span { position:absolute; left:0; bottom:0; background:#07385eef; color:white; padding:4px; border-radius:0 6px; font:bold 12px/1.25 sans-serif; }
+.standbyButtons { display:grid; gap:8px; }
+@media(max-width:560px) {
+  .standbyRow { grid-template-columns:74px minmax(0,1fr); gap:9px; }
+  .standbyButtons { grid-column:1/-1; grid-auto-flow:column; grid-auto-columns:1fr; }
+}
+
+#arena .tile img.portraitRe{width:142.857%;height:70%;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}

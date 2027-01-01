@@ -54,6 +54,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     energyCost?: number,
     force = false,
     loopMax?: number,
+    standby?: NonNullable<Game['pending']>['standby'],
   ): T | undefined {
     if (!options.length) return
     if (
@@ -102,6 +103,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
         keys,
         answers,
         loopMax,
+        standby,
         batch: batch?.count,
         exact: batch?.exact,
         energyCost,
@@ -579,6 +581,7 @@ interface Activation {
   manual: boolean
   spark: boolean
   line?: string
+  confirmed?: boolean
   info?: Action['ability']
   modes: string[]
 }
@@ -596,7 +599,7 @@ export function resolveAbility(
   if (once && c.used === s.turn) return
   let mode: string | undefined
   // Manual skills are confirmed before payment. Legacy snapshots retain their answer order.
-  if (!manual && !definition.direct) {
+  if (!manual && !definition.direct && (!definition.confirmed || modes.length)) {
     if (prompts && info) {
       mode = ask(p, c.name, modes.length ? modes : ['发动'], info.optional, false, '', info)
       if (!mode) return

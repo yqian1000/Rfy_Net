@@ -254,20 +254,24 @@ async function gainCard(board: HTMLElement, to: Tile, card: Gain, art: Art) {
   holder.innerHTML = art(card.id, '', false)
   if (holder.firstElementChild) await revealHand(board, to.el, holder.firstElementChild, !!card.seat)
 }
-async function transition(board: HTMLElement, before: Layout, after: Layout, gain: Gain | false, art: Art) {
+async function transition(board: HTMLElement, before: Layout, after: Layout, gain: Gain | false, art: Art, previous: Board, next: Board) {
   const jobs = []
   const enemyHand = [...before.values()].filter((c) => c.zone === 'hand' && c.seat === 1)
   const remaining = [...after.values()].filter((c) => c.zone === 'hand' && c.seat === 1).length
   let stagger = 0
   const added = gain && [...after.values()].findLast((c) => c.seat === gain.seat && c.zone === 'hand')
   for (const [id, to] of after) {
-    if (gain && !gain.id && to === added) continue
-    if (gain && to === added) {
+    const prior = previous.players[to.seat]
+    // The waiting room renders only its top card. A newly uncovered card didn't move.
+    const inPile = prior.waiting.some(c => String(c.key) === id)
+    if (inPile && to.zone === 'discard' && !before.has(id)) continue
+    const pile = inPile ? before.get(String(prior.waiting.at(-1)?.key)) : undefined
+    if (gain && gain.id && to === added && !before.has(id) && !pile) {
       jobs.push(gainCard(board, to, gain, art))
       continue
     }
     if (to.zone === 'stock') continue
-    let from = before.get(id)
+    let from = before.get(id) ?? pile
     if (!from) {
       if (to.zone === 'entry') from = before.get(to.seat + '-entry-0')
       if (!from && to.seat && to.zone !== 'hand' && enemyHand.length > remaining) from = enemyHand.pop()
@@ -286,9 +290,9 @@ async function transition(board: HTMLElement, before: Layout, after: Layout, gai
   }
   for (const [id, from] of before) {
     if (
-      from.zone === 'discard' &&
-      !after.has(id) &&
-      ![...after.values()].some((c) => c.zone === 'discard' && c.seat === from.seat)
+      from.zone !== 'stock' && !after.has(id) &&
+      next.players[from.seat].deck > previous.players[from.seat].deck &&
+      !next.players[from.seat].waiting.some(c => String(c.key) === id)
     )
       jobs.push(fly(board, from, after.get(from.seat + '-stock-0')!, 0))
   }
@@ -500,15 +504,16 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
       }
   const amount = document.createElement('div')
   amount.className = 'damageNumber'
-  amount.textContent = '−' + attacker.attack
+  const remainingDefense = Number(target.closest('.entry')?.querySelector('.def')?.textContent ?? defender.entry.defense)
+  amount.textContent = '−' + (pa ? remainingDefense : attacker.attack)
   amount.style.left = dst.left + dst.width / 2 - bounds.left + 'px'
   amount.style.top = dst.top + dst.height / 2 - bounds.top + 'px'
-  if (blocked) {
+  if (blocked && !pa) {
     amount.className = 'blockShield'
     amount.style.width = dst.width + 'px'
     amount.style.height = dst.height + 'px'
     amount.innerHTML =
-      '<svg height="100%" preserveAspectRatio="none" viewBox="0 0 100 110" aria-label="阻挡"><path d="M50 4 Q74 17 95 18 Q96 83 50 106 Q4 83 5 18 Q26 17 50 4Z" fill="#36dfff80" stroke="white" stroke-width="3"/><path d="M50 14 L85 26 Q84 76 50 94 Q16 76 15 26Z" fill="#208fff47" stroke="#adffff" stroke-width="2"/><path d="M50 14 V94 Q16 76 15 26Z" fill="#ffffff40"/></svg>'
+      '<svg width="100%" height="100%" preserveAspectRatio="none" viewBox="3.5 2.5 93 105" aria-label="阻挡"><path d="M50 4 Q74 17 95 18 Q96 83 50 106 Q4 83 5 18 Q26 17 50 4Z" fill="#36dfff80" stroke="white" stroke-width="3"/><path d="M50 14 L85 26 Q84 76 50 94 Q16 76 15 26Z" fill="#208fff47" stroke="#adffff" stroke-width="2"/><path d="M50 14 V94 Q16 76 15 26Z" fill="#ffffff40"/></svg>'
   }
   const badge = source.querySelector<HTMLElement>('.atk')
   const value = badge?.textContent
@@ -580,7 +585,7 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
         0,
         'linear',
       ),
-      blocked
+      blocked && !pa
         ? tween(
             amount,
             [
@@ -592,8 +597,8 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
             540,
           )
         : receive(),
-      blocked ? null : changeDefense(target, Math.max(0, defender.entry.defense - defender.damage)),
-      blocked
+      pa ? changeDefense(target, 0) : blocked ? null : changeDefense(target, Math.max(0, defender.entry.defense - defender.damage)),
+      blocked && !pa
         ? null
         : tween(
             amount,
@@ -775,7 +780,7 @@ export async function playFrames(
       // Keep the result out of the seat labels and log until the card flips.
       const start = capture(board)
       paint({ ...frame, first: null, events: previous.events, phase: 'intro' })
-      await transition(board, start, capture(board), false, art)
+      await transition(board, start, capture(board), false, art, previous, frame)
       if (!active()) return
       await revealOrder(board, frame.first!)
     }
@@ -813,7 +818,7 @@ export async function playFrames(
     }
     await Promise.all([
       rollStats(board, previous, frame),
-      transition(board, before, capture(board), frame.kind === 'gain' && frame.target, art),
+      transition(board, before, capture(board), frame.kind === 'gain' && frame.target, art, previous, frame),
       turnChanged
         ? tween(
             board.querySelector<HTMLElement>('.turnText'),

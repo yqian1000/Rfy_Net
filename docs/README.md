@@ -11,6 +11,7 @@
 | 查 TH 卡文与裁定 | [TH 符号修正与已确认逻辑](features/effects/th-review.md) | [逐卡原文与处理](features/effects/th-sources.md) · 已接入，含 ReCombo 判定示例 |
 | 制作卡效脚本或接入整个系列 | [卡牌效果自动化流程](features/effects/automation-workflow.md) | [脚本制作 Skill](../.agents/skills/rfy-effect-automation/SKILL.md) · [Cursor 与 Codex 调用](features/effects/effect-parsing.md#调用项目技能) |
 | 查全卡池效果或安排引擎开发 | [引擎 TODO](features/effects/engine-todo.md) · [模板与操作统计](features/effects/effect-summary.md) | [逐卡明细](features/effects/effect-map.jsonl) · `npm run effects:audit` |
+| 准备邀请测试、部署和回滚 | [Alpha 0.1 上线清单](LAUNCH-TODO.md) | [回归清单](REGRESSION.md) |
 | 启动和发布 | [项目说明](../README.md) | [客户端资源](../client/README.md) · [服务端配置](../server/README.md) |
 | 打开开发者后台 | [服务端后台](../server/README.md) | 只启动服务端，访问 API 地址的 `/admin/` |
 | 改登录、页面或组卡器 | [前后端开发指南](ARCHITECTURE.md) | [构筑规则](../server/rules/deck-construction.md) · [两端一致性](../tools/deck-parity.test.ts) |

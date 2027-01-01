@@ -104,10 +104,12 @@ export async function practice(
   let minimized = false,
     fieldIndex: number | null = null
   const declaration = () => g.prompt === '宣言数字（1～9）'
+  const standby = () => !!g.actions[0]?.standby
   const ordering = () => g.prompt === '选择先结算的能力'
   const modalChoice = () =>
-    !!g.actions[0]?.loopMax || declaration() || ordering() || pendingAbility() || cardChoices().length > 0
+    !!g.actions[0]?.loopMax || standby() || declaration() || ordering() || pendingAbility() || cardChoices().length > 0
   function targetBar() {
+    if (standby()) return '<div class="targetBar"><button data-expand>放大待机效果</button></div>'
     const chosen = g.actions[fieldIndex ?? -1]?.candidate
     const skip = g.actions.findIndex((a) => a.kind === 'answer' && a.label === '跳过')
     return `<div class="targetBar" role="group" aria-label="场上选择">
@@ -326,7 +328,7 @@ export async function practice(
         slot !== null &&
         slot >= 0 &&
         g.actions.some((a) => a.kind === 'attack' && a.slot === slot)
-      const slotAttr = ['rebirth', 'waiting'].includes(pileKey)
+      const slotAttr = ['rebirth', 'waiting', 'energy'].includes(pileKey)
         ? 'role="button" tabindex="0"'
         : slot === null
           ? ''
@@ -470,6 +472,23 @@ export async function practice(
     box.showModal()
   }
   function showCandidates() {
+    if (standby()) {
+      const dialog = page.querySelector<HTMLDialogElement>('.pileBox')!
+      dialog.setAttribute('aria-label', '待机效果')
+      dialog.oncancel = (e) => e.preventDefault()
+      dialog.innerHTML = '<div class="effectHeader"><h2>待机效果</h2><button data-minimize>− 缩小</button></div>' +
+        '<div class="standbyList">' + g.actions.map(({ standby: row }, index) => {
+          if (!row) return ''
+          return `<article class="standbyRow">
+            <div class="standbyArt">${art(row.id, row.name, false)}<span>${esc(row.location)}</span></div>
+            <div><strong>${esc(row.name)}</strong><p>${esc(row.text)}</p></div>
+            <div class="standbyButtons"><button class="primary" data-action="${index}">发动</button>
+              ${row.skip === undefined ? '' : '<button data-action="' + row.skip + '">跳过</button>'}
+            </div></article>`
+        }).join('') + '</div>'
+      dialog.showModal()
+      return
+    }
     const max = g.actions[0]?.loopMax
     if (max) {
       const box = page.querySelector<HTMLDialogElement>('.pileBox')!
@@ -711,16 +730,16 @@ export async function practice(
     inspected ??= starters[0] || p.entry || (p.hand as Card[])[0]
     const picker = opening
       ? `<dialog class="picker" aria-label="选择起始角色">
-      <button class="dialogClose" data-go="rooms" aria-label="关闭">×</button>
+      <button class="dialogClose" data-go="competition" aria-label="关闭">×</button>
       <h2>选择起始角色</h2><small>选择一张费用 ≤ 2 的角色放入 Entry</small>
-      <div class="options">${starters.map((c) => `<div>${face(c, `data-card="${c.key}"`)}<b>${c.cost} 费 · ${c.attack} / ${c.defense}</b></div>`).join('')}</div></dialog>`
+      <div class="options">${starters.map((c, i) => `<div>${face(c, `data-action="${i}"`)}<b>${c.cost} 费 · ${c.attack} / ${c.defense}</b></div>`).join('')}</div></dialog>`
       : ''
     const scrollLeft = page.querySelector<HTMLElement>('.own')?.scrollLeft || 0
     const template = document.createElement('template')
     template.innerHTML = `<div class="duel" aria-busy="${playing}" data-drawer="${drawer}">
       <div class="turnBar"><strong>${g.turn ? '第 ' + g.turn + ' 回合 · ' : ''}${phaseLabel}</strong>
         <button data-drawer="info">卡片详情</button><button data-drawer="log">对局记录</button>
-        ${!g.result ? '<button data-concede>认输</button>' : ''}<button data-go="rooms">返回大厅</button></div>
+        ${!g.result ? '<button data-concede>认输</button>' : ''}<button data-go="competition">返回比赛</button></div>
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
         <div class="reading">${inspect(inspected)}</div><small>房间对战 · ${g.va ? '卡片效果已启用' : '本局全部卡效关闭（基础模式）'}</small></aside>
       <div class="tabletop">
@@ -845,7 +864,7 @@ export async function practice(
     }
     if (
       ['Enter', ' '].includes(e.key) &&
-      (e.target as HTMLElement).matches('[data-target],[data-pay],.rebirth,.discard')
+      (e.target as HTMLElement).matches('[data-target],[data-pay],.rebirth,.discard,.power')
     ) {
       e.preventDefault()
       ;(e.target as HTMLElement).click()
@@ -898,6 +917,10 @@ export async function practice(
     if (minimized && 'inspect' in d) return show(visible.get(Number(d.inspect)))
     if ('activate' in d && !payment) return chooseAction(Number(d.activate), true)
     if ('action' in d && !payment) return chooseAction(Number(d.action))
+    if (g.actor === 1) {
+      const area = (e.target as HTMLElement).closest<HTMLElement>('.discard[data-zone],.power[data-zone]')
+      if (area) return showPile(area.dataset.zone!)
+    }
     const pile = (e.target as HTMLElement).closest<HTMLElement>('.discard[data-zone],.rebirth[data-zone]')
     if (pile && !payment && !g.prompt) return showPile(pile.dataset.zone!)
     if (payment) {

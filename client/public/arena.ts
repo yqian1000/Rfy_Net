@@ -57,12 +57,12 @@ export function tip(text: string) {
     if ($('toast')) $('toast').textContent = ''
   }, 2800)
 }
-export async function request(path: string, method = 'GET', data?: unknown) {
+export async function request(path: string, method = 'GET', data?: unknown, signal?: AbortSignal) {
   const res = await api(
     '/api/' + path,
     method,
     data,
-    path === 'decks/import' ? AbortSignal.timeout(10000) : undefined,
+    path === 'decks/import' ? AbortSignal.timeout(10000) : signal,
   )
   if (res.status === 401) {
     location.reload()

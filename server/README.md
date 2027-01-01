@@ -41,7 +41,7 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 | leave | 对局中携带 matchId | 进行中主动离开判负，关闭房间。等待阶段移除本人，最后一人退出才关闭房间 |
 | rematch / decline | matchId | 申请或同意再战 / 拒绝或撤回。仅正常结算且双方在线时可开新局，同房号、新对局 ID、沿用原卡组快照 |
 
-构筑保存字段 `starter` 是初始参赛卡的印刷号。未设置或卡片不合法会列为草稿，准备时拒绝。新建仅限 `/api/series` 中 automated 为真的系列。邮箱注册可传 username，网页要求填写，沿用资料昵称校验。
+旧构筑字段 `starter` 已忽略。每局准备后在 opening 阶段各自选择初始参赛卡。新建仅限 `/api/series` 中 automated 为真的系列。邮箱注册可传 username，网页要求填写，沿用资料昵称校验。
 
 对局动作的 cost 表示支付数量，payment 使用己方可用能量的实例键。出现 batch 时，selection 为按点选顺序排列的候选下标数组，index 等于首项。exact 为真时必须选满，允许跳过时单独选择跳过动作。切换页面、刷新或关闭页面时客户端发送 leave。异常断网仍按重连超时处理。
 
@@ -62,3 +62,5 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 ### 玩家资料与封禁
 
 登录后 PUT /api/profile 提交 username、avatar。昵称执行 NFKC 规范化和中英日词表检查。管理员 freeze 提交 duration（秒，0 表示永久）和玩家可见的 reason。封禁撤销所有会话，原会话查询 /api/auth/me 或正确凭据登录被拒绝时返回 ban.until（Unix 秒）及 ban.reason。网页每 3 秒检查会话。解封后需重新登录。
+
+匹配模式使用 `POST /api/rooms/match`，同账号只保留一个等待请求。断开取消，25 秒无对手返回 null 后客户端续等。两个不同账号配对后返回同一私有房间的各自视图，再经原加入接口连接。

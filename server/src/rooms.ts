@@ -90,6 +90,7 @@ function create(
   mode: RoomMode,
   hidden: boolean,
   game?: Game,
+  opponent?: Player,
 ) {
   const code = randomBytes(6).toString('hex').toUpperCase()
   const r: Table = {
@@ -101,6 +102,7 @@ function create(
     phase: game ? (game.result ? 'finished' : 'playing') : 'waiting',
     game,
   }
+  if (opponent) r.seats.push({ uid: opponent.uid, name: opponent.username, offlineSince: Date.now() })
   if (game) beginMatch(game, user.uid, null, code)
   save(r, user.uid, 'create')
   return info(r, user.uid)
@@ -601,11 +603,18 @@ export function submitRoomCommand(input: {
   }
 }
 
+type WaitingPlayer = {
+  user: Player
+  session: string
+  finish: (room: TableInfo | null, replaced?: boolean) => void
+}
+let waiting: WaitingPlayer | undefined
 export async function rooms(
   req: IncomingMessage,
   url: URL,
   session: string,
   json: (status: number, data: unknown) => void,
+  signal: AbortSignal,
 ) {
   const user = current(session)
   if (!user) return json(401, { error: '请重新登录' })
@@ -663,6 +672,29 @@ export async function rooms(
   if (req.method !== 'POST') return json(405, { error: 'method' })
   const body = await readBody(req)
   try {
+    if (pathname === '/api/rooms/match') {
+      accountOpen(user.uid)
+      if (signal.aborted) return
+      if (waiting && (waiting.user.uid === user.uid || current(waiting.session)?.uid !== waiting.user.uid))
+        waiting.finish(null, true)
+      if (waiting) {
+        const peer = waiting
+        const table = create(peer.user, '匹配对战', 'duel', true, undefined, user)
+        peer.finish(table)
+        return json(200, table)
+      }
+      const timer = setTimeout(() => finish(null), 25000)
+      const cancel = () => finish(null)
+      function finish(room: TableInfo | null, replaced = false) {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', cancel)
+        if (waiting?.finish === finish) waiting = undefined
+        if (!signal.aborted) json(replaced ? 409 : 200, replaced ? { error: '匹配已取消' } : room)
+      }
+      waiting = { user, session, finish }
+      signal.addEventListener('abort', cancel)
+      return
+    }
     if (pathname === '/api/rooms') {
       accountOpen(user.uid)
       const name = typeof body?.name === 'string' ? body.name.trim() : ''

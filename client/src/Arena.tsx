@@ -79,14 +79,14 @@ function Landing({ route }: { route: Route }) {
           </>
         ) : match ? (
           <>
-            {menu('fight', '房间大厅', '搜索、创建或加入公开房间', 'rooms', true)}
+            {menu('fight', '匹配模式', '自动匹配一位在线对手', 'rooms', true)}
             {menu('people', '单机测试', '创建电脑对战房间', 'solo')}
             {menu('plus', '对局接入', '输入房间号或粘贴邀请链接', 'join')}
             {menu('cards', '创建房间', '双人对战或单机测试', 'create')}
           </>
         ) : (
           <>
-            {menu('fight', '比赛', '进入大厅或与好友对战', 'competition', true)}
+            {menu('fight', '比赛', '在线匹配或与好友对战', 'competition', true)}
             {menu('cards', '卡组构筑', '管理卡组，搭配你的阵容', 'hub')}
             {menu('people', '个人资料', '设置头像和昵称', 'profile')}
             {menu('list', '对局记录', '查看已结束的对局', 'history')}
@@ -177,17 +177,16 @@ function NewDeck({ series, go }: { series: Series[]; go: Go }) {
               <button
                 key={t.id}
                 data-title={t.id}
+                disabled={!t.automated}
                 className={t.automated ? '' : 'unfinished'}
                 onClick={() =>
-                  !t.automated
-                    ? alert('尚未完成效果')
-                    : go('edit', {
-                        source: {
-                          title: t.id,
-                          name: (t.name + ' 卡组').slice(0, 48),
-                          cards: [],
-                        },
-                      })
+                  go('edit', {
+                    source: {
+                      title: t.id,
+                      name: (t.name + ' 卡组').slice(0, 48),
+                      cards: [],
+                    },
+                  })
                 }
               >
                 <img loading="lazy" src={img(t.cover)} alt="" />
@@ -202,7 +201,7 @@ function NewDeck({ series, go }: { series: Series[]; go: Go }) {
     </section>
   )
 }
-type Stored = Deck & { id: number; errors: string[] }
+type Stored = Deck & { id: number; cover?: string; errors: string[] }
 function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => void }) {
   const [editor, setEditor] = useState<{ prints: Print[]; title: Series }>()
   const host = useRef<HTMLDivElement>(null)
@@ -299,7 +298,7 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
                     }
                   >
                     <button data-edit={i} onClick={() => go('edit', { source: d })}>
-                      <img loading="lazy" src={img(d.cards[0]?.[0] || t?.cover)} alt="" />
+                      <img loading="lazy" src={img(d.cover || t?.cover)} alt="" />
                       <span>
                         {d.name}
                         <small>

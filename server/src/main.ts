@@ -91,7 +91,9 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   )
   function json(status: number, data: unknown) {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+    })
     res.end(JSON.stringify(data))
   }
   function redirect(location: string) {
@@ -130,20 +132,15 @@ const server = createServer(async (req, res) => {
       }
     }
     if (!get && !fromWeb && !fromAdmin) return json(403, { error: 'origin' })
-    const cookies = Object.fromEntries(
-      (req.headers.cookie || '').split(';').map((c) => c.trim().split('=')),
-    )
+    const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')))
     const session = cookies[prefix + 'session'] || ''
     if (/^\/api\/admin(\/|$)/.test(pathname))
-      return await admin(
-        req,
-        new URL(req.url!, origin),
-        cookies[prefix + 'admin'] || '',
-        json,
-        setCookie,
-      )
-    if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname))
-      return await rooms(req, new URL(req.url!, origin), session, json)
+      return await admin(req, new URL(req.url!, origin), cookies[prefix + 'admin'] || '', json, setCookie)
+    if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname)) {
+      const connection = new AbortController()
+      res.once('close', () => connection.abort())
+      return await rooms(req, new URL(req.url!, origin), session, json, connection.signal)
+    }
     if (/^\/api\/(series|cards|attributes|decks)(\/|$)/.test(pathname))
       return await decks(req, new URL(req.url!, origin), current(session)?.uid, json)
     if (req.method === 'PUT' && pathname === '/api/profile') {
@@ -159,11 +156,7 @@ const server = createServer(async (req, res) => {
         return json(400, { error: '请选择有效头像' })
       const user = current(session)
       if (!user) return json(401, { error: '请重新登录' })
-      db.prepare('UPDATE users SET username=?, avatar=?, rev=rev+1 WHERE uid=?').run(
-        name,
-        avatar,
-        user.uid,
-      )
+      db.prepare('UPDATE users SET username=?, avatar=?, rev=rev+1 WHERE uid=?').run(name, avatar, user.uid)
       return json(200, { ok: true })
     }
     if (get && pathname === '/api/auth/me') {
@@ -207,8 +200,7 @@ const server = createServer(async (req, res) => {
     const match = pathname.match(/^\/api\/auth\/(google|discord)\/(start|callback)$/)
     if (!match) return json(404, { error: 'not_found' })
     const [, name, step] = match
-    if (!enabled[name])
-      return get ? redirect('/?error=unavailable') : json(503, { error: 'unavailable' })
+    if (!enabled[name]) return get ? redirect('/?error=unavailable') : json(503, { error: 'unavailable' })
     if (step === 'start' && req.method === 'POST') {
       const ip = req.socket.remoteAddress
       const count = (attempts.get(ip) || 0) + 1
@@ -252,17 +244,13 @@ const server = createServer(async (req, res) => {
 await attachRooms(server)
 buildAdmin()
 export const listening = new Promise<void>((resolve) =>
-  server.listen(
-    Number(demo ? origin.port : process.env.PORT || origin.port || 5180),
-    '127.0.0.1',
-    () => {
-      console.log('RFY Net', origin.origin, providers)
-      if (adminEnabled()) {
-        console.log('开发者后台', origin.origin + '/admin/')
-        if (adminConfigUsed()) console.log('开发者后台账号来自配置文件')
-        else if (demo && !process.env.RFY_ADMINS?.trim()) console.log('开发者后台登录 admin / rfy-admin')
-      }
-      resolve()
-    },
-  ),
+  server.listen(Number(demo ? origin.port : process.env.PORT || origin.port || 5180), '127.0.0.1', () => {
+    console.log('RFY Net', origin.origin, providers)
+    if (adminEnabled()) {
+      console.log('开发者后台', origin.origin + '/admin/')
+      if (adminConfigUsed()) console.log('开发者后台账号来自配置文件')
+      else if (demo && !process.env.RFY_ADMINS?.trim()) console.log('开发者后台登录 admin / rfy-admin')
+    }
+    resolve()
+  }),
 )

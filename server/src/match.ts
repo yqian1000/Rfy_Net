@@ -34,15 +34,7 @@ export type Step = {
 }
 export function startMatch(decks: Definition[][], seed = randomInt(2 ** 32)) {
   const g = createGame(decks, seed)
-  if (decks.every((deck) => deck.some((c) => c.initial))) {
-    for (const deck of decks) {
-      const id = deck.find((c) => c.initial)!.id
-      const index = choices(g).findIndex((a) =>
-        g.players[g.actor].deck.some((c) => c.key === a.card && c.id === id),
-      )
-      act(g, g.actor, g.version, index)
-    }
-  }
+  g.standbyQueue = true
   g.id = randomUUID()
   return g
 }

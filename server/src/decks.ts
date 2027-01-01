@@ -82,7 +82,7 @@ const series: import('@rfy/contracts').Series[] = titles.map(
     )
     return {
       id,
-      automated: ['va', 'dj'].includes(id),
+      automated: ['va', 'dj', 'th'].includes(id),
       name,
       rules: limits(id),
       count: pool.size,
@@ -92,12 +92,6 @@ const series: import('@rfy/contracts').Series[] = titles.map(
 )
 
 series.sort((a, b) => Number(b.automated) - Number(a.automated))
-function validStarter(title: string, cards: import('@rfy/contracts').Entry[], id: unknown) {
-  if (typeof id !== 'string' || !cards.some(([n]) => n === id)) return false
-  const card = pools.get(title)?.get(id)
-  return card?.type === 'Character' && card.cost != null && card.cost <= 2
-}
-const starterError = '请选择卡组中的 2 费及以下成员作为初始参赛卡'
 db.exec(`CREATE TABLE IF NOT EXISTS decks(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid INTEGER NOT NULL REFERENCES users(uid) ON DELETE CASCADE,
@@ -186,7 +180,7 @@ export async function decks(
     if (path === '/api/decks') {
       const list = db
         .prepare(
-          'SELECT id,title,name,cards,starter,version FROM decks WHERE uid=? ORDER BY updated DESC,id DESC',
+          'SELECT id,title,name,cards,version FROM decks WHERE uid=? ORDER BY updated DESC,id DESC',
         )
         .all(uid)
       return json(
@@ -200,8 +194,9 @@ export async function decks(
               const card = catalog.get(id)?.card
               return !card || !supportsEffects(card)
             })
-          if (!validStarter(String(d.title), cards, d.starter)) errors.push(starterError)
-          return { ...d, cards, errors, unsupportedEffects }
+          const cover = (cards as import('@rfy/contracts').Entry[]).map(([id]) => catalog.get(id)?.card)
+            .sort((a, b) => (b?.cost ?? -1) - (a?.cost ?? -1))[0]?.id
+          return { ...d, cards, cover, errors, unsupportedEffects }
         }),
       )
     }
@@ -222,8 +217,7 @@ export async function decks(
     if (!check.canSave) return json(400, { error: check.errors.join('；') })
     if (!id && !series.find((t) => t.id === body.title)?.automated)
       return json(400, { error: '尚未完成效果' })
-    const starter = validStarter(body.title, body.cards, body.starter) ? body.starter : null
-    if (!starter) check.errors.push(starterError)
+    const starter = null
     const cards = JSON.stringify(body.cards)
     if (id && !Number.isSafeInteger(body.version)) return json(400, { error: '版本无效' })
     const result = id
@@ -248,11 +242,10 @@ export { read as readBody }
 export function practiceDeck(uid: number, id: number, version?: number) {
   if (!Number.isSafeInteger(id) || id <= 0) throw Error('请选择卡组')
   const row = db
-    .prepare('SELECT title,cards,starter,version,disabled FROM decks WHERE id=? AND uid=?')
+    .prepare('SELECT title,cards,version,disabled FROM decks WHERE id=? AND uid=?')
     .get(id, uid) as
     | {
         title: string
-        starter: string | null
         cards: string
         version: number
         disabled: number
@@ -267,11 +260,9 @@ export function practiceDeck(uid: number, id: number, version?: number) {
   if (!pool) throw Error('系列不存在')
   const { errors } = inspectDeck(pool, cards, limits(title))
   if (errors.length) throw Error(errors.join('；'))
-  if (!validStarter(title, cards, row.starter)) throw Error(starterError)
   return cards.flatMap(([number, count]) =>
     Array(count).fill({
       ...pool.get(number)!,
-      initial: number === row.starter,
     }),
   )
 }
@@ -296,7 +287,6 @@ export function inspectSaved(id: number) {
   const cards = JSON.parse(row.cards) as import('@rfy/contracts').Entry[]
   const pool = pools.get(row.title)
   const errors = pool ? inspectDeck(pool, cards, limits(row.title)).errors : ['系列不存在']
-  if (!validStarter(row.title, cards, row.starter)) errors.push(starterError)
   const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(row.uid) as
     { username: string } | undefined
   const references = db

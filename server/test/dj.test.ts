@@ -555,3 +555,19 @@ test('DJ/002B-081 protection expires on returning at end, DJ/002B-091 draws on t
   assert.equal(p().hand.length, 2)
   assert.equal(p().hand[0].shield, undefined)
 })
+
+test('DJ/002B-090 enters standby only with two ready energy', () => {
+  for (const available of [1, 2]) {
+    const { g, p, send } = setup()
+    const supporter = card('002B-090')
+    prepare(p(), djEvents(supporter, 'support')[0].line)
+    p().members[0] = supporter
+    p().energy.forEach((x, i) => {
+      x.rest = i >= available
+    })
+    g.phase = 'attack'
+    g.standbyQueue = true
+    send({ kind: 'attack', slot: 0 })
+    assert.equal(g.pending?.standby?.some((x) => x.id === supporter.id) ?? false, available === 2)
+  }
+})

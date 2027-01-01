@@ -83,11 +83,16 @@ try {
         (
           await p
             .locator('[data-title]')
-            .evaluateAll((els) => els.slice(0, 2).map((e) => e.getAttribute('data-title')))
+            .evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute('data-title')))
         ).sort(),
-        ['dj', 'va'],
+        ['dj', 'th', 'va'],
       )
-      await p.click('[data-title=gu]')
+      assert.ok(await p.isDisabled('[data-title=gu]'))
+      await p.click('[data-title=th]')
+      await p.waitForSelector('#results [data-card^="TH/"]')
+      await p.click('nav [data-go=home]')
+      await p.click('.menus [data-go=hub]')
+      await p.click('.menus [data-go=new]')
       await p.waitForSelector('#titles')
       await p.click('[data-title=va]')
       await shot('editor', '#results img')
@@ -95,6 +100,10 @@ try {
       if (!(await p.locator('#advanced').evaluate((el) => el.hasAttribute('open'))))
         await p.click('#advanced summary')
       assert.equal(await p.inputValue('[aria-label=伙伴系列]'), 'va')
+      assert.equal(
+        (await p.locator('[aria-label=伙伴系列]').boundingBox())!.height,
+        (await p.locator('[name=query]').boundingBox())!.height,
+      )
       await p.selectOption('[aria-label=伙伴系列]', 'dj')
       await p.waitForSelector('#results [data-card^="DJ/"]')
       await p.click('#tab-Character')
@@ -108,16 +117,13 @@ try {
         await p.click('#detail .close')
       }
       await p.waitForSelector('#Character .tile')
-      await p.click('[title="请选择初始参赛卡"]')
-      await p.click('.startPicker [aria-pressed]')
-      await p.getByText('已设置', { exact: true }).waitFor()
+
       await p.click('#save')
       await p.waitForFunction(() => document.querySelector('#status')!.textContent.includes('已保存'))
       await p.click('.bar [data-go=list]')
       await p.waitForSelector('.saved .invalid')
       await p.click('.saved .invalid [data-edit] >> nth=0')
       await p.waitForSelector('#Character .tile')
-      await p.getByText('已设置', { exact: true }).waitFor()
       await p.click('nav [data-go=home]')
       const api = 'http://localhost:5291/api/'
       const dj = fixture(await (await p.request.get(api + 'cards?title=dj')).json(), 'DJ/')
@@ -139,6 +145,22 @@ try {
         data: { name: 'VA', title: 'va', cards, starter: cards[0][0] },
       })
       assert.equal(response.status(), 200)
+      await p.click('.menus [data-go=hub]')
+      await p.click('.menus [data-go=list]')
+      await p.locator('.saved [data-edit]').filter({ hasText: 'VA' }).first().click()
+      await p.waitForSelector('#Character .tile:nth-child(50)', { state: 'attached' })
+      for (const zone of ['Character', 'Partner']) {
+        const clear = await p.locator('#' + zone + ' .tile').evaluateAll((tiles) => {
+          const rects = tiles.map((t) => t.getBoundingClientRect())
+          return rects.every(
+            (r, i) =>
+              r.width > 0 &&
+              r.height > 0 &&
+              rects.slice(i + 1).every((q) => q.left >= r.right || q.top >= r.bottom),
+          )
+        })
+        assert.ok(clear, zone + ' cards overlap')
+      }
       await p.click('nav [data-go=competition]')
       await shot('competition', '.menus [data-go=solo]')
       await p.click('.menus [data-go=create]')
@@ -151,10 +173,10 @@ try {
       await p.waitForSelector('.roomForm [role=alert]')
       await p.click('nav [data-go=competition]')
       await p.click('.menus [data-go=rooms]')
-      await shot('lobby', '.roomTools')
+      await shot('matching', '.roomBox')
       await p.click('nav [data-go=competition]')
       await p.click('.menus [data-go=solo]')
-      await p.click('.roomForm .primary')
+
       await shot('room', '[data-ready]')
       const select = p.locator('.roomPage select')
       await select.selectOption(djId)
@@ -163,10 +185,15 @@ try {
       await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
       await select.selectOption(djId)
       await p.click('[data-ready]')
-      await shot('opening', '.duel')
+      await shot('opening', '.picker')
+      await p.click('.picker [data-action]')
       await p.getByText(/房间对战 · 卡片效果已启用/).waitFor({ state: 'attached' })
+      await p.waitForSelector('.picker', { state: 'detached' })
+      await p.waitForSelector('.duel[aria-busy=false] [data-concede]', {
+        timeout: 20000,
+      })
       await p.click('[data-concede]')
-      await p.click('.outcome [data-go=rooms]')
+      await p.click('.outcome [data-go=competition]')
       await p.click('#player')
       await p.click('#logout')
       await p.waitForSelector('#local')
@@ -211,6 +238,15 @@ try {
     }),
   )
   for (const page of [a, b]) await page.click('nav [data-go=competition]')
+  await a.click('.menus [data-go=rooms]')
+  await a.waitForSelector('.roomBox [role=status]')
+  await a.click('.roomBox [data-go=competition]')
+  await b.click('.menus [data-go=rooms]')
+  await b.waitForSelector('.roomBox [role=status]')
+  await a.click('.menus [data-go=rooms]')
+  for (const page of [a, b]) await page.waitForSelector('[data-ready]')
+  assert.equal(await a.textContent('.roomActions code'), await b.textContent('.roomActions code'))
+  for (const page of [a, b]) await page.click('nav [data-go=competition]')
   await a.click('.menus [data-go=create]')
   await a.fill('[name=name]', '离房测试')
   await a.click('.roomForm .primary')
@@ -232,8 +268,8 @@ try {
   await a.click('.roomForm .primary')
   const invite = await a.inputValue('[aria-label=邀请链接]')
   await b.click('.menus [data-go=rooms]')
-  await b.fill('[aria-label=搜索房间]', '两人测试')
-  await b.waitForSelector('.roomList h2')
+
+  await b.waitForSelector('.roomBox')
   await b.click('#player')
   await b.click('#logout')
   await b.waitForSelector('#welcome')
@@ -245,6 +281,12 @@ try {
   await a.click('[data-ready]')
   await b.click('[data-ready]')
   for (const p of [a, b]) await p.waitForSelector('.duel')
+  for (const zone of ['.mine .discard', '.away .discard', '.mine .power', '.away .power']) {
+    await b.locator(zone).click()
+    await b.waitForSelector('.pileBox[open]')
+    await b.click('[data-closepile]')
+  }
+  for (const p of [a, b]) await p.click('.picker [data-action]')
   await b.waitForSelector('.duel[aria-busy=false] .turnBar')
   // Explicit page exit now counts as leaving the room. Reconnection is covered by HTTP tests.
   await b.waitForSelector('[data-concede]')
@@ -256,9 +298,9 @@ try {
   await b.getByText('You Lose', { exact: true }).waitFor()
   await a.getByText('再来一局', { exact: true }).click()
   await b.getByText('同意再来一局', { exact: true }).click()
-  await a.click('.duel [data-go=rooms]')
+  await a.click('.picker [data-go=competition]')
   await b.getByText(/胜利 · 对手离开房间/).waitFor()
-  await b.click('.outcome [data-go=rooms]')
+  await b.click('.outcome [data-go=competition]')
   await b.click('nav [data-go=home]')
   await b.click('[data-go=history]')
   await b.getByText('回顾对局').first().click()
@@ -294,7 +336,7 @@ try {
     .filter({ hasText: /解除时间.*测试违规昵称/ })
     .waitFor()
   assert.deepEqual(errors, [])
-  console.log('PASS room search, invitation login, saved starters, result and history')
+  console.log('PASS match cancellation, invitation login, opening selection, result and history')
 } finally {
   await browser.close()
   for (const p of children) p.kill()
