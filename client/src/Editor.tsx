@@ -12,6 +12,7 @@ const ranges = [
   ['cost', '费用'],
 ] as const
 export interface Print extends Card {
+  workId?: string
   id: string
   type: Kind
   rarity: string
@@ -55,7 +56,20 @@ export function Editor({
   const results = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null),
     board = useRef<HTMLElement>(null)
+  const starterDialog = useRef<HTMLDialogElement>(null)
+  const [partnerSeries, setPartnerSeries] = useState(title.id)
+  const [series, setSeries] = useState<Series[]>([])
+  useEffect(() => {
+    request('series')
+      .then(setSeries)
+      .catch(() => tip('系列加载失败'))
+  }, [])
+  const starters = library.filter(
+    (c) => cards.has(c.id) && c.type === 'Character' && c.cost != null && c.cost <= 2,
+  )
+  const starter = starters.find((c) => c.id === deck.starter)
   const check = inspectDeck(pool, cards, rules)
+  if (!starter) check.errors.push('请设置初始参赛卡（2 费及以下成员）')
   useLayoutEffect(() => guardEditor(check.errors, dirty), [check.errors, dirty])
   useEffect(() => {
     const compact = matchMedia('(max-height: 720px), (max-width: 700px)')
@@ -67,7 +81,7 @@ export function Editor({
     if (source.code) tip('已导入 ' + source.code + '，请检查后保存')
     return () => compact.removeEventListener('change', fit)
   }, [source])
-  const attribute = normalize(filters.get('attribute'))
+  const attribute = normalize(filters.get('query'))
   const missing = library.filter((c) => c.type === 'Character' && c.attributes == null).length
   useEffect(() => {
     if (!attribute || !missing || sync !== 'idle') return
@@ -77,9 +91,7 @@ export function Editor({
         const traits = new Map<string, string[]>(
           await request('attributes?title=' + encodeURIComponent(title.id)),
         )
-        setLibrary((old) =>
-          old.map((c) => (traits.has(c.id) ? { ...c, attributes: traits.get(c.id)! } : c)),
-        )
+        setLibrary((old) => old.map((c) => (traits.has(c.id) ? { ...c, attributes: traits.get(c.id)! } : c)))
       } catch {
         /* Keep local traits when offline. */
       } finally {
@@ -91,15 +103,15 @@ export function Editor({
   const filtered = useMemo(() => {
     const flags = filters.getAll('trait').map(String)
     const query = normalize(filters.get('query')),
-      number = normalize(filters.get('cardNumber')),
       effect = normalize(filters.get('effect'))
     return library.filter(
       (c) =>
-        normalize(c.id).includes(number) &&
-        normalize(c.name).includes(query) &&
+        [c.id, c.name, ...(c.attributes ?? [])].some((t) => normalize(t).includes(query)) &&
         normalize(c.effect).includes(effect) &&
-        (!attribute || c.attributes?.some((t) => normalize(t).includes(attribute))) &&
-        (!flags.length || flags.some((f) => (f === 'normal' ? !c.tags.length : c.tags.includes(f)))) &&
+        (c.type !== 'Partner' || c.workId === partnerSeries) &&
+        (c.type === 'Partner' ||
+          !flags.length ||
+          flags.some((f) => (f === 'normal' ? !c.tags.length : c.tags.includes(f)))) &&
         ranges.every(([k]) => {
           const lo = filters.get(k + 'Min'),
             hi = filters.get(k + 'Max'),
@@ -107,7 +119,7 @@ export function Editor({
           return (!lo && !hi) || (n != null && (!lo || n >= Number(lo)) && (!hi || n <= Number(hi)))
         }),
     )
-  }, [filters, library, attribute])
+  }, [filters, library, partnerSeries])
   const matches = useMemo(() => filtered.filter((c) => c.type === kind).sort(compare), [filtered, kind])
   useLayoutEffect(() => {
     results.current!.scrollTop = 0
@@ -123,6 +135,7 @@ export function Editor({
         const grid = target as HTMLElement,
           h = (grid.firstElementChild as HTMLElement)?.offsetHeight
         if (!h) continue
+        grid.style.setProperty('--row-height', grid.clientHeight + 'px')
         const steps = Number(grid.style.getPropertyValue('--steps'))
         grid.style.setProperty(
           '--stride',
@@ -147,13 +160,14 @@ export function Editor({
       n = (cards.get(c.id) || 0) + delta
     if (n < 0) return
     if (n) next.set(c.id, n)
-    else next.delete(c.id)
+    else {
+      next.delete(c.id)
+      if (deck.starter === c.id) update({ ...deck, starter: undefined })
+    }
     if (dialog.current?.open) document.getElementById('detailStatus')!.textContent = ''
     if (delta > 0) {
       if (full(c))
-        return tip(
-          copyLimit(c, rules) === 0 ? '该卡禁止投入卡组' : '该卡' + label(c) + '，不同版本合并计算',
-        )
+        return tip(copyLimit(c, rules) === 0 ? '该卡禁止投入卡组' : '该卡' + label(c) + '，不同版本合并计算')
       const result = inspectDeck(pool, next, rules)
       if (!result.canSave) return tip(result.errors.join('；'))
     }
@@ -185,9 +199,7 @@ export function Editor({
       >
         <img loading="lazy" src={img(c.id)} alt={c.name} />
         {badge && (
-          <span className={'limitBadge ' + (copyLimit(c, rules) === 0 ? 'banned' : 'limited')}>
-            {badge}
-          </span>
+          <span className={'limitBadge ' + (copyLimit(c, rules) === 0 ? 'banned' : 'limited')}>{badge}</span>
         )}
       </button>
     )
@@ -245,6 +257,7 @@ export function Editor({
         name,
         title: deck.title,
         version: deck.version,
+        starter: starter?.id,
         cards: [...cards],
       })
       if (!board.current) return
@@ -277,9 +290,38 @@ export function Editor({
         />
         <span>{title.name}</span>
         <button
+          title={starter?.name ?? '请选择初始参赛卡'}
+          onClick={() => starterDialog.current?.showModal()}
+        >
+          {starter ? '已设置' : '设置'}
+        </button>
+        <dialog ref={starterDialog} className="startPicker">
+          <h2>初始参赛卡</h2>
+          {starters.length
+            ? starters.map((c) => (
+                <button
+                  key={c.id}
+                  aria-pressed={starter === c}
+                  onClick={() => {
+                    mark(true)
+                    update({ ...deck, starter: c.id })
+                    starterDialog.current?.close()
+                  }}
+                >
+                  <img width="80" src={img(c.id)} alt={c.name} />
+                  {c.id}
+                </button>
+              ))
+            : '请先加入 2 费及以下成员卡'}
+          <form method="dialog">
+            <button>关闭</button>
+          </form>
+        </dialog>
+        <button
           id="clearDeck"
           onClick={() => {
             if (cards.size && confirm('清空当前卡组的全部卡片？')) {
+              update({ ...deck, starter: undefined })
               setCards(new Map())
               mark(true)
             }
@@ -307,8 +349,7 @@ export function Editor({
               className={check.errors.length ? 'invalid' : ''}
               title={check.errors.join('；')}
             >
-              {check.errors.length ? '⚠ 不符合规则' : '符合规则'} ·{' '}
-              {dirty || !deck.id ? '未保存' : '已保存'}
+              {check.errors.length ? '⚠ 不符合规则' : '符合规则'} · {dirty || !deck.id ? '未保存' : '已保存'}
             </small>
           </div>
           {kinds.map((k) => {
@@ -327,7 +368,12 @@ export function Editor({
                 <div
                   id={k}
                   className="grid"
-                  style={{ '--steps': Math.max(0, Math.ceil(rows.length / 10) - 1) } as CSSProperties}
+                  style={
+                    {
+                      '--steps':
+                        k === 'Character' ? Math.min(5, Math.max(0, Math.ceil(rows.length / 7) - 1)) : 0,
+                    } as CSSProperties
+                  }
                 >
                   {rows.length ? rows.map((c, i) => tile(c, i, -1)) : <small>尚未加入{types[k]}</small>}
                 </div>
@@ -343,32 +389,27 @@ export function Editor({
             onSubmit={(e) => e.preventDefault()}
             onReset={() => {
               tab('Character')
+              setPartnerSeries(title.id)
               filter(new FormData())
             }}
           >
             <div className="row">
-              <input type="search" name="query" aria-label="名字" placeholder="输入名字搜索" />
+              <input
+                type="search"
+                name="query"
+                aria-label="编号、名字或特征"
+                placeholder="编号、名字或特征"
+              />
               <button type="reset">重置</button>
             </div>
-            {Object.entries({ cardNumber: '卡片编号', attribute: '卡片特征', effect: '效果文本' }).map(
-              ([name, label]) => (
-                <input
-                  key={name}
-                  type="search"
-                  name={name}
-                  aria-label={label}
-                  placeholder={
-                    {
-                      cardNumber: '输入卡片编号搜索',
-                      attribute: '输入特征关键词',
-                      effect: '输入效果文本关键词',
-                    }[name]
-                  }
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              ),
-            )}
+            <input
+              type="search"
+              name="effect"
+              aria-label="效果文本"
+              placeholder="输入效果文本关键词"
+              autoComplete="off"
+              spellCheck={false}
+            />
             <small id="traitStatus" role="status" hidden={!attribute || !missing}>
               {sync === 'done'
                 ? '有 ' + missing + ' 张角色卡缺少特征数据，结果可能不完整。'
@@ -398,14 +439,30 @@ export function Editor({
                   />
                 </div>
               ))}
-              <div className="traits">
-                {Object.entries({ normal: '普通', block: '阻挡', cancel: '取消', spark: '闪光' }).map(
-                  ([v, l]) => (
-                    <label key={v}>
-                      <input type="checkbox" name="trait" value={v} />仅{l}卡
-                    </label>
-                  ),
-                )}
+              {kind === 'Partner' && (
+                <select
+                  aria-label="伙伴系列"
+                  value={partnerSeries}
+                  onChange={(e) => setPartnerSeries(e.target.value)}
+                >
+                  {series.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="traits" style={kind === 'Partner' ? { display: 'none' } : undefined}>
+                {Object.entries({
+                  normal: '普通',
+                  block: '阻挡',
+                  cancel: '取消',
+                  spark: '闪光',
+                }).map(([v, l]) => (
+                  <label key={v}>
+                    <input type="checkbox" name="trait" value={v} />仅{l}卡
+                  </label>
+                ))}
               </div>
             </details>
           </form>
@@ -423,10 +480,12 @@ export function Editor({
                 onClick={() => tab(k)}
                 onKeyDown={(e) => {
                   const j = (
-                    { ArrowLeft: (i + 2) % 3, ArrowRight: (i + 1) % 3, Home: 0, End: 2 } as Record<
-                      string,
-                      number
-                    >
+                    {
+                      ArrowLeft: (i + 2) % 3,
+                      ArrowRight: (i + 1) % 3,
+                      Home: 0,
+                      End: 2,
+                    } as Record<string, number>
                   )[e.key]
                   if (j !== undefined) {
                     e.preventDefault()

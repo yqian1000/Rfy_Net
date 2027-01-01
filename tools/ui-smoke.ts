@@ -28,7 +28,9 @@ const start = async (...args: string[]) => {
 const children: import('node:child_process').ChildProcess[] = []
 const dir = 'artifacts/' + (process.argv[2] || 'after')
 await mkdir(dir, { recursive: true })
-const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || 'chrome',
+})
 try {
   await start('server/src/main.ts', '--local-demo')
   await start('client/web/dev.ts', '--local-demo')
@@ -37,7 +39,10 @@ try {
       ['wide', 1440, 900],
       ['mobile', 390, 844],
     ] as const) {
-      const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+      const p = await browser.newPage({
+        viewport: { width, height },
+        reducedMotion: 'reduce',
+      })
       const errors: string[] = []
       p.on('pageerror', (e) => errors.push(e.message))
       p.on('dialog', (d) => d.accept())
@@ -45,9 +50,7 @@ try {
       const shot = async (id: string, selector: string) => {
         await p.waitForSelector(selector)
         await p.evaluate(() =>
-          Promise.allSettled(
-            [...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode()),
-          ),
+          Promise.allSettled([...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode())),
         )
         await p.screenshot({
           timeout: 30000,
@@ -69,32 +72,59 @@ try {
       await p.getByText('资料已保存').waitFor()
       await shot('profile', '#account')
       await p.reload()
-      await p.waitForSelector('#player:has-text("星空Rinりん")', { state: 'attached' })
+      await p.waitForSelector('#player:has-text("星空Rinりん")', {
+        state: 'attached',
+      })
       assert.equal(await p.textContent('#player b'), '🐱')
       await p.click('.menus [data-go=hub]')
       await p.click('.menus [data-go=new]')
       await shot('new', '[data-title=va]')
+      assert.deepEqual(
+        (
+          await p
+            .locator('[data-title]')
+            .evaluateAll((els) => els.slice(0, 2).map((e) => e.getAttribute('data-title')))
+        ).sort(),
+        ['dj', 'va'],
+      )
+      await p.click('[data-title=gu]')
+      await p.waitForSelector('#titles')
       await p.click('[data-title=va]')
       await shot('editor', '#results img')
+      await p.click('#tab-Partner')
+      if (!(await p.locator('#advanced').evaluate((el) => el.hasAttribute('open'))))
+        await p.click('#advanced summary')
+      assert.equal(await p.inputValue('[aria-label=伙伴系列]'), 'va')
+      await p.selectOption('[aria-label=伙伴系列]', 'dj')
+      await p.waitForSelector('#results [data-card^="DJ/"]')
+      await p.click('#tab-Character')
+      await p.fill('[name=query]', 'KGND/001B-012')
+      await p.waitForSelector('#results [data-card^="KGND/001B-012"]')
+      await p.fill('[name=query]', 'KGND/001B-001S[VA]')
+      await p.waitForSelector('#results [data-card^="KGND/001B-001S"]')
       await p.click('#results .tile')
       if (width < 900) {
         await p.click('#mobilePreview [data-delta="1"]')
         await p.click('#detail .close')
       }
       await p.waitForSelector('#Character .tile')
+      await p.click('[title="请选择初始参赛卡"]')
+      await p.click('.startPicker [aria-pressed]')
+      await p.getByText('已设置', { exact: true }).waitFor()
       await p.click('#save')
       await p.waitForFunction(() => document.querySelector('#status')!.textContent.includes('已保存'))
       await p.click('.bar [data-go=list]')
       await p.waitForSelector('.saved .invalid')
       await p.click('.saved .invalid [data-edit] >> nth=0')
       await p.waitForSelector('#Character .tile')
+      await p.getByText('已设置', { exact: true }).waitFor()
       await p.click('nav [data-go=home]')
       const api = 'http://localhost:5291/api/'
       const dj = fixture(await (await p.request.get(api + 'cards?title=dj')).json(), 'DJ/')
       const gu = fixture(await (await p.request.get(api + 'cards?title=gu')).json(), 'GU/')
       const supported = await p.request.post(api + 'decks', {
         headers: { Origin: 'http://localhost:5290' },
-        data: { name: 'DJ', title: 'dj', cards: dj },
+        data: { name: 'DJ', title: 'dj', cards: dj, starter: dj[0][0] },
       })
       assert.equal(supported.status(), 200)
       const djId = String((await supported.json()).id)
@@ -102,19 +132,19 @@ try {
         headers: { Origin: 'http://localhost:5290' },
         data: { name: 'M5', title: 'gu', cards: gu },
       })
-      assert.equal(other.status(), 200, await other.text())
-      const otherId = String((await other.json()).id)
+      assert.equal(other.status(), 400)
       const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
       const response = await p.request.post(api + 'decks', {
         headers: { Origin: 'http://localhost:5290' },
-        data: { name: 'VA', title: 'va', cards },
+        data: { name: 'VA', title: 'va', cards, starter: cards[0][0] },
       })
       assert.equal(response.status(), 200)
       await p.click('nav [data-go=competition]')
-      await shot('competition', '.menus [data-go=private]')
-      await p.click('[data-go=private]')
+      await shot('competition', '.menus [data-go=solo]')
+      await p.click('.menus [data-go=create]')
+      await p.check('[name=private]')
       assert.ok(await p.isChecked('[name=private]'))
-      await p.click('[data-go=competition]')
+      await p.click('nav [data-go=competition]')
       await p.click('[data-go=join]')
       await p.fill('[name=code]', 'bad')
       await p.click('.roomForm .primary')
@@ -122,27 +152,20 @@ try {
       await p.click('nav [data-go=competition]')
       await p.click('.menus [data-go=rooms]')
       await shot('lobby', '.roomTools')
-      await p.click('.roomTools [data-go=create]')
-      await p.getByText('单机测试', { exact: true }).click()
+      await p.click('nav [data-go=competition]')
+      await p.click('.menus [data-go=solo]')
       await p.click('.roomForm .primary')
       await shot('room', '[data-ready]')
-      const select = p.locator('select').filter({ has: p.locator('option', { hasText: 'M5' }) })
-      await select.selectOption(otherId)
-      await p.getByText(/种卡暂不支持卡效/).click()
-      const note = await p.locator('details[open]').innerText()
-      for (const [id] of gu.slice(0, -1)) assert.ok(note.includes(id))
-      assert.ok(!note.includes(gu.at(-1)![0]))
+      const select = p.locator('.roomPage select')
       await select.selectOption(djId)
       await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
       await select.selectOption(String((await response.json()).id))
       await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
       await select.selectOption(djId)
       await p.click('[data-ready]')
-      await shot('opening', '.picker[open]')
-      await p.getByText(/房间对战 · 卡片效果已启用/).waitFor({state:'attached'})
-      await p.reload()
-      await p.waitForSelector('.picker[open]')
-      await p.click('.picker .dialogClose')
+      await shot('opening', '.duel')
+      await p.getByText(/房间对战 · 卡片效果已启用/).waitFor({ state: 'attached' })
+      await p.click('[data-concede]')
       await p.click('.outcome [data-go=rooms]')
       await p.click('#player')
       await p.click('#logout')
@@ -163,16 +186,47 @@ try {
       const post = (path: string, data: object) =>
         p.request.post(api + path, { headers: { Origin: origin }, data })
       assert.equal(
-        (await post('auth/register', { email: name + '@example.test', password: 'room-test' })).status(),
+        (
+          await post('auth/register', {
+            email: name + '@example.test',
+            password: 'room-test',
+          })
+        ).status(),
         200,
       )
       const cards = fixture(await (await p.request.get(api + 'cards?title=va')).json())
-      assert.equal((await post('decks', { name: 'VA', title: 'va', cards })).status(), 200)
+      assert.equal(
+        (
+          await post('decks', {
+            name: 'VA',
+            title: 'va',
+            cards,
+            starter: cards[0][0],
+          })
+        ).status(),
+        200,
+      )
       await p.goto(origin)
       return p
     }),
   )
   for (const page of [a, b]) await page.click('nav [data-go=competition]')
+  await a.click('.menus [data-go=create]')
+  await a.fill('[name=name]', '离房测试')
+  await a.click('.roomForm .primary')
+  const waitingUrl = await a.inputValue('[aria-label=邀请链接]')
+  await b.goto(waitingUrl)
+  await b.waitForSelector('[data-ready]')
+  await a.click('nav [data-go=competition]')
+  await b.waitForFunction(() => document.querySelector('.roomSeats')?.textContent?.includes('房主 · 我'))
+  await b.click('nav [data-go=competition]')
+  await a.waitForFunction(
+    async (url) =>
+      !(await (await fetch(url, { credentials: 'include' })).json()).some(
+        (r: { name: string }) => r.name === '离房测试',
+      ),
+    api + 'rooms',
+  )
   await a.click('.menus [data-go=create]')
   await a.fill('[name=name]', '两人测试')
   await a.click('.roomForm .primary')
@@ -190,12 +244,9 @@ try {
   await b.waitForSelector('[data-ready]')
   await a.click('[data-ready]')
   await b.click('[data-ready]')
-  for (const p of [a, b]) {
-    await p.click('.picker [data-card] >> nth=0')
-    await p.click('.picker .cardMenu [data-action]')
-  }
+  for (const p of [a, b]) await p.waitForSelector('.duel')
   await b.waitForSelector('.duel[aria-busy=false] .turnBar')
-  await b.reload()
+  // Explicit page exit now counts as leaving the room. Reconnection is covered by HTTP tests.
   await b.waitForSelector('[data-concede]')
   await b.click('[data-concede]')
   await a.getByText('胜利', { exact: false }).first().waitFor()
@@ -205,8 +256,7 @@ try {
   await b.getByText('You Lose', { exact: true }).waitFor()
   await a.getByText('再来一局', { exact: true }).click()
   await b.getByText('同意再来一局', { exact: true }).click()
-  await a.waitForSelector('.picker[open]')
-  await a.click('.picker .dialogClose')
+  await a.click('.duel [data-go=rooms]')
   await b.getByText(/胜利 · 对手离开房间/).waitFor()
   await b.click('.outcome [data-go=rooms]')
   await b.click('nav [data-go=home]')
@@ -244,7 +294,7 @@ try {
     .filter({ hasText: /解除时间.*测试违规昵称/ })
     .waitFor()
   assert.deepEqual(errors, [])
-  console.log('PASS room search, invitation login, both starters, reload, result and history')
+  console.log('PASS room search, invitation login, saved starters, result and history')
 } finally {
   await browser.close()
   for (const p of children) p.kill()

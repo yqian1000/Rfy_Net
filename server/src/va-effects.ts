@@ -20,7 +20,11 @@ export const auras = new Map<string, Aura>()
 for (const key of ['96', 'P1']) auras.set(key, { attack: 2, defense: 3 })
 for (const key of ['100', '101', 'T17', 'P3']) auras.set(key, { attack: 1, defense: 1 })
 for (const key of ['99', '95', 'P2', 'P5', 'T18'])
-  auras.set(key, { attack: key === '99' ? 3 : 1, defense: 0, firstAttack: true })
+  auras.set(key, {
+    attack: key === '99' ? 3 : 1,
+    defense: 0,
+    firstAttack: true,
+  })
 export const blockers = new Set(['16', '27', '40', '91', 'T12'])
 export const cancels = new Map<string, 'characterSpark' | 'sparkOrCancel'>([
   ['4', 'characterSpark'],
@@ -94,12 +98,7 @@ programs.register(
 
 programs.register(
   's48',
-  after<Context>(
-    discardMember,
-    'all',
-    effects.draw(),
-    effects.buff(waitingBonus, waitingBonus),
-  ),
+  after<Context>(discardMember, 'all', effects.draw(), effects.buff(waitingBonus, waitingBonus)),
 )
 
 programs.register('s60', effects.buff(waitingBonus, waitingBonus))
@@ -180,10 +179,7 @@ programs.register('s54', ({ P, D, c, buff, move, ask }) => {
   if (n) buff(c, 1, 1)
 })
 
-programs.register(
-  's56 sT9',
-  after<Context>(discardMember, 'all', effects.buff(0, 2)),
-)
+programs.register('s56 sT9', after<Context>(discardMember, 'all', effects.buff(0, 2)))
 
 programs.register('s61', ({ p, pick, own, move, place }) => {
   let x: Maybe, y: Maybe, n: number
@@ -208,7 +204,12 @@ programs.register(
 programs.register(
   's65',
   after<Context>(
-    effects.remove<Context>(1, ({ d, enemy }) => enemy(true, mem(d).filter((z) => z.rest))),
+    effects.remove<Context>(1, ({ d, enemy }) =>
+      enemy(
+        true,
+        mem(d).filter((z) => z.rest),
+      ),
+    ),
     'all',
     ({ p, d, pick, move, targets }) => {
       const x = pick([...mem(p), ...targets(d, mem(d))])
@@ -242,21 +243,13 @@ programs.register('s86', effects.buff(2), ({ c }) => {
   c.noBlock = true
 })
 
-programs.register('s87', ({ p, d, w, pick, place }) => {
-  let n: number
-  for (n = 0; n < 3; n++)
-    if (
-      !place(
-        p,
-        pick(
-          w.filter((z) => named(z, '天使')),
-          true,
-        ),
-        false,
-        true,
-      )
-    )
-      break
+programs.register('s87', ({ p, d, w, many, place }) => {
+  for (const card of many(
+    w.filter((z) => named(z, '天使')),
+    3,
+    true,
+  ))
+    place(p, card, false, true)
   if (board(p).filter((z) => named(z, '天使')).length >= 3)
     for (const z of mem(d)) if (!z.shield) z.rest = true
 })
@@ -271,22 +264,15 @@ programs.register(
   ),
 )
 
-programs.register('s98', ({ own, discard }) => {
-  let n: number
-  for (n = 0; n < 2; n++) if (!discard(own(true))) break
+programs.register('s98', ({ p, many, discard }) => {
+  for (const card of many(mem(p), 2, true)) discard(card)
 })
 
 programs.register('s99', effects.charge(2))
 
 programs.register('s100', effects.revive())
 
-programs.register(
-  'sP3 sT17',
-  effects.remove<Context>(
-    ({ r }) => r,
-    ({ enemy, d }) => enemy(false, [d.entry, ...mem(d)]),
-  ),
-)
+programs.register('sP3 sT17', ({ r, removeEnemies }) => removeEnemies(r, true))
 
 programs.register('a1 sT13', ({ p, k, pick, discard, reveal, move, place }) => {
   let x: Maybe, l: Piece[]
@@ -331,11 +317,10 @@ programs.register('a23', ({ p, c, pick, place }) => {
   place(p, c, true)
 })
 
-programs.register('a30', ({ s, p, c, w, behind, pick, move }) => {
-  let n: number
+programs.register('a30', ({ s, p, c, w, behind, many, move }) => {
   if (behind) {
     move(p, c, 'energy', true)
-    for (n = 0; n < 2; n++) move(p, pick(w), 'energy', true)
+    for (const card of many(w, 2)) move(p, card, 'energy', true)
   }
   s.force = true
 })
@@ -362,11 +347,10 @@ programs.register('a38', ({ p, w, pick, move, place }) => {
     }
 })
 
-programs.register('a45', ({ p, c, pick, move, place }) => {
-  let x: Maybe
+programs.register('a45', ({ p, c, pick, many, move, place }) => {
   if (energy(p).length >= 13 && place(p, c)) {
     move(p, pick(energy(p).filter(ch)), 'entry')
-    while ((x = pick(energy(p).filter(re), true))) move(p, x, 'rebirth')
+    for (const card of many(energy(p).filter(re), p.energy.length, true)) move(p, card, 'rebirth')
   }
 })
 
@@ -396,10 +380,9 @@ programs.register('a68', ({ p, e, enqueueSpark, hasSpark }) => {
   if (e && hasSpark(e)) enqueueSpark(p, e)
 })
 
-programs.register('a69', ({ p, c, revive, move }) => {
-  let n: number
+programs.register('a69', ({ p, c, w, many, place, move }) => {
   move(p, c, 'bottom')
-  for (n = 0; n < 2; n++) if (!revive(true)) break
+  for (const card of many(w.filter(ch), 2, true)) place(p, card)
 })
 
 programs.register('a75', ({ p, w, pick, place }) => {
@@ -534,19 +517,16 @@ programs.register('29', ({ p, c, w, pick, discard, place, yes }) => {
   }
 })
 
-programs.register('37', ({ p, pick, move, ask, log }) => {
-  let x: Maybe, l: Piece[], n: number
-  l = p.deck.slice(-3).reverse()
-  ask(p, '查看牌顶 ' + l.map((z) => z.name).join('、'), ['继续'], true)
-  for (n = 0; n < 2; n++) {
-    x = pick(l.filter(re), true)
-    if (!x) break
+programs.register('37', ({ p, pick, many, move, ask, log }) => {
+  const l = p.deck.slice(-3).reverse()
+  for (const [i, card] of l.entries()) ask(p, '确认牌顶第 ' + (i + 1) + ' 张', [card])
+  for (const x of many(l.filter(re), 2, true)) {
     log(p, '展示 ' + x.name)
     move(p, x, 'hand', false, true, true)
     l.splice(l.indexOf(x), 1)
   }
   while (l.length) {
-    x = pick(l, false, '先选择较上方的牌')!
+    const x = pick(l, false, '先选择较上方的牌')!
     move(p, x, 'bottom')
     l.splice(l.indexOf(x), 1)
   }
@@ -564,16 +544,10 @@ programs.register('50', ({ p, r, move, yes }) => {
   if (r >= 6 && yes(p, '成员全部充能？')) for (const z of mem(p)) move(p, z, 'energy')
 })
 
-programs.register('53', ({ p, c, w, pick, move, yes }) => {
-  let x: Maybe, l: Piece[], n: number
+programs.register('53', ({ p, c, w, many, move, yes }) => {
   if (w.length >= 7 && yes(p, '回牌底保护成员？')) {
     move(p, c, 'bottom')
-    l = mem(p)
-    for (n = 0; n < 2 && l.length; n++) {
-      x = pick(l)!
-      x.shield = 'char'
-      l.splice(l.indexOf(x), 1)
-    }
+    for (const card of many(mem(p), 2)) card.shield = 'char'
   }
 })
 

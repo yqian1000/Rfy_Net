@@ -7,7 +7,10 @@ import type { Deck, TableInfo } from '@rfy/contracts'
 type Api = <T = unknown>(path: string, body?: unknown) => Promise<T>
 export async function duel(a: Api, b: Api, origin: string, deck: Deck, first: { id: number }) {
   const second = await b<Required<Deck>>('decks', deck)
-  const { code } = await a<TableInfo>('rooms', { mode: 'duel', name: '公开测试' })
+  const { code } = await a<TableInfo>('rooms', {
+    mode: 'duel',
+    name: '公开测试',
+  })
   assert.ok((await b<TableInfo[]>('rooms?q=' + code)).some((t) => t.code === code))
   const left = await connect(a, origin, code)
   const right = await connect(b, origin, code)
@@ -15,26 +18,32 @@ export async function duel(a: Api, b: Api, origin: string, deck: Deck, first: { 
     assert.equal(right.state.seat, 1)
     await assert.rejects(right.send('ready', { deck: first.id, version: 2 }))
     await left.send('ready', { deck: first.id, version: 2 })
-    const start = await right.send('ready', { deck: second.id, version: second.version })
-    assert.equal(start.game.actor, 1)
-    assert.deepEqual(start.game.actions, [])
-    assert.equal(typeof start.game.players[1].hand, 'number')
+    const start = await right.send('ready', {
+      deck: second.id,
+      version: second.version,
+    })
+    assert.equal(start.game.phase, 'bonus')
+    const [active, waiting] = start.game.actor === 0 ? [right, left] : [left, right]
+    const hidden = (await waiting.send('sync')).game
+    assert.deepEqual(hidden.actions, [])
+    assert.equal(typeof hidden.players[1].hand, 'number')
+    assert.equal(hidden.players[1].entry, null)
     const { id, version } = start.game
     assert.ok(id)
     const action = { id, version, index: 0 }
-    await assert.rejects(right.send('act', { action }))
+    await assert.rejects(waiting.send('act', { action }))
     const request = randomUUID()
-    const one = await left.send('act', { action }, request)
-    const again = await left.send('act', { action }, request)
+    const one = await active.send('act', { action }, request)
+    const again = await active.send('act', { action }, request)
     assert.equal(again.game.version, one.game.version)
-    await assert.rejects(left.send('act', { action }))
-    const opponent = (await right.send('sync')).game
-    assert.equal(opponent.players[1].entry, null)
+    await assert.rejects(active.send('act', { action }))
+    const opponent = (await waiting.send('sync')).game
+    assert.equal(opponent.players[1].entry?.id, deck.starter)
     assert.equal(opponent.actor, 0)
-    const two = await right.send('act', { action: { ...action, version: opponent.version } })
-    assert.ok(two.game.frames.length)
-    assert.equal(two.game.players[1].entry, null)
-    const done = await right.send('act', { action: { id, version: two.game.version, concede: true } })
+    assert.ok(one.game.frames.length)
+    const done = await right.send('act', {
+      action: { id, version: opponent.version, concede: true },
+    })
     assert.equal(done.game.result!.winner, 1)
     assert.equal((await a<{ result: { winner: number } }[]>('matches/' + id)).at(-1)!.result.winner, 0)
     assert.equal((await b<{ id: string }[]>('matches')).filter((m) => m.id === id).length, 1)
@@ -44,7 +53,7 @@ export async function duel(a: Api, b: Api, origin: string, deck: Deck, first: { 
     await right.send('rematch', { matchId: id })
     const next = await left.send('rematch', { matchId: id })
     assert.notEqual(next.game.id, id)
-    assert.equal(next.game.phase, 'opening')
+    assert.equal(next.game.phase, 'bonus')
     await assert.rejects(right.send('rematch', { matchId: id }))
     const leftGame = await right.send('leave', { matchId: next.game.id })
     assert.equal(leftGame.game.result?.winner, 1)

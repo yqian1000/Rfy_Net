@@ -2,7 +2,10 @@ import type { Game } from '../client/public/board.ts'
 import { practice } from '../client/public/practice.ts'
 const page = document.querySelector<HTMLElement>('#arena')!
 const api = (data: unknown) =>
-  fetch(location.pathname + '/api', { method: 'POST', body: JSON.stringify(data) }).then((r) => r.json())
+  fetch(location.pathname + '/api', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }).then((r) => r.json())
 const report = (result: string) => {
   document.title = result
   return api({ result, width: innerWidth, height: innerHeight })
@@ -153,7 +156,11 @@ try {
           await click(`.mine .member[data-target="${index}"]`)
           if (turnTest === 'paidMove') await click('[data-confirm]')
         } else {
-          await click('.mine .member .face')
+          await click('.mine .entry .face')
+          await click('[data-attack]')
+          await click('[data-abort]')
+          await click('.mine .entry .face')
+          await click('[data-attack]')
           await click(`.cardMenu [data-action="${index}"]`)
         }
         let moving = false,
@@ -198,7 +205,7 @@ try {
         return resolved
       })
       if (page.querySelectorAll('.targetCards button.face').length !== 2) throw Error('Missing field choices')
-      if (page.querySelector('.targetCards .sourceTag')?.textContent !== '成员区')
+      if (page.querySelector('.targetCards .sourceTag')?.textContent !== '成员区 · 竖置')
         throw Error('Missing member tag')
       await click('[data-minimize]')
       await click('.away .effectTarget[data-target="1"]')
@@ -224,6 +231,8 @@ try {
         await mount(pending, () => result)
         if (page.querySelector('.targetCards .sourceTag')?.textContent !== '手牌')
           throw Error('Missing hand tag')
+        await click('[data-minimize]')
+        await click('[data-expand]')
         await click('.pileBox[open] .targetCards button[data-action="0"]')
         if (responseTest === 'block') {
           if (!page.querySelector('.duel[aria-busy="true"]')) throw Error('Expected opponent playback')
@@ -235,7 +244,12 @@ try {
           ] as const) {
             const el = page.querySelector<HTMLButtonElement>(selector)
             if (!el) throw Error('Missing ' + selector)
-            el.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }))
+            el.dispatchEvent(
+              new PointerEvent('pointerover', {
+                pointerType: 'mouse',
+                bubbles: true,
+              }),
+            )
             if (
               !result.details[card.id] ||
               !page.querySelector('.reader .reading small')?.textContent.includes(card.id) ||

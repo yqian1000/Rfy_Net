@@ -355,7 +355,11 @@ test('all DJ automatic abilities enter their printed event windows', () => {
         case 'member':
         case 'handMember':
           p().hand.push(c)
-          send({ kind: 'play', card: c.key, slot: event === 'fromHand' ? -1 : 2 })
+          send({
+            kind: 'play',
+            card: c.key,
+            slot: event === 'fromHand' ? -1 : 2,
+          })
           break
         case 'main':
           p().members[0] = c
@@ -410,7 +414,11 @@ test('all DJ automatic abilities enter their printed event windows', () => {
         case 'allyLost':
         case 'newEntry':
           p().members[0] = c
-          send({ kind: 'play', card: p().hand[0].key, slot: event === 'allyLost' ? 1 : -1 })
+          send({
+            kind: 'play',
+            card: p().hand[0].key,
+            slot: event === 'allyLost' ? 1 : -1,
+          })
           break
         default:
           assert.fail(c.id)
@@ -525,7 +533,7 @@ test('Q154 and Q206 named and generic Re are distinct, both are set before resol
     if (q.title !== '选择先结算的能力') return 0
     ordered = true
     assert.equal(p().rebirth.length, 2)
-    return 1
+    return q.labels.length - 1
   })
   assert.ok(ordered)
   assert.equal(p().rebirth.length, 2)

@@ -47,6 +47,7 @@ import { connect } from './room-client.ts'
 import { matchMaker } from '@colyseus/core'
 process.env.NODE_ENV = 'test'
 process.env.RFY_TEST_DB = ':memory:'
+const { advance } = await import('../server/src/match.ts')
 const { attachRooms } = await import('../server/src/rooms.ts')
 const { db, login, current } = await import('../server/src/store.ts')
 const { beginMatch } = await import('../server/src/archive.ts')
@@ -148,6 +149,25 @@ const server = createServer(async (req, res) => {
       } else p.energy.length = p.entry!.cost
       const start = snapshot()
       const index = choices(test).findIndex((a) => a.kind === kind)
+      if (kind === 'attack') {
+        test.id = randomUUID()
+        const attack = advance(test, 0, { id: test.id, index, version: test.version }, false)
+        const pending = attack.game
+        if (pending.actor !== 1) throw Error('对手未收到确认')
+        const reply = advance(pending, 1, { id: test.id, index: 0, version: pending.version }, false)
+        return res.end(
+          JSON.stringify([
+            start,
+            {
+              ...view(reply.game, 0),
+              id: test.id,
+              details: {},
+              frames: [...attack.frames[0], ...reply.frames[0]],
+            },
+            index,
+          ]),
+        )
+      }
       return res.end(JSON.stringify([start, await execute(test, index), index]))
     }
     if (data.result) {
@@ -178,7 +198,11 @@ const server = createServer(async (req, res) => {
         choices(test).findIndex((a) => a.kind === 'move'),
       )
       if (!optional) act(test, 0, test.version, 0)
-      const pending = structuredClone({ ...view(test, 0), id: 'field', details: {} })
+      const pending = structuredClone({
+        ...view(test, 0),
+        id: 'field',
+        details: {},
+      })
       return res.end(JSON.stringify([pending, await execute(test, 1)]))
     }
     if (data.responseTest) {
@@ -200,7 +224,12 @@ const server = createServer(async (req, res) => {
         test.version,
         choices(test).findIndex((a) => a.kind === (block ? 'attack' : 'move')),
       )
-      const pending = structuredClone({ ...view(test, 0), id: 'response', details: {} })
+      if (!block && test.actor === 1) act(test, 1, test.version, 0)
+      const pending = structuredClone({
+        ...view(test, 0),
+        id: 'response',
+        details: {},
+      })
       return res.end(JSON.stringify({ pending, result: await execute(test, 0) }))
     }
     const result =

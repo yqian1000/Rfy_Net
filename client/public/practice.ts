@@ -10,7 +10,14 @@ type Services = {
   tip: (s: string) => void
   active: () => boolean
 }
-type Payment = { cost: number; index: number; keys: number[]; slot?: number; pa?: boolean; skill?: boolean }
+type Payment = {
+  cost: number
+  index: number
+  keys: number[]
+  slot?: number
+  pa?: boolean
+  skill?: boolean
+}
 type Stat = 'cost' | 'attack' | 'defense'
 // Patch the existing table. Stable instance keys keep decoded card images in
 // place when adjacent cards leave the hand or a partner enters the energy row.
@@ -53,7 +60,10 @@ function patchChildren(parent: Element, next: Element | DocumentFragment) {
 export async function practice(
   page: HTMLElement,
   { request, art, esc, tip, active }: Services,
-  initial: { saved: Game; listen?: (receive: (snapshot: Game) => void) => void },
+  initial: {
+    saved: Game
+    listen?: (receive: (snapshot: Game) => void) => void
+  },
 ) {
   const saved = initial.saved
   if (!active()) return
@@ -81,11 +91,16 @@ export async function practice(
   let inspected: Card | null | undefined = null,
     hoverKey: number | null = null,
     drawer = ''
-  const types: Record<string, string> = { Character: '成员卡', Partner: '伙伴卡', Rebirth: 'Rebirth 卡' }
+  const types: Record<string, string> = {
+    Character: '成员卡',
+    Partner: '伙伴卡',
+    Rebirth: 'Rebirth 卡',
+  }
   const visible = new Map<number, Card>()
   const skillFor = (c: Card) => !payment && g.actions.find((a) => a.kind === 'skill' && a.source === c.key)
   const cardChoices = () => g.actions.filter((a): a is Action & { candidate: Candidate } => !!a.candidate)
   const pendingAbility = () => g.actions.find((a) => a.kind === 'answer' && a.ability)?.ability
+  const batch = new Set<number>()
   let minimized = false,
     fieldIndex: number | null = null
   const modalChoice = () => pendingAbility() || cardChoices().length > 0
@@ -137,9 +152,14 @@ export async function practice(
     return `${art(c.id, c.name, false)}<h2>${esc(c.name)}</h2>
       <small>${esc(c.id)} · ${esc(info.rarity)} · ${types[c.type]}</small>
       <div class="traits">${esc(info.attributes?.join(' · '))}</div>${stats}
-      <p>${esc(g.details ? c.effectText || info.effect || '无效果文本' : '请重启服务端以加载卡片资料')}</p>`
+      <p>${esc(g.details ? info.effect || c.effectText || '无效果文本' : '请重启服务端以加载卡片资料')}</p>`
   }
-  const piles = { energy: '能量区', retire: '退场区', waiting: '休息室', rebirth: 'Rebirth 区' }
+  const piles = {
+    energy: '能量区',
+    retire: '退场区',
+    waiting: '休息室',
+    rebirth: 'Rebirth 区',
+  }
   const sourceNames: Record<string, string> = {
     ...piles,
     entry: '参赛区',
@@ -192,7 +212,13 @@ export async function practice(
       .map((c) => c.key)
     if (ready.length === a.cost) return submit(index, keys)
     selected = a.kind === 'move' ? 'move' : a.card
-    payment = { index, cost: a.cost, keys, slot: a.slot, skill: a.kind === 'skill' }
+    payment = {
+      index,
+      cost: a.cost,
+      keys,
+      slot: a.slot,
+      skill: a.kind === 'skill' || a.kind === 'answer',
+    }
     render()
   }
   function togglePay(key: number) {
@@ -377,7 +403,7 @@ export async function practice(
       p.entry?.type === 'Character'
         ? `<span class="battleStats">
       <b class="cost${delta(p.entry, 'cost')}" aria-label="费用">${p.entry.cost}</b>
-      <b class="atk${delta(p.entry, 'attack')}" aria-label="攻击力">${p.entry.attack}</b>
+      <b class="atk${delta(p.entry, 'attack')}" aria-label="攻击力">${p.entry.partnerAttack ? 'P' : p.entry.attack}</b>
       <b class="def${p.damage ? ' wounded' : ''}${delta(p.entry, 'defense')}" aria-label="剩余防御力">${Math.max(0, p.entry.defense - p.damage)}</b></span>`
         : ''
     const entryState = !p.seat && selected === 'move' ? 'picked' : ''
@@ -435,7 +461,7 @@ export async function practice(
     box.setAttribute('aria-label', '发动效果 · ' + info.name)
     box.innerHTML = `<div class="effectHeader"><small>发动效果 · ${esc(info.id)}</small>
       <h2>${esc(g.prompt || info.name)}</h2></div>
-      <div class="abilityBody">${art(info.id, info.name, false)}<p>${esc(info.text)}</p></div>
+      <div class="abilityBody">${art(info.id, info.name, false)}<p>${esc(g.details?.[info.id]?.effect || info.text)}</p></div>
       <div class="abilityButtons">${buttons}</div>`
     box.oncancel = manual ? null : (e) => e.preventDefault()
     box.showModal()
@@ -446,7 +472,9 @@ export async function practice(
     const box = page.querySelector<HTMLDialogElement>('.pileBox')!
     const options = cardChoices()
     const response = options[0].response
-    const field = options.some((a) => a.candidate.field)
+    const count = options[0].batch
+    const field = !count && (!!response || options.some((a) => a.candidate.field))
+    const optional = !options[0].exact
     box.setAttribute('aria-label', g.prompt ?? '')
     box.innerHTML = `<div class="effectHeader"><small>${response || '选择目标'} · ${options.length} 张可选</small>
       <h2>${esc(g.prompt)}</h2>${field ? '<button data-minimize aria-label="最小化选卡列表">− 收起</button>' : ''}</div>
@@ -454,14 +482,14 @@ export async function practice(
         .map((a) => {
           const c = a.candidate
           const i = g.actions.indexOf(a)
-          const source = sourceLabel(c)
-          return `<div><button class="face${c.type === 'Rebirth' ? ' landscape' : ''}" data-action="${i}" aria-pressed="${i === fieldIndex}" aria-label="${source} · ${esc(a.label)}">
+          const source = sourceLabel(c) + (c.field ? (c.rest ? ' · 已横置' : ' · 竖置') : '')
+          return `<div><button class="face${c.type === 'Rebirth' ? ' landscape' : ''}" data-${count ? 'batch' : 'action'}="${i}" aria-pressed="${count ? batch.has(i) : i === fieldIndex}" aria-label="${source} · ${esc(a.label)}">
         ${c.hidden || c.mask ? cardBack(c.hidden ? 1 : 0) : art(c.id!, c.name, false)}
         <span class="sourceTag">${source}</span></button><small>${esc(a.label)}</small></div>`
         })
         .join(
           '',
-        )}</div>${g.actions.map((a, i) => (a.candidate ? '' : `<button data-action="${i}">${response ? '不' + response : esc(a.label)}</button>`)).join('')}`
+        )}</div>${count ? '<button class="primary" data-batchconfirm ' + (batch.size && (optional || batch.size === count) ? '' : 'disabled') + '>确认选择 ' + batch.size + ' / ' + count + '</button>' : ''}${g.actions.map((a, i) => (a.candidate ? '' : `<button data-action="${i}">${response ? '不' + response : esc(a.label)}</button>`)).join('')}`
     box.oncancel = (e) => {
       e.preventDefault()
       if (field) collapseTargets()
@@ -478,8 +506,28 @@ export async function practice(
     page.querySelector<HTMLElement>('.cardMenu')?.remove()
     page.querySelector<HTMLElement>('.supporting')?.classList.remove('supporting')
   }
+  function supportMenu() {
+    closeMenu()
+    const front = page.querySelector<HTMLElement>('.mine .entry .face')!
+    showMenu(front, [
+      ...g.actions.flatMap((a, i) =>
+        a.kind === 'attack' || a.kind === 'pa'
+          ? [
+              '<button data-action="' +
+                i +
+                '">后排 ' +
+                (a.slot! + 1) +
+                (a.kind === 'pa' ? ' · 伙伴攻击' : ' · 支援') +
+                '</button>',
+            ]
+          : [],
+      ),
+      '<button data-abort>取消</button>',
+    ])
+  }
   function onDrop(index: number, card: HTMLElement, zone: Element) {
     if (busy || !active()) return
+    if (index === -1) return supportMenu()
     const action = g.actions[index]
     if (action.kind !== 'attack') return chooseAction(index)
     const partnerIndex = g.actions.findIndex((a) => a.kind === 'pa' && a.slot === action.slot)
@@ -521,7 +569,9 @@ export async function practice(
             `<button data-place ${move ? '' : 'disabled'}>${[energy, partner].includes(c.key) ? '取消放置' : '放置'}</button>`,
           )
       }
-      if (entry && p.members.includes(null))
+      if (entry && g.actions.some((a) => a.kind === 'attack'))
+        options.push('<button data-attack>攻击</button>')
+      if (entry && g.phase === 'main' && p.members.includes(null))
         options.push(
           `<button data-move ${g.actions.some((a) => a.kind === 'move') ? '' : 'disabled'}>进场 · ${c.cost} 费</button>`,
         )
@@ -596,8 +646,7 @@ export async function practice(
         controls = actions.length > 1 ? '点击高亮成员或拖至前排攻击' : '暂无可支援成员'
       if (payment) controls = payment.pa ? '选择 3 张竖置伙伴后确认攻击' : '金色为已选费用 · 点选可替换或取消'
       if (g.actor === 1) controls = '等待对手操作…'
-      if (g.result)
-        controls = '对局结束'
+      if (g.result) controls = '对局结束'
     }
     const opponent = g.players[1]
     inspected ??= starters[0] || p.entry || (p.hand as Card[])[0]
@@ -638,10 +687,9 @@ export async function practice(
     if (hoverKey !== null && busy) show(visible.get(hoverKey!))
     if (g.kind === 'activate') page.querySelector<HTMLElement>('.chronicle')!.scrollTop = 0
     if (!playing && g.result) {
-      page.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(d=>d.close())
+      page.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((d) => d.close())
       page.dispatchEvent(new Event('match-finished'))
-    }
-    else if (!playing && !minimized && modalChoice()) showCandidates()
+    } else if (!playing && !minimized && modalChoice()) showCandidates()
     // Set layout variables through CSSOM, including after a keyed DOM patch.
     for (const row of page.querySelectorAll<HTMLElement>('.reRow,.energyLane')) {
       row.style.setProperty('--gaps', String(Math.max(1, row.children.length - 1)))
@@ -675,6 +723,7 @@ export async function practice(
       const { frames = [], ...snapshot } = remote ?? (await request(data!))!
       final = snapshot
       minimized = false
+      batch.clear()
       fieldIndex = null
       if (!active()) return
       payment = selected = energy = partner = inspected = menuCard = null
@@ -748,6 +797,28 @@ export async function practice(
     const b = (e.target as HTMLElement).closest('button')
     if (b?.disabled) return
     const d = b?.dataset || {}
+    if ('batch' in d) {
+      const i = Number(d.batch)
+      if (!batch.delete(i) && batch.size < g.actions[i].batch!) batch.add(i)
+      const dialog = page.querySelector<HTMLDialogElement>('.pileBox')!
+      b!.setAttribute('aria-pressed', String(batch.has(i)))
+      const confirm = dialog.querySelector<HTMLButtonElement>('[data-batchconfirm]')!
+      const count = g.actions[i].batch!
+      confirm.disabled = !batch.size || (!!g.actions[i].exact && batch.size !== count)
+      confirm.textContent = '确认选择 ' + batch.size + ' / ' + count
+      return
+    }
+    if ('batchconfirm' in d) {
+      const selection = [...batch]
+      return send({
+        id: g.id,
+        version: g.version,
+        index: selection[0],
+        selection,
+      })
+    }
+    if ('attack' in d) return supportMenu()
+    if ('abort' in d) return closeMenu()
     if ('minimize' in d) return collapseTargets()
     if ('expand' in d) {
       minimized = false

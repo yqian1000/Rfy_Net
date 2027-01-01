@@ -14,7 +14,15 @@ type Tile = {
 }
 type Layout = Map<string, Tile>
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-const timing = { hold: 1000, fade: 120, turn: 260, shift: 210, move: 400, draw: 440, entry: 560 }
+const timing = {
+  hold: 1000,
+  fade: 120,
+  turn: 260,
+  shift: 210,
+  move: 400,
+  draw: 440,
+  entry: 560,
+}
 const afterMotion = () => wait(200)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const who = (seat: number) => (seat ? '对手' : '我方')
@@ -193,39 +201,58 @@ async function fly(board: HTMLElement, from: Tile, to: Tile, delay: number) {
     )
   }
 }
-async function gainCard(board: HTMLElement, to: Tile, card: Gain, art: Art) {
-  const copy = token(to)
-  const back = to.back && copy.firstElementChild
-  if (back && card.id) copy.innerHTML = art(card.id, '', false)
-  const h = Math.min(innerHeight * 0.28, innerWidth * 0.36, Math.max(130, to.h * 1.65))
-  const large = {
-    ...to,
-    w: (h * 5) / 7,
-    h,
-    x: Math.max(h * 0.36, Math.min(innerWidth - h * 0.36, to.x)),
-    y: Math.max(h / 2 + 6, Math.min(innerHeight - h / 2 - 6, to.y)),
+async function revealHand(board: HTMLElement, origin: HTMLElement, front: Element, opponent: boolean) {
+  const rect = origin.getBoundingClientRect()
+  const layer = document.createElement('div')
+  layer.className = 'vaBurst'
+  Object.assign(layer.style, {
+    left: rect.left + 'px',
+    top: rect.top + 'px',
+    width: rect.width + 'px',
+    height: rect.height + 'px',
+    rotate: cardAngle(origin) + 'deg',
+  })
+  const back = origin.cloneNode(true) as HTMLElement
+  const flip = async (next: Element, scale: number) => {
+    const flat = { transform: 'scale(' + scale + ') rotateY(0deg)' },
+      edge = { transform: 'scale(' + scale + ') rotateY(90deg)' }
+    await tween(layer, [flat, edge], 110)
+    layer.replaceChildren(next)
+    await tween(layer, [edge, flat], 110)
   }
-  const glow = { ...pose(large), filter: chargeGlow }
-  const edge = { ...pose(to), transform: pose(to).transform + ' perspective(600px) rotateY(90deg)' }
-  to.el.style.visibility = 'hidden'
-  board.append(copy)
+  const visibility = origin.style.visibility
+  board.append(layer)
+  origin.style.visibility = 'hidden'
   try {
+    const art = front.cloneNode(true) as HTMLElement
+    layer.append(art)
     if (reduced.matches) {
-      Object.assign(copy.style, glow)
+      layer.classList.add('handGlow')
+      layer.style.filter = chargeGlow
       await wait(400)
-    } else {
-      await tween(
-        copy,
-        [pose(to), { ...glow, offset: 0.32 }, { ...glow, offset: 0.75 }, back && !card.id ? pose(to) : edge],
-        950,
-      )
-      if (back && card.id) copy.replaceChildren(back)
-      if (!back || card.id) await tween(copy, [edge, pose(to)], 160)
+      return
     }
+    if (opponent) {
+      layer.replaceChildren(back)
+      await flip(art, 1)
+    }
+    layer.classList.add('handGlow')
+    const up = { transform: 'scale(1.2)', filter: chargeGlow }
+    await tween(layer, [{ transform: 'scale(1)' }, up, up], 560)
+    Object.assign(layer.style, up)
+    if (opponent) await flip(back, 1.2)
+    layer.classList.remove('handGlow')
+    await tween(layer, [up, { transform: 'scale(1)', filter: 'none' }], 200)
   } finally {
-    copy.remove()
-    to.el.style.removeProperty('visibility')
+    layer.remove()
+    origin.style.visibility = visibility
   }
+}
+async function gainCard(board: HTMLElement, to: Tile, card: Gain, art: Art) {
+  if (!card.id) return
+  const holder = document.createElement('div')
+  holder.innerHTML = art(card.id, '', false)
+  if (holder.firstElementChild) await revealHand(board, to.el, holder.firstElementChild, !!card.seat)
 }
 async function transition(board: HTMLElement, before: Layout, after: Layout, gain: Gain | false, art: Art) {
   const jobs = []
@@ -234,6 +261,7 @@ async function transition(board: HTMLElement, before: Layout, after: Layout, gai
   let stagger = 0
   const added = gain && [...after.values()].findLast((c) => c.seat === gain.seat && c.zone === 'hand')
   for (const [id, to] of after) {
+    if (gain && !gain.id && to === added) continue
     if (gain && to === added) {
       jobs.push(gainCard(board, to, gain, art))
       continue
@@ -464,7 +492,12 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
   const reach = Math.max(0, Math.abs(src.top - dst.top) - src.height * 0.62)
   const dx = slot === 2 ? 22 : -22
   const rest = { transform: 'none', filter: 'none' }
-  const hit = quiet ? rest : { transform: `translateY(-${reach}px) scale(1.09)`, filter: 'brightness(1.24)' }
+  const hit = quiet
+    ? rest
+    : {
+        transform: `translateY(-${reach}px) scale(1.09)`,
+        filter: 'brightness(1.24)',
+      }
   const amount = document.createElement('div')
   amount.className = 'damageNumber'
   amount.textContent = '−' + attacker.attack
@@ -472,16 +505,23 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
   amount.style.top = dst.top + dst.height / 2 - bounds.top + 'px'
   if (blocked) {
     amount.className = 'blockShield'
-    amount.style.width = dst.width * 1.4 + 'px'
+    amount.style.width = dst.width + 'px'
+    amount.style.height = dst.height + 'px'
     amount.innerHTML =
-      '<svg viewBox="0 0 100 110" aria-label="阻挡"><path d="M50 4 Q74 17 95 18 Q96 83 50 106 Q4 83 5 18 Q26 17 50 4Z" fill="#36dfff80" stroke="white" stroke-width="3"/><path d="M50 14 L85 26 Q84 76 50 94 Q16 76 15 26Z" fill="#208fff47" stroke="#adffff" stroke-width="2"/><path d="M50 14 V94 Q16 76 15 26Z" fill="#ffffff40"/></svg>'
+      '<svg height="100%" preserveAspectRatio="none" viewBox="0 0 100 110" aria-label="阻挡"><path d="M50 4 Q74 17 95 18 Q96 83 50 106 Q4 83 5 18 Q26 17 50 4Z" fill="#36dfff80" stroke="white" stroke-width="3"/><path d="M50 14 L85 26 Q84 76 50 94 Q16 76 15 26Z" fill="#208fff47" stroke="#adffff" stroke-width="2"/><path d="M50 14 V94 Q16 76 15 26Z" fill="#ffffff40"/></svg>'
   }
+  const badge = source.querySelector<HTMLElement>('.atk')
+  const value = badge?.textContent
+  if (pa && badge) badge.textContent = 'P'
   mat.classList.add('striking')
   source.classList.add('lunging')
   try {
     await supportFlight(board, origins.filter(Boolean), source)
     if (!board.isConnected) return
-    const charged = { transform: quiet ? 'none' : pa ? 'scale(1.3)' : 'scale(1.06)', filter: chargeGlow }
+    const charged = {
+      transform: quiet ? 'none' : pa ? 'scale(1.3)' : 'scale(1.06)',
+      filter: chargeGlow,
+    }
     await tween(
       source,
       [rest, { ...charged, offset: 0.84 }, charged],
@@ -506,9 +546,8 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
           },
           hit,
         ]
-    if (blocked) board.append(amount)
+
     await Promise.all([
-      blocked ? tween(amount, [{ opacity: 0 }, { opacity: 1 }], 200, 260) : null,
       tween(support, [{ boxShadow: '0 0 20px #ffdd55' }, { boxShadow: 'none' }], 460),
       tween(
         source.querySelector<HTMLElement>('.atk'),
@@ -532,7 +571,7 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
         )
       }
     }
-    if (!blocked) board.append(amount)
+    board.append(amount)
     await Promise.all([
       tween(
         source,
@@ -570,6 +609,7 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
           ),
     ])
   } finally {
+    if (pa && badge) badge.textContent = value ?? ''
     amount.remove()
     mat.classList.remove('striking')
     source.classList.remove('lunging')
@@ -611,25 +651,27 @@ async function activateCard(page: HTMLElement, board: HTMLElement, card: Card) {
     face ||
     (card.zone === 'waiting' && inWaiting
       ? fallback
-      : board.querySelector<HTMLElement>(card.seat ? '.rival .sleeve' : '.own .face')) ||
+      : board.querySelector<HTMLElement>(card.seat ? '.rival .spread:last-child .sleeve' : '.own .face')) ||
     fallback
   if (card.zone === 'hand' && face) face.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   if (!origin) return
   const rect = origin.getBoundingClientRect()
+  if (card.zone === 'hand') {
+    const front = page.querySelector<HTMLElement>('.effectReading .reading')?.firstElementChild
+    if (front) await revealHand(board, origin, front, !!card.seat)
+    return
+  }
   const wide = card.type === 'Rebirth'
   const size = Math.min(innerWidth * 0.44, innerHeight * 0.32, Math.max(128, rect.height * 1.45))
   const w = wide ? size : (size * 5) / 7,
     h = wide ? (size * 5) / 7 : size
   const x = rect.left + rect.width / 2
-  const y =
-    card.zone === 'hand'
-      ? Math.max(h / 2, Math.min(innerHeight - h / 2, rect.top + rect.height / 2))
-      : rect.top + rect.height / 2
+  const y = rect.top + rect.height / 2
   const layer = document.createElement('div')
   layer.className = 'vaBurst'
   const angle = face ? cardAngle(face) : card.seat ? 180 : 0
   layer.style.rotate = angle + 'deg'
-  if (card.zone === 'hand') layer.classList.add('handGlow')
+
   const art = page.querySelector<HTMLElement>('.effectReading .reading')?.firstElementChild
   if (art) layer.append(art.cloneNode(true))
   Object.assign(layer.style, {
@@ -642,7 +684,9 @@ async function activateCard(page: HTMLElement, board: HTMLElement, card: Card) {
   const visibility = face?.style.visibility
   if (face && art && !reduced.matches) face.style.visibility = 'hidden'
   try {
-    const from = { transform: `scale(${Math.min(0.94, (angle % 180 ? rect.height : rect.width) / w)})` }
+    const from = {
+      transform: `scale(${Math.min(0.94, (angle % 180 ? rect.height : rect.width) / w)})`,
+    }
     const up = { transform: 'scale(1)', filter: chargeGlow }
     if (reduced.matches) {
       layer.style.filter = chargeGlow
@@ -756,7 +800,10 @@ export async function playFrames(
     if (attacking || frame.kind === 'cleanup') {
       paint({
         ...frame,
-        players: frame.players.map((p, index) => ({ ...p, damage: previous.players[index].damage })),
+        players: frame.players.map((p, index) => ({
+          ...p,
+          damage: previous.players[index].damage,
+        })),
       })
     } else if (frame.kind === 'openingDraw') paint({ ...frame, phase: 'openingDraw' })
     else paint(frame)

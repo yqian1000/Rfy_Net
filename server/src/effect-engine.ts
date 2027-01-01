@@ -8,7 +8,9 @@ const pause = Symbol()
 export const finished = Symbol()
 export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit) {
   const base = g.pending?.base ?? structuredClone(g),
-    answers = g.pending ? [...g.pending.answers, action.index!] : []
+    answers = g.pending
+      ? [...g.pending.answers, action.selection ?? (action.cost ? paid.map((x) => x.key) : action.index!)]
+      : []
   const a = g.pending?.a ?? action,
     keys = g.pending?.keys ?? paid.map((c) => c.key)
   const s = structuredClone(base),
@@ -45,9 +47,13 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     response = '',
     ability: Action['ability'] = null,
     hideEnergy = false,
+    batch?: { count: number; items: T[]; exact: boolean },
+    energyCost?: number,
+    force = false,
   ): T | undefined {
     if (!options.length) return
     if (
+      !force &&
       !ability &&
       !optional &&
       options.length === 1 &&
@@ -76,13 +82,24 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
         if (typeof x === 'string') return null
         if ((hideEnergy ? p : other(p)).energy.includes(x) && x.type !== 'Partner') return { hidden: true }
         const field = s.players.some((u) => u.entry === x || u.members.includes(x))
-        return { key: x.key, id: x.id, name: x.name, type: x.type, field, mask: !!x.mask }
+        return {
+          key: x.key,
+          id: x.id,
+          name: x.name,
+          type: x.type,
+          rest: field ? !!x.rest : undefined,
+          field,
+          mask: !!x.mask,
+        }
       })
       s.pending = {
         base,
         a,
         keys,
         answers,
+        batch: batch?.count,
+        exact: batch?.exact,
+        energyCost,
         title,
         labels,
         preferPass,
@@ -96,7 +113,13 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
       throw pause
     }
 
-    const selected = options[answers[cursor++]]
+    const answer = answers[cursor++]
+    if (Array.isArray(answer) && batch) batch.items.push(...answer.map((i) => options[i]))
+    if (energyCost && answer === 0)
+      for (const card of p.energy.filter((x) => !x.rest).slice(0, energyCost)) card.rest = true
+    if (Array.isArray(answer) && energyCost)
+      for (const card of p.energy) if (answer.includes(card.key)) card.rest = true
+    const selected = options[Array.isArray(answer) ? (energyCost ? 0 : answer[0]) : answer]
     if (optional && selected !== undefined && pendingStart) {
       const start = pendingStart
       pendingStart = undefined
@@ -116,7 +139,21 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     Object.assign(g, s)
     emit?.('step')
   }
-  return { onChoice, s, P, D, a, keys, ask, queue, prompts, frame, other, log, execute }
+  return {
+    onChoice,
+    s,
+    P,
+    D,
+    a,
+    keys,
+    ask,
+    queue,
+    prompts,
+    frame,
+    other,
+    log,
+    execute,
+  }
 }
 export type Session = ReturnType<typeof beginCommand>
 export function nextTrigger(
@@ -125,13 +162,19 @@ export function nextTrigger(
   D: Side,
   ask: Session['ask'],
   effectLine: (c: Piece, k: string) => string | undefined,
+  force = false,
 ) {
   const p = queue.some((t) => t[0] === P) ? P : D,
     l = queue.filter((t) => t[0] === p)
   const labels = l.map(
     ([, c, k, , original = c], i) => i + 1 + ' ' + c.name + ' ' + (effectLine(original, k) || k),
   )
-  const item = l[labels.indexOf(ask(p, '选择先结算的能力', labels)!)]
+  const item =
+    l[
+      labels.indexOf(
+        ask(p, '选择先结算的能力', labels, false, false, '', null, false, undefined, undefined, force)!,
+      )
+    ]
   queue.splice(queue.indexOf(item), 1)
   return item
 }
@@ -280,6 +323,8 @@ export interface Context
   r: number
   behind: boolean
   eligible: Eligible
+  many: (list: Piece[], n: number, opt?: boolean, title?: string, exact?: boolean) => Piece[]
+  removeEnemies: (n: number, board?: boolean) => void
   pickCost: (cards: Piece[], optional?: boolean) => Piece | undefined
   own: (optional?: boolean) => Maybe
   enemy: (optional?: boolean, list?: Maybe[]) => Maybe
@@ -355,6 +400,50 @@ export function createContext(
       l.filter((x): x is T => !!x && (typeof x === 'string' || eligible(x))),
       opt,
     )
+  const many = (list: Piece[], n: number, opt = false, title = '选择目标', exact = !opt) => {
+    const cards = list.filter((x) => eligible(x))
+    const count = Math.min(cards.length, n)
+    if (count <= 0) return []
+    const items: Piece[] = []
+    const first = ask(
+      p,
+      c.name + ' · ' + title,
+      cards,
+      opt,
+      false,
+      '',
+      null,
+      false,
+      count > 1 ? { count, items, exact } : undefined,
+    )
+    if (!first || items.length) return items
+    items.push(first)
+    while (items.length < count) {
+      const next = pick(
+        cards.filter((x) => !items.includes(x)),
+        !exact,
+        title,
+      )
+      if (!next) break
+      items.push(next)
+    }
+    return items
+  }
+  const removeEnemies = (n: number, board = false) => {
+    const list = [...mem(d), ...(board && d.entry && ch(d.entry) ? [d.entry] : [])].filter((x) => eligible(x))
+    const picked: Piece[] = []
+    while (picked.length < n) {
+      const available = targets(
+        d,
+        list.filter((x) => !picked.includes(x)),
+        ch(c),
+      )
+      const selected = many(available, n - picked.length)
+      if (!selected.length) break
+      picked.push(...selected)
+    }
+    for (const card of picked) kill(card)
+  }
   const pickCost = (cards: Piece[], optional = false) => ask(p, c.name + ' · 选择费用', cards, optional)
   const own = (opt = false) => pick(mem(p), opt),
     enemy = (opt = false, l: Maybe[] = mem(d)) =>
@@ -363,7 +452,7 @@ export function createContext(
         c.name + ' · 选择目标',
         targets(
           d,
-          l.filter((x) => x && eligible(x)),
+          l.filter((x) => x && (x !== d.entry || ch(x)) && eligible(x)),
           ch(c),
         ),
         opt,
@@ -372,9 +461,8 @@ export function createContext(
     kill = (x: Maybe) => move(d, x, 'waiting'),
     revive = (opt = false) => place(p, pick(w.filter(ch), opt))
   const pay = (n: number) => {
-    if (p.energy.filter((x) => !x.rest).length < n || !yes(p, '支付 ' + n + ' 能量？')) return false
-    while (n--) pickCost(p.energy.filter((x) => !x.rest))!.rest = true
-    return true
+    if (p.energy.filter((x) => !x.rest).length < n) return false
+    return !!ask(p, c.name + ' · 支付能量？', ['支付'], true, false, '', null, false, undefined, n)
   }
   const reveal = (u: Side, n: number) => {
     const l = u.deck.slice(-n).reverse()
@@ -404,6 +492,8 @@ export function createContext(
     r,
     behind,
     eligible,
+    many,
+    removeEnemies,
     pickCost,
     pick,
     own,
@@ -494,7 +584,7 @@ export function resolveAbility(
   let mode: string | undefined
   // Manual skills are confirmed before payment. Legacy snapshots retain their answer order.
   if (!manual && !definition.direct) {
-    if (prompts && p.seat === 0 && info) {
+    if (prompts && info) {
       mode = ask(p, c.name, modes.length ? modes : ['发动'], info.optional, false, '', info)
       if (!mode) return
     } else if (once && !hooks.yes(p, '发动 ' + c.name + '？')) return

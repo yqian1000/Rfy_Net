@@ -6,7 +6,7 @@ import type { Player, TableInfo, RoomMessage, RoomPhase, RoomMode } from '@rfy/c
 import { accountOpen, current, db } from './store.ts'
 import { practiceDeck, readBody } from './decks.ts'
 import { advance, startMatch, snapshot, type Command } from './match.ts'
-import type { Game, Definition } from './game.ts'
+import { bot, type Game, type Definition } from './game.ts'
 import { beginMatch, record, recorded, transaction, history } from './archive.ts'
 import { noteRoom, roomLogs } from './runtime-log.ts'
 
@@ -81,10 +81,7 @@ function info(r: Table, uid: number): TableInfo {
 }
 function allowed(r: Table, user: Player) {
   const member = r.seats.some((s) => s.uid === user.uid)
-  if (
-    r.phase === 'closed' ||
-    (!member && (r.mode === 'cpu' || r.seats.length >= 2 || r.phase !== 'waiting'))
-  )
+  if (r.phase === 'closed' || (!member && (r.mode === 'cpu' || r.seats.length >= 2 || r.phase !== 'waiting')))
     throw Error('房间已关闭或没有空位')
 }
 function create(
@@ -130,6 +127,8 @@ function start(r: Table) {
   r.game = game
   r.phase = 'playing'
   beginMatch(game, a.uid, b?.uid ?? null, r.code)
+  if (r.mode === 'cpu' && game.actor === 1)
+    run(r, 1, { id: game.id!, version: game.version, index: bot(game) }, randomUUID())
   for (const seat of r.seats)
     if (seat.deckId)
       db.prepare('INSERT OR IGNORE INTO deck_matches(deck_id,version,match_id,uid) VALUES(?,?,?,?)').run(
@@ -172,6 +171,7 @@ function handle(r: Table, user: Player, m: RoomMessage) {
       id: a.id,
       version: a.version,
       index: a.index,
+      selection: a.selection,
       payment: a.payment,
       concede: a.concede === true,
     }
@@ -185,8 +185,7 @@ function handle(r: Table, user: Player, m: RoomMessage) {
     } else {
       for (const s of r.seats) {
         const connection = sockets.get(r.code)?.get(s.uid)
-        if (!s.cards || !connection || current(connection.session)?.uid !== s.uid)
-          throw Error('等待对手连接')
+        if (!s.cards || !connection || current(connection.session)?.uid !== s.uid) throw Error('等待对手连接')
       }
       member.rematch = true
       if (r.seats.every((s) => s.rematch)) start(r)
@@ -196,7 +195,8 @@ function handle(r: Table, user: Player, m: RoomMessage) {
       if (m.matchId && m.matchId !== r.game!.id) throw Error('对局已改变')
       frames = run(r, seat, { id: r.game!.id!, version: r.game!.version, expiry: 'leave' }, m.requestId)
     }
-    r.phase = 'closed'
+    if (r.phase === 'waiting' && r.seats.length > 1) r.seats.splice(seat, 1)
+    else r.phase = 'closed'
   } else if (r.phase === 'waiting' && m.op === 'cancel') delete member.cards
   else if (r.phase === 'waiting' && m.op === 'ready') {
     if (!Number.isSafeInteger(m.version)) throw Error('请选择已保存的卡组')
@@ -308,7 +308,11 @@ function sweep() {
         run(
           r,
           seat,
-          { id: r.game!.id!, version: r.game!.version, expiry: all ? 'abandoned' : 'offline' },
+          {
+            id: r.game!.id!,
+            version: r.game!.version,
+            expiry: all ? 'abandoned' : 'offline',
+          },
           randomUUID(),
         )
       }
@@ -321,9 +325,7 @@ function sweep() {
 // Legacy snapshots have no trustworthy earlier event stream. Keep the old row as a backup.
 function migratePractice() {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='practice'").get()) return
-  db.exec(
-    'CREATE TABLE IF NOT EXISTS imported_practice(uid INTEGER PRIMARY KEY,code TEXT UNIQUE) STRICT',
-  )
+  db.exec('CREATE TABLE IF NOT EXISTS imported_practice(uid INTEGER PRIMARY KEY,code TEXT UNIQUE) STRICT')
   const rows = db
     .prepare(
       'SELECT p.uid,p.state FROM practice p LEFT JOIN imported_practice i ON i.uid=p.uid WHERE i.uid IS NULL',
@@ -345,10 +347,7 @@ function migratePractice() {
       )
       db.prepare('UPDATE matches SET room=? WHERE id=?').run(code, game.id)
       if (game.result)
-        db.prepare('INSERT OR IGNORE INTO archives(id,final) VALUES(?,?)').run(
-          game.id,
-          JSON.stringify(game),
-        )
+        db.prepare('INSERT OR IGNORE INTO archives(id,final) VALUES(?,?)').run(game.id, JSON.stringify(game))
       db.prepare('INSERT INTO imported_practice VALUES(?,?)').run(uid, code)
     })
   }
@@ -356,7 +355,12 @@ function migratePractice() {
 export async function attachRooms(server: Server) {
   migratePractice()
   await matchMaker.setup()
-  new WebSocketTransport({ server, maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 })
+  new WebSocketTransport({
+    server,
+    maxPayload: 8192,
+    pingInterval: 5000,
+    pingMaxRetries: 3,
+  })
   matchMaker.defineRoomType('battle', TableRoom).filterBy(['code'])
   await matchMaker.accept()
   for (const r of active()) {
@@ -397,8 +401,7 @@ export function listRooms(query: string) {
       }
     })
     .filter(
-      (r) =>
-        !q || [r.code, r.name, ...r.seats.map((s) => s.name)].some((v) => v.toLowerCase().includes(q)),
+      (r) => !q || [r.code, r.name, ...r.seats.map((s) => s.name)].some((v) => v.toLowerCase().includes(q)),
     )
 }
 export function describeRoom(code: string) {
@@ -408,7 +411,12 @@ export function describeRoom(code: string) {
   const r = JSON.parse(row.data) as Table
   const events = db
     .prepare('SELECT seq, uid, kind, at FROM room_events WHERE code=? ORDER BY seq')
-    .all(code) as { seq: number; uid: number | null; kind: string; at: number }[]
+    .all(code) as {
+    seq: number
+    uid: number | null
+    kind: string
+    at: number
+  }[]
   const commands = db
     .prepare('SELECT op, status, detail, reason, actor, at FROM room_commands WHERE code=? ORDER BY id')
     .all(code)
@@ -544,9 +552,10 @@ export function drainRoomCommands() {
       })
       if (room) publish(room, undefined, undefined, frames)
     } catch (e) {
-      db.prepare(
-        `UPDATE room_commands SET status='rejected', detail=? WHERE id=? AND status='pending'`,
-      ).run(e instanceof Error ? e.message : '操作失败', cmd.id)
+      db.prepare(`UPDATE room_commands SET status='rejected', detail=? WHERE id=? AND status='pending'`).run(
+        e instanceof Error ? e.message : '操作失败',
+        cmd.id,
+      )
     }
   }
 }
@@ -577,9 +586,7 @@ export function submitRoomCommand(input: {
      VALUES(?,?,?,?,?,?,'pending','',?)`,
   ).run(input.code, input.op, input.reason, input.actor, input.request, input.version, Date.now())
   drainRoomCommands()
-  const done = db
-    .prepare('SELECT status, detail FROM room_commands WHERE request=?')
-    .get(input.request) as {
+  const done = db.prepare('SELECT status, detail FROM room_commands WHERE request=?').get(input.request) as {
     status: string
     detail: string
   }
@@ -610,6 +617,7 @@ export async function rooms(
         .map((r) => info(r, user.uid))
         .filter(
           (t) =>
+            t.mode !== 'cpu' &&
             (t.mine || !t.private) &&
             [t.code, t.name, ...t.seats.map((s) => s.name)].some((v) => v.toLowerCase().includes(query)),
         ),
@@ -638,9 +646,7 @@ export async function rooms(
   if (req.method === 'GET' && pathname.startsWith('/api/matches/')) {
     const id = pathname.split('/').at(-1)!
     const row = db
-      .prepare(
-        'SELECT m.a FROM matches m JOIN archives x ON x.id=m.id WHERE m.id=? AND (m.a=? OR m.b=?)',
-      )
+      .prepare('SELECT m.a FROM matches m JOIN archives x ON x.id=m.id WHERE m.id=? AND (m.a=? OR m.b=?)')
       .get(id, user.uid, user.uid)
     if (!row) return json(404, { error: '找不到对局' })
     const { initial, actions } = history(id)

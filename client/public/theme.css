@@ -348,3 +348,25 @@ body:has(.loginScreen){padding:0;display:block}
 @keyframes shade-in{from{opacity:0}to{opacity:1}}
 @keyframes result-title{0%{opacity:0;scale:.68}69%{opacity:1;scale:1.09}100%{scale:1}}
 @media(prefers-reduced-motion:reduce){#arena .outcome,#arena .outcome *{animation:none}}
+
+#arena .unfinished{filter:grayscale(1);opacity:.62}
+.bar{grid-template-columns:44px minmax(0,30%) minmax(0,1fr) auto auto auto}
+@media(max-width:900px){.bar{grid-template-columns:36px minmax(0,1fr) auto auto auto}.bar>span{display:none}}
+.startPicker{max-width:min(90vw,720px);max-height:80dvh;border:2px solid var(--blue);border-radius:16px}
+#arena .startPicker button{display:inline-grid;margin:4px;justify-items:center}
+#arena .startPicker [aria-pressed=true]{outline:3px solid var(--blue)}
+#board .grid{--cols:7;grid-template-columns:repeat(var(--cols),minmax(0,1fr));padding-inline:1.6%;gap:0;justify-content:center}
+#board .Rebirth .grid{--cols:8}
+#board .Partner .grid{--cols:3}
+#board :is(.Rebirth,.Partner) .grid{grid-template-columns:repeat(var(--cols),min(12%,calc(var(--row-height,100px) * .58)))}
+#arena option.unfinished{color:#777}
+#arena #board .tile{width:min(118%,calc(70cqh / (1 + var(--steps) * .12)))}
+#arena #board .tile:hover{z-index:2}
+#advanced select{width:100%;max-width:100%}
+
+.duel .power .payPicked .energyFront{display:block;opacity:.58}
+.duel .power .payPicked>.face{opacity:.65}
+
+.targetCards .face[aria-pressed=true]{outline:3px solid #ed2466;outline-offset:-3px}
+
+#board #Character:has(>.tile:nth-child(43)){overflow-y:auto}

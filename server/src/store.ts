@@ -81,7 +81,9 @@ for (const [table, column, ddl] of [
   ['users', 'rev', `ALTER TABLE users ADD COLUMN rev INTEGER NOT NULL DEFAULT 1`],
   ['users', 'banned_until', `ALTER TABLE users ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0`],
 ] as const) {
-  const columns = db.prepare('PRAGMA table_info(' + table + ')').all() as { name: string }[]
+  const columns = db.prepare('PRAGMA table_info(' + table + ')').all() as {
+    name: string
+  }[]
   if (!columns.some((c) => c.name === column)) db.exec(ddl)
 }
 
@@ -162,7 +164,13 @@ export function login(provider: string, subject: string, username: string, previ
       .get(provider, subject, username),
   )
 }
-export function registerEmail(email: string, salt: Uint8Array, digest: Uint8Array, previous: string) {
+export function registerEmail(
+  email: string,
+  salt: Uint8Array,
+  digest: Uint8Array,
+  previous: string,
+  username?: string,
+) {
   return createSession(previous, () => {
     const account = db
       .prepare(
@@ -171,7 +179,7 @@ export function registerEmail(email: string, salt: Uint8Array, digest: Uint8Arra
       )
       .get(email, '玩家')
     if (!account) return null
-    db.prepare('UPDATE users SET username=? WHERE uid=?').run('玩家' + account.uid, account.uid)
+    db.prepare('UPDATE users SET username=? WHERE uid=?').run(username ?? '玩家' + account.uid, account.uid)
     db.prepare('INSERT INTO email_credentials VALUES(?,?,?)').run(account.uid, salt, digest)
     return account
   })

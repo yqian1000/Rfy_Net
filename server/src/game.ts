@@ -1,4 +1,5 @@
 export interface Definition {
+  initial?: boolean
   id: string
   name: string
   type: string
@@ -7,6 +8,7 @@ export interface Definition {
   defense: number
 }
 export interface Piece extends Definition {
+  partnerAttack?: boolean
   key: number
   readyOnAttack?: number
   rest?: boolean
@@ -46,6 +48,7 @@ export interface Side {
   damage: number
 }
 export interface Candidate {
+  rest?: boolean
   field?: boolean
   mask?: boolean
   name?: string
@@ -56,6 +59,9 @@ export interface Candidate {
   zone?: string
 }
 export interface Action {
+  batch?: number
+  exact?: boolean
+  selection?: number[]
   kind: string
   index?: number
   card?: number | null
@@ -97,7 +103,10 @@ export interface Game {
     base: Game
     a: Action
     keys: number[]
-    answers: number[]
+    answers: (number | number[])[]
+    batch?: number
+    exact?: boolean
+    energyCost?: number
     prompts?: boolean
     fieldPrompts?: boolean
     preferPass?: boolean
@@ -121,13 +130,13 @@ const ready = (c: Piece | null) => c && !c.rest
 const slots = [0, 1, 2]
 
 // Serializable RNG state for repeatable matches, including refreshes.
-function random(g: Pick<Game,'seed'>) {
+function random(g: Pick<Game, 'seed'>) {
   g.seed = (g.seed + 0x6d2b79f5) >>> 0
   let x = Math.imul(g.seed ^ (g.seed >>> 15), g.seed | 1)
   x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
   return ((x ^ (x >>> 14)) >>> 0) / 4294967296
 }
-export function shuffle<T>(g: Pick<Game,'seed'>, cards: T[]) {
+export function shuffle<T>(g: Pick<Game, 'seed'>, cards: T[]) {
   for (let i = cards.length - 1; i > 0; i--) {
     const j = Math.floor(random(g) * (i + 1))
     ;[cards[i], cards[j]] = [cards[j], cards[i]]
@@ -171,7 +180,18 @@ export function createGame(decks: Definition[][], seed: number): Game {
     }
   })
   const va = decks.every((cards) => cards.every(supportsEffects))
-  return { players, va, ...(va ? { directChoices: true } : {}), seed, turn: 0, actor: 0, phase: 'opening', events: [], version: 0, result: null }
+  return {
+    players,
+    va,
+    ...(va ? { directChoices: true } : {}),
+    seed,
+    turn: 0,
+    actor: 0,
+    phase: 'opening',
+    events: [],
+    version: 0,
+    result: null,
+  }
 }
 function starter(c: Piece) {
   return c.type === 'Character' && c.cost <= 2
@@ -197,6 +217,8 @@ export function choices(g: Game): Action[] {
   if (g.pending)
     return g.pending.labels.map((label, index) => ({
       kind: 'answer',
+      ...(g.pending!.batch ? { batch: g.pending!.batch, exact: g.pending!.exact } : {}),
+      ...(index === 0 && g.pending!.energyCost ? { cost: g.pending!.energyCost } : {}),
       index,
       label,
       ...(/^成员 [123]$/.test(label) ? { slot: Number(label.at(-1)) - 1 } : {}),
@@ -356,13 +378,34 @@ export function concede(g: Game, seat: number, version: number) {
 }
 
 // Only indices from the current server-generated action list are accepted.
-export function act(g: Game, seat: number, version: number, index: number, emit?: Emit, payment?: number[]) {
+export function act(
+  g: Game,
+  seat: number,
+  version: number,
+  index: number,
+  emit?: Emit,
+  payment?: number[],
+  selection?: number[],
+) {
   if (g.result || seat !== g.actor || g.version !== version || !Number.isInteger(index))
     throw Error('对局状态已变更')
   const a = choices(g)[index]
   if (!a) throw Error('操作无效')
   const p = g.players[seat]
   if (payment !== undefined && a.cost === undefined) throw Error('此操作无需支付能量')
+  if (selection !== undefined) {
+    if (
+      !a.batch ||
+      !Array.isArray(selection) ||
+      selection[0] !== index ||
+      selection.length > a.batch ||
+      new Set(selection).size !== selection.length ||
+      selection.some((i) => !Number.isInteger(i) || !g.pending?.candidates?.[i]) ||
+      (g.pending!.exact && selection.length !== a.batch)
+    )
+      throw Error('无效多选')
+    a.selection = selection
+  }
   const paid = a.cost === undefined ? [] : paymentCards(p, a, payment)
   if (g.va && !['open', 'bonus'].includes(a.kind)) return resolve(g, a, paid, emit, { top, lose, shuffle })
   g.version++

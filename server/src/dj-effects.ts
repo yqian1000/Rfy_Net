@@ -155,44 +155,11 @@ function resolveDJ(ctx: Context, r: DJRule) {
   const { p, c, d, e, h, ref, move, place, draw, discard, kill, buff, enemy, own, pick, yes, pay, s } = ctx
   const group = (x: Maybe) => djGroup(x, r.group)
   const waiting = () => p.waiting.filter((x) => !djHas(x, 'waitingShield'))
-  const many = (list: Piece[], n: number, opt = false, title = '选择目标') => {
-    const result: Piece[] = []
-    while (result.length < n) {
-      const x = pick(
-        list.filter((y) => !result.includes(y)),
-        opt,
-        title,
-      )
-      if (!x) break
-      result.push(x)
-    }
-    return result
-  }
-  const removeEnemies = (n: number, board = false) => {
-    const picked: Piece[] = []
-    while (picked.length < n) {
-      const x = enemy(
-        false,
-        [...mem(d), ...(board ? [d.entry] : [])].filter((y) => y && !picked.includes(y)),
-      )
-      if (!x) break
-      picked.push(x)
-    }
-    for (const x of picked) kill(x)
-  }
+  const { many, removeEnemies } = ctx
   const payCards = (list: Piece[], n = 1, opt = true, to: 'waiting' | 'bottom' = 'waiting') => {
     if (list.length < n) return false
-    const first = ctx.pickCost(list, opt)
-    if (!first) return false
-    const cards = [
-      first,
-      ...many(
-        list.filter((x) => x !== first),
-        n - 1,
-        false,
-        '选择费用',
-      ),
-    ]
+    const cards = many(list, n, opt, '选择费用', true)
+    if (cards.length !== n) return false
     for (const x of cards) move(p, x, to, false, false)
     return true
   }

@@ -7,16 +7,20 @@ import { practice } from '../public/practice.ts'
 import { Icon } from './visuals.tsx'
 
 type Props = {
-  route: 'private' | 'join' | 'rooms' | 'room' | 'create' | 'history'
+  route: 'solo' | 'join' | 'rooms' | 'room' | 'create' | 'history'
   code?: string
   open: (code: string) => void
 }
 import type { Game } from '../public/board.ts'
-type State = { table: TableInfo; game: Game | null; seat: number; requestId?: string }
+type State = {
+  table: TableInfo
+  game: Game | null
+  seat: number
+  requestId?: string
+}
 type Stored = Deck & { id: number; errors: string[] }
 const message = (e: unknown) => (e instanceof Error ? e.message : '连接失败')
-export const roomCode = () =>
-  new URLSearchParams(location.search).get('room')?.toUpperCase() || undefined
+export const roomCode = () => new URLSearchParams(location.search).get('room')?.toUpperCase() || undefined
 function Heading({ title, back = 'rooms' }: { title: string; back?: string }) {
   return (
     <div className="heading">
@@ -121,8 +125,8 @@ function Lobby({ open }: Pick<Props, 'open'>) {
     </section>
   )
 }
-function Create({ open, locked = false }: Pick<Props, 'open'> & { locked?: boolean }) {
-  const [cpu, choose] = useState(false),
+function Create({ open, soloOnly = false }: Pick<Props, 'open'> & { soloOnly?: boolean }) {
+  const [cpu, choose] = useState(soloOnly),
     [busy, pending] = useState(false),
     [error, fail] = useState('')
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -133,7 +137,7 @@ function Create({ open, locked = false }: Pick<Props, 'open'> & { locked?: boole
       const table: TableInfo = await request('rooms', 'POST', {
         name: data.get('name'),
         mode: cpu ? 'cpu' : 'duel',
-        private: locked || data.has('private'),
+        private: cpu || data.has('private'),
       })
       open(table.code)
     } catch (e) {
@@ -143,13 +147,13 @@ function Create({ open, locked = false }: Pick<Props, 'open'> & { locked?: boole
   }
   return (
     <section className="shelf roomPage narrow">
-      <Heading title={locked ? '私密房间' : '创建房间'} back={locked ? 'competition' : 'rooms'} />
+      <Heading title={soloOnly ? '单机测试' : '创建房间'} back={soloOnly ? 'competition' : 'rooms'} />
       <form className="roomBox roomForm" onSubmit={create}>
         <label>
           房间名称
           <input name="name" required maxLength={32} defaultValue="一起对战吧" />
         </label>
-        {!locked && (
+        {!soloOnly && (
           <div className="roomModes">
             {['双人对战', '单机测试'].map((s, i) => (
               <button key={s} type="button" aria-pressed={cpu === !!i} onClick={() => choose(!!i)}>
@@ -162,8 +166,8 @@ function Create({ open, locked = false }: Pick<Props, 'open'> & { locked?: boole
           <p>仅自己可见。电脑使用相同卡组，双方独立洗牌。离开后可在大厅续局。</p>
         ) : (
           <label className="roomCheck">
-            <input name="private" type="checkbox" defaultChecked={locked} disabled={locked} />
-            仅通过房间号或链接加入
+            <input name="private" type="checkbox" />
+            私密房间 · 仅通过房间号或链接加入
           </label>
         )}
         <button className="primary" disabled={busy}>
@@ -364,9 +368,7 @@ function Table({ code }: { code: string }) {
           receive(s)
           notify('')
         })
-        channel.onMessage('failure', ({ requestId, message }) =>
-          jobs.get(requestId)?.(undefined, message),
-        )
+        channel.onMessage('failure', ({ requestId, message }) => jobs.get(requestId)?.(undefined, message))
         channel.onMessage('left', () => {
           if (live) location.replace('/')
         })
@@ -402,20 +404,29 @@ function Table({ code }: { code: string }) {
       .catch((e: unknown) => {
         if (live) fail(message(e))
       })
+    const exit = () => {
+      if (transport.current) room?.send('command', { op: 'leave', requestId: crypto.randomUUID() })
+    }
+    window.addEventListener('pagehide', exit)
     return () => {
+      window.removeEventListener('pagehide', exit)
+      exit()
       live = false
       clearTimeout(timer)
       reset()
       room?.leave()
     }
   }, [code, reload])
-  const send: Send = (m) =>
-    transport.current ? transport.current(m) : Promise.reject(Error('请重新连接'))
+  const send: Send = (m) => (transport.current ? transport.current(m) : Promise.reject(Error('请重新连接')))
   async function submit(op: 'ready' | 'cancel' | 'leave') {
     pending(true)
     fail('')
     try {
-      await send({ op, deck: selected, version: decks.find((d) => d.id === selected)?.version })
+      await send({
+        op,
+        deck: selected,
+        version: decks.find((d) => d.id === selected)?.version,
+      })
     } catch (e) {
       fail(message(e))
     } finally {
@@ -518,7 +529,12 @@ function Table({ code }: { code: string }) {
           >
             {!selected && <option value={0}>请先完成一套卡组</option>}
             {decks.map((d) => (
-              <option key={d.id} value={d.id} disabled={!!d.errors.length}>
+              <option
+                key={d.id}
+                className={d.unsupportedEffects?.length ? 'unfinished' : ''}
+                value={d.id}
+                disabled={!!d.errors.length}
+              >
                 {d.name}
                 {d.errors.length ? '（未完成）' : ''}
               </option>
@@ -551,10 +567,10 @@ function Table({ code }: { code: string }) {
         <button
           disabled={busy}
           onClick={() => {
-            if (confirm(seat ? '确认退出房间？' : '确认关闭房间？')) submit('leave')
+            if (confirm('确认退出房间？')) submit('leave')
           }}
         >
-          {seat ? '退出房间' : '关闭房间'}
+          退出房间
         </button>
       </div>
     </section>
@@ -630,7 +646,7 @@ function History() {
 }
 export function Rooms({ route, open, code }: Props) {
   if (route === 'join') return <Join open={open} />
-  if (route === 'private') return <Create open={open} locked />
+  if (route === 'solo') return <Create open={open} soloOnly />
   if (route === 'create') return <Create open={open} />
   if (route === 'history') return <History />
   if (route === 'room' && code) return <Table code={code} />

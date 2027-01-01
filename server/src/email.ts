@@ -1,3 +1,4 @@
+import { nickname } from './profile.ts'
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 
 import { BanError, credentials, loginEmail, registerEmail } from './store.ts'
@@ -36,11 +37,10 @@ export async function emailAuth(
   const input = await readCredentials(req)
   const email = typeof input?.email === 'string' ? input.email.trim().toLowerCase() : ''
   const password = input?.password
-  if (
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
-    /[\x00-\x1f\x7f]/.test(email)
-  )
+  const username = nickname(input?.username)
+  if (register && input?.username !== undefined && !username)
+    return { status: 400, error: 'invalid_username' }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) || /[\x00-\x1f\x7f]/.test(email))
     return { status: 400, error: 'invalid_email' }
   if (typeof password !== 'string' || password.length < 8 || password.length > 128 || !password.trim())
     return { status: 400, error: 'invalid_password' }
@@ -51,7 +51,7 @@ export async function emailAuth(
     const salt = account?.salt ?? randomBytes(16)
     const digest = await derive(password, salt, 64, v1)
     if (register) {
-      const session = registerEmail(email, salt, digest, previous)
+      const session = registerEmail(email, salt, digest, previous, username ?? undefined)
       return session ? { session } : { status: 409, error: 'email_taken' }
     }
     if (!account || !timingSafeEqual(account.scrypt_v1, digest))
@@ -59,7 +59,7 @@ export async function emailAuth(
     try {
       return { session: loginEmail(account.uid, previous) }
     } catch (error) {
-      if (error instanceof BanError) return { status: 403, error: 'banned', ban:error.ban }
+      if (error instanceof BanError) return { status: 403, error: 'banned', ban: error.ban }
       throw error
     }
   } finally {

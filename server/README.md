@@ -20,7 +20,7 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 
 | 方法与路径 | 输入 | 结果 |
 | --- | --- | --- |
-| GET `/api/rooms?q=关键词` | 按房名、房号、玩家名匹配 | 公开活动房和本人所在的活动房，按最近更新排序 |
+| GET `/api/rooms?q=关键词` | 按房名、房号、玩家名匹配 | 公开双人房和本人所在的私密双人房，按最近更新排序 |
 | POST `/api/rooms` | `{"name":"周末对战","mode":"duel","private":true}` | 返回房间摘要。去除两端空格后房名长 1–32。`cpu` 强制私有 |
 | POST `/api/rooms/join` | `{"code":"A1B2C3D4E5F6"}` | 返回临时凭证，使用 `new Client(apiOrigin).consumeSeatReservation(ticket)` 建立连接 |
 | GET `/api/matches` | 当前用户 | 本人最近 50 局归档摘要 |
@@ -38,8 +38,12 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 | ready | deck、version | 等待中，指定已保存的卡组 ID 和卡组版本。单机立即开局，双人需两人均在线并准备 |
 | cancel | 无 | 等待中撤销准备 |
 | act | action | 指定对局 ID、对局版本和动作下标，可附支付键。认输使用 concede |
-| leave | 对局中携带 matchId | 进行中主动离开判负，关闭房间。等待阶段只关闭房间 |
+| leave | 对局中携带 matchId | 进行中主动离开判负，关闭房间。等待阶段移除本人，最后一人退出才关闭房间 |
 | rematch / decline | matchId | 申请或同意再战 / 拒绝或撤回。仅正常结算且双方在线时可开新局，同房号、新对局 ID、沿用原卡组快照 |
+
+构筑保存字段 `starter` 是初始参赛卡的印刷号。未设置或卡片不合法会列为草稿，准备时拒绝。新建仅限 `/api/series` 中 automated 为真的系列。邮箱注册可传 username，网页要求填写，沿用资料昵称校验。
+
+对局动作的 cost 表示支付数量，payment 使用己方可用能量的实例键。出现 batch 时，selection 为按点选顺序排列的候选下标数组，index 等于首项。exact 为真时必须选满，允许跳过时单独选择跳过动作。切换页面、刷新或关闭页面时客户端发送 leave。异常断网仍按重连超时处理。
 
 示例为一条带手选支付的行动。实际下标和卡片实例键取自最新快照。
 

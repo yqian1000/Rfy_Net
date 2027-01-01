@@ -65,7 +65,11 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   }
   const a = client(),
     b = client()
-  const credentials = { email: 'first@example.test', password: 'temporary-test' }
+  const credentials = {
+    username: '测试玩家',
+    email: 'first@example.test',
+    password: 'temporary-test',
+  }
   await a('auth/register', credentials)
   await b('auth/register', { ...credentials, email: 'second@example.test' })
   await a('decks/import', { code: '!' }, 422)
@@ -76,8 +80,11 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
     canSave: true,
     errors: [],
   })
-  const deck = { name: 'VA', title: 'va', cards }
+  const deck = { name: 'VA', title: 'va', cards, starter: cards[0][0] }
   await a('decks', { ...deck, cards: [cards[0], cards[0]] }, 400)
+  const draft = await a('decks', { ...deck, starter: cards.at(-1)![0] })
+  assert.ok(draft.errors.some((msg: string) => msg.includes('初始参赛卡')))
+  assert.equal((await a('auth/me')).user.username, credentials.username)
   const saved = await a('decks', deck)
   const path = 'decks/' + saved.id
   await a(path, { ...deck, version: saved.version }, 200, 'PUT')
@@ -118,7 +125,7 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await b('rooms/join', { code }, 400)
   const player = await connect(a, origin, code)
   const { game } = await player.send('ready', { deck: saved.id, version: 2 })
-  assert.ok(game.va && game.starters.length)
+  assert.ok(game.va && !game.starters.length && game.actor === 0)
   const action = { id: game.id!, version: game.version, index: 0 }
   const next = await player.send('act', { action })
   await assert.rejects(player.send('act', { action }))
@@ -126,19 +133,18 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   const { user } = await a('auth/me')
   await stop()
   const db = new DatabaseSync(join(dir, 'test.sqlite'))
-  const legacy = JSON.parse(
-    String(db.prepare('SELECT data FROM rooms WHERE code=?').get(code)!.data),
-  ).game
+  const legacy = JSON.parse(String(db.prepare('SELECT data FROM rooms WHERE code=?').get(code)!.data)).game
   legacy.id = 'legacy-copy'
   db.exec('CREATE TABLE practice(uid INTEGER PRIMARY KEY,state TEXT NOT NULL)')
   db.prepare('INSERT INTO practice VALUES(?,?)').run(user.uid, JSON.stringify(legacy))
   db.close()
   await start()
-  const imported = (await a('rooms')).find((r: import('@rfy/contracts').TableInfo) =>
-    r.name.startsWith('旧练习'),
-  )
-  assert.equal(imported.mode, 'cpu')
-  const restored = await connect(a, origin, imported.code)
+  const migrated = new DatabaseSync(join(dir, 'test.sqlite'), {
+    readOnly: true,
+  })
+  const imported = migrated.prepare('SELECT code FROM imported_practice WHERE uid=?').get(user.uid)!
+  migrated.close()
+  const restored = await connect(a, origin, String(imported.code))
   assert.equal(restored.state.game.id, legacy.id)
   assert.equal(restored.state.game.version, legacy.version)
   await restored.room.leave()
@@ -148,6 +154,6 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   await a('auth/session', undefined, 204, 'DELETE')
   await a('decks', undefined, 401)
   await a('auth/login', credentials)
-  assert.ok((await a('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.code === code))
+  assert.ok(!(await a('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.code === code))
 })
 import { fixture } from './fixture.ts'

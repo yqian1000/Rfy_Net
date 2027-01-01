@@ -4,6 +4,7 @@ import { api } from '../public/api.ts'
 import { Arena, Showcase } from './Arena.tsx'
 import { canLeave } from '../public/arena.ts'
 const messages: Record<string, string> = {
+  invalid_username: '请输入有效的账号名',
   invalid_email: '请输入有效的邮箱地址。',
   invalid_password: '密码需为 8 至 128 个字符，不能全为空格。',
   email_taken: '该邮箱已注册，请切换到登录。',
@@ -181,6 +182,12 @@ export function Auth() {
                   </div>
                   <h1 id="heading">{register ? '创建玩家账号' : '登录对战平台'}</h1>
                   <form id="emailForm" onSubmit={login} method="post">
+                    {register && (
+                      <>
+                        <label htmlFor="username">账号名</label>
+                        <input id="username" name="username" required maxLength={16} autoComplete="nickname" placeholder="账号名（最多 16 字）" />
+                      </>
+                    )}
                     <label htmlFor="email">邮箱</label>
                     <input
                       id="email"
@@ -222,9 +229,7 @@ export function Auth() {
                       requestAnimationFrame(() =>
                         document
                           .getElementById(
-                            document.querySelector<HTMLInputElement>('#email')?.value
-                              ? 'password'
-                              : 'email',
+                            document.querySelector<HTMLInputElement>('#email')?.value ? 'password' : 'email',
                           )
                           ?.focus(),
                       )

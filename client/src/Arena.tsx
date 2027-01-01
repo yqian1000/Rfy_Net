@@ -7,7 +7,7 @@ import { Rooms, roomCode } from './Rooms.tsx'
 
 type Route =
   | 'competition'
-  | 'private'
+  | 'solo'
   | 'join'
   | 'home'
   | 'hub'
@@ -70,9 +70,7 @@ function Landing({ route }: { route: Route }) {
     <section className="landing">
       <Showcase />
       <div className="menus">
-        <div className="eyebrow">
-          RFY NET　 /　 {hub ? 'DECK BUILDER' : match ? 'MATCH' : 'PLAYER HUB'}
-        </div>
+        <div className="eyebrow">RFY NET　 /　 {hub ? 'DECK BUILDER' : match ? 'MATCH' : 'PLAYER HUB'}</div>
         <h1>{hub ? '卡组构筑' : match ? '比赛' : '主页'}</h1>
         {hub ? (
           <>
@@ -82,7 +80,7 @@ function Landing({ route }: { route: Route }) {
         ) : match ? (
           <>
             {menu('fight', '房间大厅', '搜索、创建或加入公开房间', 'rooms', true)}
-            {menu('people', '私密房间', '创建仅凭邀请加入的房间', 'private')}
+            {menu('people', '单机测试', '创建电脑对战房间', 'solo')}
             {menu('plus', '对局接入', '输入房间号或粘贴邀请链接', 'join')}
             {menu('cards', '创建房间', '双人对战或单机测试', 'create')}
           </>
@@ -132,6 +130,7 @@ function NewDeck({ series, go }: { series: Series[]; go: Go }) {
         )
       )
         return setStatus('已取消缓存导入，可重新尝试在线读取。')
+      if (!series.find((t) => t.id === source.title)?.automated) return alert('尚未完成效果')
       go('edit', { source })
     } catch (e) {
       setStatus(e instanceof Error ? e.message : '导入失败')
@@ -178,10 +177,17 @@ function NewDeck({ series, go }: { series: Series[]; go: Go }) {
               <button
                 key={t.id}
                 data-title={t.id}
+                className={t.automated ? '' : 'unfinished'}
                 onClick={() =>
-                  go('edit', {
-                    source: { title: t.id, name: (t.name + ' 卡组').slice(0, 48), cards: [] },
-                  })
+                  !t.automated
+                    ? alert('尚未完成效果')
+                    : go('edit', {
+                        source: {
+                          title: t.id,
+                          name: (t.name + ' 卡组').slice(0, 48),
+                          cards: [],
+                        },
+                      })
                 }
               >
                 <img loading="lazy" src={img(t.cover)} alt="" />
@@ -261,7 +267,7 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
     if (route === 'home' || route === 'hub' || route === 'competition') return <Landing route={route} />
     if (editor && source) return <Editor {...editor} source={source} refresh={refresh} />
     if (
-      route === 'private' ||
+      route === 'solo' ||
       route === 'join' ||
       route === 'rooms' ||
       route === 'room' ||
@@ -285,7 +291,13 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
               list.map((d, i) => {
                 const t = series.find((t) => t.id === d.title)
                 return (
-                  <article key={d.id} className={d.errors.length ? 'invalid' : ''}>
+                  <article
+                    key={d.id}
+                    className={
+                      (d.errors.length ? 'invalid ' : '') +
+                      (!t?.automated || d.unsupportedEffects?.length ? 'unfinished' : '')
+                    }
+                  >
                     <button data-edit={i} onClick={() => go('edit', { source: d })}>
                       <img loading="lazy" src={img(d.cards[0]?.[0] || t?.cover)} alt="" />
                       <span>
@@ -336,7 +348,7 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
     token = generation.current
   const account = useRef<HTMLDialogElement>(null)
   const home = ['home', 'history'].includes(page.route)
-  const match = ['competition', 'private', 'join', 'rooms', 'room', 'create'].includes(page.route)
+  const match = ['competition', 'solo', 'join', 'rooms', 'room', 'create'].includes(page.route)
   const [draft, reset] = useState(0)
   function profile() {
     clear()
@@ -408,9 +420,12 @@ export function Arena({ user, refresh, logout, busy, error, clear }: Props) {
           <h1 id="name">{user.username}</h1>
           <p id="identity">
             {
-              { email: '邮箱账号', local: '本地体验', google: 'Google', discord: 'Discord' }[
-                user.provider
-              ]
+              {
+                email: '邮箱账号',
+                local: '本地体验',
+                google: 'Google',
+                discord: 'Discord',
+              }[user.provider]
             }{' '}
             · UID {user.uid}
           </p>

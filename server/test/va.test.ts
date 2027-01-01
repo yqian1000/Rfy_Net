@@ -56,7 +56,11 @@ function finish(g: Game) {
 test('activation precedes face-down transformation and preserves prior frame', () => {
   const g = setup(),
     c = b(19),
-    frames: { kind: string; target: unknown; players: ReturnType<typeof view>['players'] }[] = []
+    frames: {
+      kind: string
+      target: unknown
+      players: ReturnType<typeof view>['players']
+    }[] = []
   g.players[0].members[0] = c
   act(
     g,
@@ -190,7 +194,9 @@ test('block stops damage but not partner attack retirement', () => {
     g.players[1].hand = [b(27)]
     choose(g, kind)
     assert.equal(g.actor, 1)
+    assert.equal(!!g.players[0].entry?.partnerAttack, kind === 'pa')
     finish(g)
+    assert.equal(g.players[0].entry?.partnerAttack, undefined)
     assert.equal(g.players[1].damage, 0)
     assert.equal(g.players[1].retire.length, kind === 'pa' ? 6 : 5)
   }
@@ -344,7 +350,11 @@ test('VA move shows an empty entry before revealing its replacement', () => {
   assert.ok(index >= 0)
   act(g, g.actor, g.version, index, (kind, target, state) => {
     const u = (state ?? g).players[p.seat]
-    frames.push({ kind, entry: u.entry?.key, moved: u.members.some((c) => c?.key === key) })
+    frames.push({
+      kind,
+      entry: u.entry?.key,
+      moved: u.members.some((c) => c?.key === key),
+    })
   })
   const i = frames.findIndex((f) => f.kind === 'reveal')
   assert.equal(frames[0].kind, 'move')
@@ -569,8 +579,14 @@ test('Q235 B059 offers recovery independently of placement and spends its use on
     const accepted = first === 'unavailable' || first === 'skip'
     assert.ok(!g.pending)
     assert.equal(g.players[1].entry!.used, accepted ? g.turn : undefined)
-    assert.equal(g.players[1].hand.some((x) => x.key === member.key), accepted)
-    assert.equal(g.players[1].waiting.some((x) => x.key === member.key), !accepted)
+    assert.equal(
+      g.players[1].hand.some((x) => x.key === member.key),
+      accepted,
+    )
+    assert.equal(
+      g.players[1].waiting.some((x) => x.key === member.key),
+      !accepted,
+    )
   }
 })
 
@@ -587,8 +603,66 @@ test('B065 offers the second removal only after the first movement succeeds', ()
       act(g, g.actor, g.version, first === 'declined' ? 1 : 0)
     }
     assert.equal(!!g.pending, first === 'moved')
-    assert.equal(g.players[1].waiting.some((c) => c.key === target.key), first === 'moved')
+    assert.equal(
+      g.players[1].waiting.some((c) => c.key === target.key),
+      first === 'moved',
+    )
     finish(g)
     assert.equal(g.players[0].members.filter(Boolean).length, first === 'moved' ? 2 : 3)
+  }
+})
+
+test('T017 excludes a Rebirth entry and resolves distinct member choices together', () => {
+  const g = setup(),
+    [p, d] = g.players
+  p.retire.length = 2
+  d.entry = b(96)
+  d.members[1]!.rest = true
+  const keys = d.members.slice(0, 2).map((x) => x!.key)
+  p.deck.push(card(entities.find((x) => x.entityNumber === 'KGND/001T-017')))
+  choose(g, 'move')
+  choose(g, 'answer')
+  const actions = choices(g)
+  assert.equal(actions.length, 2)
+  assert.ok(actions.every((a) => a.batch === 2 && a.candidate?.type === 'Character'))
+  assert.equal(actions[1].candidate?.rest, true)
+  const clone = JSON.parse(JSON.stringify(g))
+  for (const invalid of [[0], [0, 0], [0, 2]])
+    assert.throws(() => act(g, 0, g.version, 0, undefined, undefined, invalid))
+  for (const game of [g, clone]) {
+    act(game, 0, game.version, 1, undefined, undefined, [1, 0])
+    assert.ok(keys.every((k) => game.players[1].waiting.some((x: Piece) => x.key === k)))
+  }
+  assert.equal(JSON.stringify(g), JSON.stringify(clone))
+})
+test('B043 effect energy uses the specified ready keys once across restore', () => {
+  const g = setup()
+  g.phase = 'attack'
+  g.players[0].members[0] = b(43)
+  choose(g, 'attack')
+  if (choices(g)[0].ability) choose(g, 'answer')
+  assert.equal(choices(g)[0].cost, 3)
+  const keys = g.players[0].energy.slice(-3).map((x) => x.key)
+  assert.throws(() => act(g, 0, g.version, 0, undefined, [keys[0], keys[0], keys[2]]))
+  act(g, 0, g.version, 0, undefined, keys)
+  const restored: Game = JSON.parse(JSON.stringify(g))
+  finish(restored)
+  assert.deepEqual(
+    restored.players[0].energy.filter((x) => x.rest && keys.includes(x.key)).map((x) => x.key),
+    keys,
+  )
+})
+test('B002 without level or Re combo never appears alongside the attack trigger', () => {
+  for (const missing of ['level', 'combo']) {
+    const g = setup(),
+      p = g.players[0]
+    g.phase = 'attack'
+    p.members[0] = b(2)
+    p.entry = b(81)
+    if (missing === 'level') p.retire = []
+    else p.rebirth = []
+    choose(g, 'attack')
+    assert.notEqual(g.pending?.title, '选择先结算的能力')
+    assert.notEqual(g.pending?.ability?.id, p.members[0].id)
   }
 })

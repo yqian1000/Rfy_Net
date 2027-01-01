@@ -27,7 +27,12 @@ const root = new URL('../data/', import.meta.url)
 const {
   titles,
 }: {
-  titles: { titleid: string; seriesName: string; seriesIds: string[]; extraCardsNumber: string[] }[]
+  titles: {
+    titleid: string
+    seriesName: string
+    seriesIds: string[]
+    extraCardsNumber: string[]
+  }[]
 } = JSON.parse(readFileSync(new URL('../rules/title-series-card-map.json', import.meta.url), 'utf8'))
 const catalog: import('./types.ts').Catalog = new Map()
 const pools = new Map<string, Map<string, import('./types.ts').PoolCard>>()
@@ -76,6 +81,7 @@ const series: import('@rfy/contracts').Series[] = titles.map(
     )
     return {
       id,
+      automated: ['va', 'dj'].includes(id),
       name,
       rules: limits(id),
       count: pool.size,
@@ -84,6 +90,13 @@ const series: import('@rfy/contracts').Series[] = titles.map(
   },
 )
 
+series.sort((a, b) => Number(b.automated) - Number(a.automated))
+function validStarter(title: string, cards: import('@rfy/contracts').Entry[], id: unknown) {
+  if (typeof id !== 'string' || !cards.some(([n]) => n === id)) return false
+  const card = pools.get(title)?.get(id)
+  return card?.type === 'Character' && card.cost != null && card.cost <= 2
+}
+const starterError = '请选择卡组中的 2 费及以下成员作为初始参赛卡'
 db.exec(`CREATE TABLE IF NOT EXISTS decks(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid INTEGER NOT NULL REFERENCES users(uid) ON DELETE CASCADE,
@@ -97,6 +110,13 @@ CREATE TRIGGER IF NOT EXISTS deck_removed AFTER DELETE ON decks BEGIN
  UPDATE users SET deck_count=deck_count-1 WHERE uid=OLD.uid; END;`)
 if (!(db.prepare('PRAGMA table_info(decks)').all() as { name: string }[]).some((c) => c.name === 'disabled'))
   db.exec('ALTER TABLE decks ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0')
+if (
+  !db
+    .prepare('PRAGMA table_info(decks)')
+    .all()
+    .some((c) => c.name === 'starter')
+)
+  db.exec('ALTER TABLE decks ADD COLUMN starter TEXT')
 db.exec(`CREATE TABLE IF NOT EXISTS deck_matches(
   deck_id INTEGER NOT NULL, version INTEGER NOT NULL, match_id TEXT NOT NULL, uid INTEGER NOT NULL,
   PRIMARY KEY(deck_id, match_id)
@@ -156,14 +176,16 @@ export async function decks(
       return pool
         ? json(
             200,
-            [...pool.values()].sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type)),
+            [...pool.values()]
+              .map((c) => ({ ...c, workId: catalog.get(c.id)?.row.workId }))
+              .sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type)),
           )
         : json(404, { error: '系列不存在' })
     }
     if (path === '/api/decks') {
       const list = db
         .prepare(
-          'SELECT id,title,name,cards,version FROM decks WHERE uid=? ORDER BY updated DESC,id DESC',
+          'SELECT id,title,name,cards,starter,version FROM decks WHERE uid=? ORDER BY updated DESC,id DESC',
         )
         .all(uid)
       return json(
@@ -177,6 +199,7 @@ export async function decks(
               const card = catalog.get(id)?.card
               return !card || !supportsEffects(card)
             })
+          if (!validStarter(String(d.title), cards, d.starter)) errors.push(starterError)
           return { ...d, cards, errors, unsupportedEffects }
         }),
       )
@@ -196,18 +219,22 @@ export async function decks(
       return json(400, { error: '请检查卡组名称、所属系列与卡片数量' })
     const check = inspectDeck(pools.get(body.title)!, body.cards, limits(body.title))
     if (!check.canSave) return json(400, { error: check.errors.join('；') })
+    if (!id && !series.find((t) => t.id === body.title)?.automated)
+      return json(400, { error: '尚未完成效果' })
+    const starter = validStarter(body.title, body.cards, body.starter) ? body.starter : null
+    if (!starter) check.errors.push(starterError)
     const cards = JSON.stringify(body.cards)
     if (id && !Number.isSafeInteger(body.version)) return json(400, { error: '版本无效' })
     const result = id
       ? db
           .prepare(
-            `UPDATE decks SET name=?,cards=?,version=version+1,updated=unixepoch()
+            `UPDATE decks SET name=?,cards=?,starter=?,version=version+1,updated=unixepoch()
       WHERE uid=? AND id=? AND title=? AND version=? RETURNING id,version`,
           )
-          .get(name, cards, uid, id, body.title, body.version)
+          .get(name, cards, starter, uid, id, body.title, body.version)
       : db
-          .prepare('INSERT INTO decks(uid,title,name,cards) VALUES (?,?,?,?) RETURNING id,version')
-          .get(uid, body.title, name, cards)
+          .prepare('INSERT INTO decks(uid,title,name,cards,starter) VALUES (?,?,?,?,?) RETURNING id,version')
+          .get(uid, body.title, name, cards, starter)
     return result
       ? json(200, { ...result, errors: check.errors })
       : json(409, { error: '卡组已变更，请重新打开列表' })
@@ -219,8 +246,16 @@ export { read as readBody }
 
 export function practiceDeck(uid: number, id: number, version?: number) {
   if (!Number.isSafeInteger(id) || id <= 0) throw Error('请选择卡组')
-  const row = db.prepare('SELECT title,cards,version,disabled FROM decks WHERE id=? AND uid=?').get(id, uid) as
-    | { title: string; cards: string; version: number; disabled: number }
+  const row = db
+    .prepare('SELECT title,cards,starter,version,disabled FROM decks WHERE id=? AND uid=?')
+    .get(id, uid) as
+    | {
+        title: string
+        starter: string | null
+        cards: string
+        version: number
+        disabled: number
+      }
     | undefined
   if (!row) throw Error('卡组不存在')
   if (row.disabled) throw Error('卡组已停用')
@@ -231,12 +266,18 @@ export function practiceDeck(uid: number, id: number, version?: number) {
   if (!pool) throw Error('系列不存在')
   const { errors } = inspectDeck(pool, cards, limits(title))
   if (errors.length) throw Error(errors.join('；'))
-  return cards.flatMap(([number, count]) => Array(count).fill(pool.get(number)!))
+  if (!validStarter(title, cards, row.starter)) throw Error(starterError)
+  return cards.flatMap(([number, count]) =>
+    Array(count).fill({
+      ...pool.get(number)!,
+      initial: number === row.starter,
+    }),
+  )
 }
 
 export function inspectSaved(id: number) {
   const row = db
-    .prepare('SELECT id,uid,title,name,cards,version,disabled,updated FROM decks WHERE id=?')
+    .prepare('SELECT id,uid,title,name,cards,starter,version,disabled,updated FROM decks WHERE id=?')
     .get(id) as
     | {
         id: number
@@ -244,6 +285,7 @@ export function inspectSaved(id: number) {
         title: string
         name: string
         cards: string
+        starter: string | null
         version: number
         disabled: number
         updated: number
@@ -253,9 +295,9 @@ export function inspectSaved(id: number) {
   const cards = JSON.parse(row.cards) as import('@rfy/contracts').Entry[]
   const pool = pools.get(row.title)
   const errors = pool ? inspectDeck(pool, cards, limits(row.title)).errors : ['系列不存在']
+  if (!validStarter(row.title, cards, row.starter)) errors.push(starterError)
   const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(row.uid) as
-    | { username: string }
-    | undefined
+    { username: string } | undefined
   const references = db
     .prepare('SELECT match_id AS matchId, version FROM deck_matches WHERE deck_id=? ORDER BY match_id')
     .all(id) as { matchId: string; version: number }[]

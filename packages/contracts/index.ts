@@ -24,12 +24,13 @@ export interface Player {
   expires: number
 }
 export interface Session {
-  ban?: {until:number;reason:string}
+  ban?: { until: number; reason: string }
   user: Player | null
   providers: Partial<Record<Player['provider'], boolean>>
   expired: boolean
 }
 export interface Deck {
+  starter?: string
   unsupportedEffects?: string[]
   id?: number
   version?: number
@@ -40,6 +41,7 @@ export interface Deck {
   cachedAt?: number
 }
 export interface Series {
+  automated?: boolean
   id: string
   name: string
   cover?: string
@@ -55,13 +57,7 @@ export function validEntries(
   for (const entry of cards) {
     if (!Array.isArray(entry) || entry.length !== 2) return false
     const [id, n] = entry
-    if (
-      typeof id !== 'string' ||
-      ids.has(id) ||
-      !Number.isSafeInteger(n) ||
-      n < 1 ||
-      n > baseline.mainDeck
-    )
+    if (typeof id !== 'string' || ids.has(id) || !Number.isSafeInteger(n) || n < 1 || n > baseline.mainDeck)
       return false
     ids.add(id)
   }
@@ -77,12 +73,19 @@ export interface TableInfo {
   phase: RoomPhase
   mine: boolean
   private: boolean
-  seats: { name: string; online: boolean; ready: boolean; rematch?: boolean; offlineSince?: number }[]
+  seats: {
+    name: string
+    online: boolean
+    ready: boolean
+    rematch?: boolean
+    offlineSince?: number
+  }[]
 }
 export interface RoomAction {
   id: string
   version: number
   index?: number
+  selection?: number[]
   payment?: number[]
   concede?: boolean
 }

@@ -16,6 +16,7 @@ export type Command = {
   id: string
   version: number
   index?: number
+  selection?: number[]
   payment?: number[]
   concede?: boolean
   expiry?: 'leave' | 'offline' | 'abandoned' | 'admin'
@@ -32,6 +33,15 @@ export type Step = {
 }
 export function startMatch(decks: Definition[][], seed = randomInt(2 ** 32)) {
   const g = createGame(decks, seed)
+  if (decks.every((deck) => deck.some((c) => c.initial))) {
+    for (const deck of decks) {
+      const id = deck.find((c) => c.initial)!.id
+      const index = choices(g).findIndex((a) =>
+        g.players[g.actor].deck.some((c) => c.key === a.card && c.id === id),
+      )
+      act(g, g.actor, g.version, index)
+    }
+  }
   g.id = randomUUID()
   return g
 }
@@ -47,7 +57,10 @@ function project(g: Game, seat: number, frame = false) {
       ...state.result,
       winner: state.result.winner < 0 ? -1 : relative(state.result.winner),
     },
-    players: [state.players[seat], state.players[1 - seat]].map((p, i) => ({ ...p, seat: i })),
+    players: [state.players[seat], state.players[1 - seat]].map((p, i) => ({
+      ...p,
+      seat: i,
+    })),
     events: state.events.map((e) => ({ ...e, seat: relative(e.seat) })),
   }
 }
@@ -93,8 +106,7 @@ export function snapshot(g: Game, seat: number, frames: Frame[] = []) {
   }
 }
 export function advance(input: Game, seat: number, command: Command, computer: boolean) {
-  if (!input.id || input.id !== command.id || ![0, 1].includes(seat))
-    throw Error('对局已改变，请重新进入')
+  if (!input.id || input.id !== command.id || ![0, 1].includes(seat)) throw Error('对局已改变，请重新进入')
   const g = structuredClone(input)
   const frames: Frame[][] = [[], []],
     steps: Step[] = []
@@ -131,7 +143,7 @@ export function advance(input: Game, seat: number, command: Command, computer: b
               : { winner: -1, reason: '双方离线，未计胜负' }
       g.events.push({ turn: g.turn, seat: who, text: g.result.reason })
     } else if (c.concede === true) concede(g, who, c.version)
-    else act(g, who, c.version, c.index!, emit, c.payment)
+    else act(g, who, c.version, c.index!, emit, c.payment, c.selection)
     // A restored pending VA snapshot can predate the room identity.
     g.id = input.id
     steps.push(step)

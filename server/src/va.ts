@@ -92,9 +92,12 @@ export function extras(g: Game, p: Side, book: Book = djBook): Action[] {
           x.startsWith('【起】') &&
           (zone === 'rebirth' ||
             x.includes(
-              { members: '【メンバー】', entry: '【エントリー】', waiting: '【控え室】', hand: '【手札】' }[
-                zone
-              ],
+              {
+                members: '【メンバー】',
+                entry: '【エントリー】',
+                waiting: '【控え室】',
+                hand: '【手札】',
+              }[zone],
             )),
       )
       if (!l || !valid(p, c, l) || (l.includes('ターン１') && c.used === g.turn)) continue
@@ -115,7 +118,13 @@ export function extras(g: Game, p: Side, book: Book = djBook): Action[] {
           '发动 ' +
           c.name +
           ' · ' +
-          { members: '成员', entry: '前排', waiting: '休息室', hand: '手牌', rebirth: 'Rebirth' }[zone] +
+          {
+            members: '成员',
+            entry: '前排',
+            waiting: '休息室',
+            hand: '手牌',
+            rebirth: 'Rebirth',
+          }[zone] +
           ' #' +
           c.key,
       })
@@ -135,10 +144,19 @@ export function resolve(
   const { s, P, D, a, keys, ask, queue, frame, other, log, execute } = session
 
   const recompute = (state: Game) => refresh(state, book)
+  function enqueue(item: (typeof queue)[number]) {
+    const [owner, card, key, , original = card] = item
+    const rule = definition(key),
+      djRule = djRules.get(key)
+    if (djRule && !djValid(owner, djRule)) return
+    if (lv(owner) < (rule?.level ?? 0) || !valid(owner, original, rule?.text ?? effectLine(original, key)))
+      return
+    queue.push(item)
+  }
   function trigger(event: Parameters<typeof matches>[2], p: Side, c: Piece, ref?: Piece) {
     for (const key of matches(book, c, event)) {
       if (ref && !eligibility(book, c, key)(ref, 'reference')) continue
-      queue.push([p, c, key, ref])
+      enqueue([p, c, key, ref])
     }
   }
   function dj(event: string, p: Side, c: Maybe, ref?: Piece) {
@@ -152,7 +170,7 @@ export function resolve(
         continue
       if (event === 'allyLost' && (!ref || ref === c || !djGroup(ref, r.group))) continue
       if (event === 'newEntry' && r.op === 'growthEntry' && (!ref || !(djGrowth(ref) || growth(p)))) continue
-      queue.push([p, c, r.key, ref])
+      enqueue([p, c, r.key, ref])
     }
   }
   const hasSpark = (card: Piece) =>
@@ -167,7 +185,7 @@ export function resolve(
     const keys = key ? [key] : sparkKeys(original)
     // Snapshot extra sources once per original activation. Copies start their own batch.
     const count = 1 + p.rebirth.filter((r) => matches(book, r, 'continuous').includes('extra')).length
-    for (const key of keys) for (let i = 0; i < count; i++) queue.push([p, c, key, null, original])
+    for (const key of keys) for (let i = 0; i < count; i++) enqueue([p, c, key, null, original])
   }
   const growth = (p: Side) =>
     !!binding(book, p.entry)?.growth ||
@@ -244,7 +262,13 @@ export function resolve(
       'readyOnAttack',
     ] as const)
       delete c[k]
-    if (row) Object.assign(c, { name: row.name, attack: row.attack, defense: row.defense, cost: row.cost })
+    if (row)
+      Object.assign(c, {
+        name: row.name,
+        attack: row.attack,
+        defense: row.defense,
+        cost: row.cost,
+      })
   }
   function move(
     p: Side,
@@ -265,9 +289,9 @@ export function resolve(
     if (hand && z === 'waiting') dj('discarded', p, c)
     if (old && z === 'waiting') for (const m of mem(p)) dj('allyLost', p, m, c)
     if (z === 'waiting' && effect && (old || front)) {
-      for (const m of mem(p)) if (id(m) === '24' && named(c, '観鈴')) queue.push([p, m, '24', c])
-      if (old && id(p.entry) === '59') queue.push([p, p.entry!, '59', c])
-      if (old && id(c) === '2' && source !== p) queue.push([p, c, '2b'])
+      for (const m of mem(p)) if (id(m) === '24' && named(c, '観鈴')) enqueue([p, m, '24', c])
+      if (old && id(p.entry) === '59') enqueue([p, p.entry!, '59', c])
+      if (old && id(c) === '2' && source !== p) enqueue([p, c, '2b'])
     }
     const shown = z === 'hand' && !c.mask && (old || front || p.waiting.includes(c) || revealed)
     remove(p, c)
@@ -281,9 +305,9 @@ export function resolve(
         if (hand) dj('fromHand', p, c)
         for (const m of mem(p)) dj('newEntry', p, m, c)
         if (hand) trigger('fromHand', p, c)
-        if (hand && id(c) === '13') queue.push([p, c, '13'])
-        if (hand && id(c) === '67' && named(prev, '瑚太朗', 'ポチ')) queue.push([p, c, '67', atk])
-        if (named(c, '栞')) for (const m of mem(p)) if (id(m) === '11') queue.push([p, m, '11'])
+        if (hand && id(c) === '13') enqueue([p, c, '13'])
+        if (hand && id(c) === '67' && named(prev, '瑚太朗', 'ポチ')) enqueue([p, c, '67', atk])
+        if (named(c, '栞')) for (const m of mem(p)) if (id(m) === '11') enqueue([p, m, '11'])
       }
     } else if (z === 'rebirth') {
       if (p === D && mem(P).some((m) => id(m) === '85') && p.sets) p.waiting.push(c)
@@ -291,7 +315,7 @@ export function resolve(
         p.sets = (p.sets || 0) + 1
         p.rebirth.push(c)
         dj('set', p, c)
-        if (triggers.set.includes(id(c))) queue.push([p, c, id(c)])
+        if (triggers.set.includes(id(c))) enqueue([p, c, id(c)])
       }
     } else {
       p[z].push(c)
@@ -346,7 +370,7 @@ export function resolve(
       (!front && triggers.memberFromOther.includes(id(c))) ||
       (fromHand && triggers.memberFromHand.includes(id(c)))
     )
-      queue.push([p, c, id(c)])
+      enqueue([p, c, id(c)])
     recompute(s)
     if (front) frame('move', p.seat)
     return true
@@ -383,9 +407,14 @@ export function resolve(
         move(player, x, 'waiting')
         log(player, '取消 · ' + x.name)
         trigger('cancel', player, x)
-        if (id(x) === '4') queue.push([player, x, '4'])
+        if (id(x) === '4') enqueue([player, x, '4'])
         if (cancel(player, x, true)) return false
-        frame('cancelled', { seat: p.seat, key: card.key, id: card.id, name: card.name })
+        frame('cancelled', {
+          seat: p.seat,
+          key: card.key,
+          id: card.id,
+          name: card.name,
+        })
         return true
       }
     }
@@ -446,6 +475,7 @@ export function resolve(
     )
   }
   function check() {
+    let ordering = false
     while (!s.result) {
       if (++steps > 300) throw Error('效果循环超限')
       recompute(s)
@@ -459,9 +489,13 @@ export function resolve(
           api.shuffle(s, p.deck)
         }
       if (queue.length) {
-        run(...nextTrigger(queue, P, D, ask, (c, key) => definition(key)?.text ?? effectLine(c, key)))
+        ordering ||= queue.length > 1
+        run(
+          ...nextTrigger(queue, P, D, ask, (c, key) => definition(key)?.text ?? effectLine(c, key), ordering),
+        )
         continue
       }
+      ordering = false
       const p = [P, D].find((u) => !ch(u.entry))
       if (!p) break
       if (p.entry) {
@@ -487,7 +521,7 @@ export function resolve(
     s.phase = 'attack'
     for (const owner of [P, D]) if (owner.entry) trigger('battleStart', owner, owner.entry)
     for (const x of [P.entry, ...mem(P)]) dj('battle', P, x)
-    if (id(P.entry) === '17') queue.push([P, P.entry!, '17'])
+    if (id(P.entry) === '17') enqueue([P, P.entry!, '17'])
     check()
     if (s.turn === 1) end()
   }
@@ -520,7 +554,12 @@ export function resolve(
               } else {
                 const row = db.get(x.id)!
                 delete x.mask
-                Object.assign(x, { name: row.name, cost: row.cost, attack: row.attack, defense: row.defense })
+                Object.assign(x, {
+                  name: row.name,
+                  cost: row.cost,
+                  attack: row.attack,
+                  defense: row.defense,
+                })
                 recompute(s)
                 frame('flip', x.key)
               }
@@ -580,22 +619,24 @@ export function resolve(
       delete c.djBanNext
     }
     let pa = (a.kind === 'pa' || c.next) && !t.noPA
+    if (pa) c.partnerAttack = true
     delete c.next
     delete t.noPA
     if (m) {
       if (!(id(m) === '62' && lv(P) >= 3 && s.count === 1 && mem(P).length < 3)) m.rest = true
       dj('support', P, m, c)
       trigger('support', P, m, c)
-      if (triggers.support.includes(id(m))) queue.push([P, m, id(m), c])
+      if (triggers.support.includes(id(m))) enqueue([P, m, id(m), c])
     }
     const ready = c.readyOnAttack ?? 0
     delete c.readyOnAttack
-    for (let i = 0; i < ready; i++) queue.push([P, c, 'readyMember'])
+    for (let i = 0; i < ready; i++) enqueue([P, c, 'readyMember'])
     dj('attack', P, c, m ?? undefined)
-    if (triggers.attack.includes(id(c))) queue.push([P, c, id(c), m])
+    if (triggers.attack.includes(id(c))) enqueue([P, c, id(c), m])
     check()
     if (s.djPartnerAttack) {
       pa = true
+      c.partnerAttack = true
       delete s.djPartnerAttack
     }
     let block
@@ -606,7 +647,7 @@ export function resolve(
     ) {
       block = ask(
         D,
-        c.name + ' 攻击 ' + c.attack + (pa ? ' · 伙伴攻击' : '') + '，选择阻挡',
+        c.name + ' 攻击 ' + (pa ? 'P · 伙伴攻击' : c.attack) + '，选择阻挡',
         D.hand.filter(
           (z) =>
             canBlock(D, z) ||
@@ -630,7 +671,7 @@ export function resolve(
         if (!canBlock(D, block)) t.blocks = (t.blocks || 0) + 1
         move(D, block, 'waiting')
         trigger('block', D, block, t)
-        if (id(block) === '16') queue.push([D, block, '16'])
+        if (id(block) === '16') enqueue([D, block, '16'])
         check()
       }
     }
@@ -642,9 +683,10 @@ export function resolve(
       move(D, t, 'retire')
       frame('retire')
       dj('defeat', P, c, t)
-      if (triggers.retireOpponent.includes(id(c))) queue.push([P, c, id(c)])
+      if (triggers.retireOpponent.includes(id(c))) enqueue([P, c, id(c)])
       check()
     }
+    delete c.partnerAttack
     delete c.hit
     delete s.fight
     delete s.supportKey
@@ -664,7 +706,7 @@ export function resolve(
           )
         s.phase = 'main'
         for (const m of mem(P)) dj('main', P, m)
-        for (const m of mem(P)) if (triggers.mainStart.includes(id(m))) queue.push([P, m, id(m)])
+        for (const m of mem(P)) if (triggers.mainStart.includes(id(m))) enqueue([P, m, id(m)])
         break
       case 'play':
         if (a.slot! < 0) move(P, card, 'entry')

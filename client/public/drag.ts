@@ -1,7 +1,14 @@
 // Dragging only chooses among legal actions supplied by the server.
 import type { Game, Action, Card } from './board.ts'
 type Targets = Map<Element, number>
-type Drag = { card: HTMLElement; id: number; x: number; y: number; targets: Targets; ghost?: HTMLElement }
+type Drag = {
+  card: HTMLElement
+  id: number
+  x: number
+  y: number
+  targets: Targets
+  ghost?: HTMLElement
+}
 export function bindDrag(
   table: HTMLElement,
   game: Game,
@@ -38,6 +45,12 @@ export function bindDrag(
     table.querySelector('.mine .entry .face'),
     actions.filter((a) => a.kind === 'move'),
   )
+  const front = table.querySelector('.mine .entry .face'),
+    enemy = table.querySelector('.away .entry')
+  if (front && enemy && actions.some((a) => a.kind === 'attack')) {
+    front.classList.add('draggable')
+    sources.set(front, new Map([[enemy, -1]]))
+  }
   table.querySelectorAll('.mine .member').forEach((z, i) =>
     bind(
       z.querySelector('.face'),
@@ -60,13 +73,21 @@ export function bindDrag(
     },
     { capture: true, signal: controller.signal },
   )
-  table.addEventListener('dragstart', (e) => e.preventDefault(), { signal: controller.signal })
+  table.addEventListener('dragstart', (e) => e.preventDefault(), {
+    signal: controller.signal,
+  })
   table.onpointerdown = (e) => {
     if (drag || !e.isPrimary || e.button !== 0 || table.closest('[aria-busy=true]')) return
     ignoreClick = false
     const card = (e.target as Element).closest<HTMLElement>('.draggable')
     if (!card || card.closest('[data-target]') || table.querySelector('dialog[open]')) return
-    drag = { card, id: e.pointerId, x: e.clientX, y: e.clientY, targets: sources.get(card)! }
+    drag = {
+      card,
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      targets: sources.get(card)!,
+    }
     card.setPointerCapture(e.pointerId)
   }
   function hit(e: PointerEvent) {
