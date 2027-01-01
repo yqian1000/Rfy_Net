@@ -4,6 +4,10 @@
 
 本地体验运行 `npm run demo`，端口 5291，允许 http://localhost:5290 访问。用 GET /api/auth/me 检查服务。运行 `npm test` 验证 DeckLog 导入和卡池快照。
 
+开发者后台与玩家客户端分开，登录账号也与体验玩家、邮箱账号无关。启动本服务后打开同源 `/admin/`。体验模式打开 http://localhost:5291/admin/ 或 Windows 体验的 http://localhost:5391/admin/。把 `server/admin.json.example` 复制为 `server/admin.json`，填写最高权限管理者的账号和密码；未放置该文件时，体验模式仍可用默认账号 `admin`、密码 `rfy-admin`。常规模式打开 http://localhost:5180/admin/，同样读取 `server/admin.json`。修改配置后重启服务。`server/admin.json` 含密码，不要提交到 Git。服务端启动时若后台页面缺失或源码更新，会重新构建 `admin/dist`。`RFY_ADMIN=off` 关闭页面和 `/api/admin`。
+
+最高权限管理者可在「管理者」页创建、改密、停用和删除子级管理者。子级管理者可以查看资料、封禁、解封、下线、关闭等待房和处理对局，但不能删除用户，也不能清理账号数据或执行各页的一键清空。写操作提交对象和版本，不必填写理由。房间关闭与异常终止进入 `room_commands` 队列，不直接改对战状态。完整私有回放写入 `admin_audit`。首页显示运行日志和报错，并可导入服务器日志查看。玩家页可导出玩家日志，对局页可导入对局日志。后台页面为首页、玩家、房间、对局，最高权限管理者另有管理者页。详情使用可视化面板，仍可打开 JSON；玩家账号 JSON 可改昵称和状态后应用。各页的一键操作放在对应页面。条目操作放在该行。封禁可设 1 小时、1 天、7 天、30 天或永久，到期后自动解封；封禁和下线会撤销该玩家的登录会话。清理账号数据会删除该玩家的卡组、对局记录、所在房间和登录会话。删除用户会去掉该账号本身。玩家正在房间或对局中时，封禁、解封、清理和删除会先弹出提示。后台账号保存在 `admin_accounts`，清空玩家账号不会删除后台登录。
+
 src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的规则，packages/deck-rules 校验卡组。src/store.ts 维护 storage 下的 SQLite 数据库，常规模式使用 rfy.sqlite，体验模式使用 demo.sqlite。部署时单独保管 .env 和 storage，禁止静态发布。
 
 ## 房间协议

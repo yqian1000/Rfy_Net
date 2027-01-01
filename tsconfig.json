@@ -14,6 +14,8 @@
     "server/src/*.ts",
     "packages/**/*.ts",
     "client/src/**/*",
+    "admin/src/**/*",
+    "admin/vite.config.ts",
     "tools/*.ts",
     "client/**/*.ts",
     "server/tools/*.ts",

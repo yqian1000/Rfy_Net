@@ -1,9 +1,78 @@
+import './runtime-log.ts'
 import { attachRooms, rooms } from './rooms.ts'
 import { createServer } from 'node:http'
 import { decks } from './decks.ts'
+import { admin, adminConfigUsed, adminEnabled } from './admin.ts'
 import { emailAuth } from './email.ts'
 import { current, demo, lifetime, login, logout, token } from './store.ts'
 import { authorize, callback, enabled, origin, webOrigin } from './oauth.ts'
+import { existsSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const adminRoot = fileURLToPath(new URL('../../admin/', import.meta.url))
+const adminDist = fileURLToPath(new URL('../../admin/dist/', import.meta.url))
+const adminTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+}
+function adminStale() {
+  const index = adminDist + 'index.html'
+  if (!existsSync(index)) return true
+  const built = statSync(index).mtimeMs
+  return ['index.html', 'vite.config.ts', 'src/main.tsx', 'public/admin.css'].some((file) => {
+    const path = adminRoot + file
+    return existsSync(path) && statSync(path).mtimeMs > built
+  })
+}
+function buildAdmin() {
+  if (!adminEnabled() || process.env.RFY_ADMIN_BUILD === '0' || !adminStale()) return
+  const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
+  if (!existsSync(vite)) {
+    console.error('开发者后台未构建：缺少 Vite')
+    return
+  }
+  const built = spawnSync(process.execPath, [vite, 'build'], {
+    cwd: adminRoot,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  })
+  if (built.status !== 0) console.error('开发者后台构建失败')
+}
+async function serveAdmin(pathname: string, res: import('node:http').ServerResponse) {
+  if (!adminEnabled()) return false
+  if (pathname === '/admin') {
+    res.writeHead(302, { Location: '/admin/' })
+    res.end()
+    return true
+  }
+  if (!pathname.startsWith('/admin/')) return false
+  const rel = pathname === '/admin/' ? 'index.html' : pathname.slice('/admin/'.length)
+  if (!rel || rel.includes('..') || rel.includes('\\')) {
+    res.writeHead(404)
+    res.end()
+    return true
+  }
+  const type = adminTypes[extname(rel)]
+  if (!type) {
+    res.writeHead(404)
+    res.end()
+    return true
+  }
+  try {
+    const bytes = await readFile(adminDist + rel)
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' })
+    res.end(bytes)
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+    res.end('开发者后台尚未构建')
+  }
+  return true
+}
 
 const secure = origin.protocol === 'https:'
 const prefix = demo ? 'rfy_demo_' : secure ? '__Host-rfy_' : 'rfy_'
@@ -43,8 +112,11 @@ const server = createServer(async (req, res) => {
     if (req.headers.host !== origin.host) return json(400, { error: '请使用 ' + origin.origin })
     const { pathname, searchParams } = new URL(req.url!, origin)
     const get = req.method === 'GET'
+    if (get && (await serveAdmin(pathname, res))) return
     res.setHeader('Vary', 'Origin')
-    if (req.headers.origin === webOrigin) {
+    const fromWeb = req.headers.origin === webOrigin
+    const fromAdmin = req.headers.origin === origin.origin
+    if (fromWeb) {
       res.setHeader('Access-Control-Allow-Origin', webOrigin)
       res.setHeader('Access-Control-Allow-Credentials', 'true')
       if (req.method === 'OPTIONS') {
@@ -55,11 +127,13 @@ const server = createServer(async (req, res) => {
         return res.end()
       }
     }
-    if (!get && req.headers.origin !== webOrigin) return json(403, { error: 'origin' })
+    if (!get && !fromWeb && !fromAdmin) return json(403, { error: 'origin' })
     const cookies = Object.fromEntries(
       (req.headers.cookie || '').split(';').map((c) => c.trim().split('=')),
     )
     const session = cookies[prefix + 'session'] || ''
+    if (/^\/api\/admin(\/|$)/.test(pathname))
+      return await admin(req, new URL(req.url!, origin), cookies[prefix + 'admin'] || '', json, setCookie)
     if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname))
       return await rooms(req, new URL(req.url!, origin), session, json)
     if (/^\/api\/(series|cards|attributes|decks)(\/|$)/.test(pathname))
@@ -93,7 +167,12 @@ const server = createServer(async (req, res) => {
         req.socket.remoteAddress !== '127.0.0.1'
       )
         return json(404, { error: 'not_found' })
-      setCookie('session', login('local', 'demo', '体验玩家', session)!, lifetime)
+      try {
+        setCookie('session', login('local', 'demo', '体验玩家', session)!, lifetime)
+      } catch (error) {
+        if (error instanceof Error && error.message === '账号已封禁') return json(403, { error: 'banned' })
+        throw error
+      }
       return json(200, { location: webOrigin + '/' })
     }
     const match = pathname.match(/^\/api\/auth\/(google|discord)\/(start|callback)$/)
@@ -117,7 +196,12 @@ const server = createServer(async (req, res) => {
       const result = await callback(name, browser, searchParams)
       if (result.error) return redirect('/?error=' + result.error)
       setCookie('flow', '', 0)
-      setCookie('session', login(name, result.subject!, result.username, session)!, lifetime)
+      try {
+        setCookie('session', login(name, result.subject!, result.username, session)!, lifetime)
+      } catch (error) {
+        if (error instanceof Error && error.message === '账号已封禁') return redirect('/?error=banned')
+        throw error
+      }
       return redirect('/')
     }
     return json(405, { error: 'method' })
@@ -128,12 +212,18 @@ const server = createServer(async (req, res) => {
   }
 })
 await attachRooms(server)
+buildAdmin()
 export const listening = new Promise<void>((resolve) =>
   server.listen(
     Number(demo ? origin.port : process.env.PORT || origin.port || 5180),
     '127.0.0.1',
     () => {
       console.log('RFY Net', origin.origin, providers)
+      if (adminEnabled()) {
+        console.log('开发者后台', origin.origin + '/admin/')
+        if (adminConfigUsed()) console.log('开发者后台账号来自配置文件')
+        else if (demo && !process.env.RFY_ADMINS?.trim()) console.log('开发者后台登录 admin / rfy-admin')
+      }
       resolve()
     },
   ),

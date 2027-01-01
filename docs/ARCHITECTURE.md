@@ -22,12 +22,15 @@ RFY Net 是网页卡牌对战项目。玩家登录后可以构筑卡组、创建
 
 两种体验方式共用数据库。双人测试用不同邮箱账号和独立浏览器会话。本机体验登录共用同一账号。跨设备邀请还需要双方都能访问的网站、API 和 WebSocket。
 
-### 先理解四个目录
+开发者后台不依赖玩家客户端，也不使用体验玩家账号。只启动服务端后，打开 API 同源地址下的 `/admin/`：体验命令行是 http://localhost:5291/admin/ ，Windows 体验是 http://localhost:5391/admin/ ，常规模式是 http://localhost:5180/admin/ 。最高权限管理者的账号和密码写在 `server/admin.json`。未放置该文件时，体验模式默认账号是 `admin` / `rfy-admin`。最高权限管理者可创建子级管理者；子级管理者不能删除用户或清空数据。`RFY_ADMIN=off` 时关闭后台页面和接口。
+
+### 先理解目录
 
 | 目录 | 职责 | 先看这里 |
 | --- | --- | --- |
 | client | React 页面、请求、对战盘、动效 | [main.tsx](../client/src/main.tsx) → [Arena.tsx](../client/src/Arena.tsx) |
-| server | HTTP、身份、房间、规则、持久化 | [main.ts](../server/src/main.ts) → [rooms.ts](../server/src/rooms.ts) |
+| admin | 独立的开发者后台页面，由服务端提供 | [main.tsx](../admin/src/main.tsx) |
+| server | HTTP、身份、房间、规则、持久化、后台接口 | [main.ts](../server/src/main.ts) → [admin.ts](../server/src/admin.ts) |
 | packages | 两端共享的消息、卡组数据和构筑校验 | [contracts](../packages/contracts/index.ts) · [deck-rules](../packages/deck-rules/index.ts) |
 | tools | 跨端回归、浏览器验收、卡效统计 | [房间脚本](../tools/room-flow.ts) · [浏览器测试](../tools/ui-smoke.ts) |
 
@@ -139,8 +142,8 @@ Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket �
 | 对局记录缺失 | `matches`、`archives` | 确认已结束、本人是参赛者、终局重放校验通过。列表只返回本人最近 50 局 |
 | 时间线与动画不同 | `matches.initial` 和有序步骤 | 历史接口按步骤重建本人视角。实时 `events` 只保留最近 40 条，`frames` 服务当前播放 |
 
-旧 `practice` 表按账号迁入私人电脑房并保留原表。`imported_practice` 防止重复迁入。旧局只能从迁入时的快照开始回顾。排位、运营后台和全系列自动卡效仍属[后续计划](MIGRATION.md)。
+旧 `practice` 表按账号迁入私人电脑房并保留原表。`imported_practice` 防止重复迁入。旧局只能从迁入时的快照开始回顾。开发者后台见[服务端说明](../server/README.md)和[迁移方案第 7 节](MIGRATION.md)。排位、生产发布和全系列自动卡效仍属[后续计划](MIGRATION.md)。
 
 ### 提交前如何验证
 
-先运行 `npm run build` 和 `npm test`。房间联调使用 `npm run test:room`，完整网页流程使用 `npm run test:ui`。VA 浏览器专项使用 `node tools/va-accept.ts`。环境、数据隔离和手动场景见[回归清单](REGRESSION.md)。
+先运行 `npm run build` 和 `npm test`。房间联调使用 `npm run test:room`，完整网页流程使用 `npm run test:ui`。VA 浏览器专项使用 `node tools/va-accept.ts`。后台权限与脱敏导出使用 `node --test server/test/admin.test.ts`。环境、数据隔离和手动场景见[回归清单](REGRESSION.md)。

@@ -10,6 +10,7 @@
 | 制作卡效脚本或接入整个系列 | [卡牌效果自动化流程](features/effects/automation-workflow.md) | [脚本制作 Skill](../.agents/skills/rfy-effect-automation/SKILL.md) · [Cursor 与 Codex 调用](features/effects/effect-parsing.md#调用项目技能) |
 | 查全卡池效果或安排引擎开发 | [引擎 TODO](features/effects/engine-todo.md) · [模板与操作统计](features/effects/effect-summary.md) | [逐卡明细](features/effects/effect-map.jsonl) · `npm run effects:audit` |
 | 启动和发布 | [项目说明](../README.md) | [客户端资源](../client/README.md) · [服务端配置](../server/README.md) |
+| 打开开发者后台 | [服务端后台](../server/README.md) | 只启动服务端，访问 API 地址的 `/admin/` |
 | 改登录、页面或组卡器 | [前后端开发指南](ARCHITECTURE.md) | [构筑规则](../server/rules/deck-construction.md) · [两端一致性](../tools/deck-parity.test.ts) |
 | 改建房、邀请、断线、历史 | [房间协议](../server/README.md) | [消息类型](../packages/contracts/index.ts) · [双人流程](../tools/room-flow.ts) |
 | 改开局、战斗、对战盘 | [基础玩法验收](MVP.md) | [对局开发 Skill](skills/rfy-practice/SKILL.md) · [回归清单](REGRESSION.md) |
@@ -21,7 +22,7 @@
 
 - **现行实现**以对应源码、共享类型和回归用例为准。当前入口统一在房间里，网页保留 `practice.ts` 文件名。服务端对局编排在 `match.ts`。
 - **验收记录**描述指定范围。基础玩法文档记录无专项卡效的行为，VA 专项另查逐卡资料。自动化覆盖入口不代表每条裁定已验收。
-- **规划与历史**见[迁移方案](MIGRATION.md)和[早期路线图](../PLAN.md)。M0–M4 的实施记录在迁移方案顶部。M5 模板扩展与 M6 后台仍为规划。[旧项目检查](PROJECT-REVIEW.md)与 [V1 设计存档](archive/effects/design-v1-2026-12-30.md)只供追溯。
+- **规划与历史**见[迁移方案](MIGRATION.md)和[早期路线图](../PLAN.md)。M0–M4 与开发者后台的实施记录在迁移方案顶部。M5 模板扩展仍为规划。开发者后台已接入；生产发布和排位仍属后续。[旧项目检查](PROJECT-REVIEW.md)与 [V1 设计存档](archive/effects/design-v1-2026-12-30.md)只供追溯。
 
 ## 怎样维护知识库
 

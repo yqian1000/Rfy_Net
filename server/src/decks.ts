@@ -94,6 +94,12 @@ CREATE TRIGGER IF NOT EXISTS deck_created AFTER INSERT ON decks BEGIN
  UPDATE users SET deck_count=deck_count+1 WHERE uid=NEW.uid; END;
 CREATE TRIGGER IF NOT EXISTS deck_removed AFTER DELETE ON decks BEGIN
  UPDATE users SET deck_count=deck_count-1 WHERE uid=OLD.uid; END;`)
+if (!(db.prepare('PRAGMA table_info(decks)').all() as { name: string }[]).some((c) => c.name === 'disabled'))
+  db.exec('ALTER TABLE decks ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0')
+db.exec(`CREATE TABLE IF NOT EXISTS deck_matches(
+  deck_id INTEGER NOT NULL, version INTEGER NOT NULL, match_id TEXT NOT NULL, uid INTEGER NOT NULL,
+  PRIMARY KEY(deck_id, match_id)
+) STRICT`)
 
 async function read(req: import('node:http').IncomingMessage) {
   let size = 0
@@ -206,8 +212,11 @@ export { read as readBody }
 
 export function practiceDeck(uid: number, id: number, version?: number) {
   if (!Number.isSafeInteger(id) || id <= 0) throw Error('请选择卡组')
-  const row = db.prepare('SELECT title,cards,version FROM decks WHERE id=? AND uid=?').get(id, uid)
+  const row = db.prepare('SELECT title,cards,version,disabled FROM decks WHERE id=? AND uid=?').get(id, uid) as
+    | { title: string; cards: string; version: number; disabled: number }
+    | undefined
   if (!row) throw Error('卡组不存在')
+  if (row.disabled) throw Error('卡组已停用')
   if (version !== undefined && row.version !== version) throw Error('卡组已变更，请重新选择')
   const title = String(row.title),
     cards: import('@rfy/contracts').Entry[] = JSON.parse(String(row.cards))
@@ -216,6 +225,46 @@ export function practiceDeck(uid: number, id: number, version?: number) {
   const { errors } = inspectDeck(pool, cards, limits(title))
   if (errors.length) throw Error(errors.join('；'))
   return cards.flatMap(([number, count]) => Array(count).fill(pool.get(number)!))
+}
+
+export function inspectSaved(id: number) {
+  const row = db
+    .prepare('SELECT id,uid,title,name,cards,version,disabled,updated FROM decks WHERE id=?')
+    .get(id) as
+    | {
+        id: number
+        uid: number
+        title: string
+        name: string
+        cards: string
+        version: number
+        disabled: number
+        updated: number
+      }
+    | undefined
+  if (!row) return null
+  const cards = JSON.parse(row.cards) as import('@rfy/contracts').Entry[]
+  const pool = pools.get(row.title)
+  const errors = pool ? inspectDeck(pool, cards, limits(row.title)).errors : ['系列不存在']
+  const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(row.uid) as
+    | { username: string }
+    | undefined
+  const references = db
+    .prepare('SELECT match_id AS matchId, version FROM deck_matches WHERE deck_id=? ORDER BY match_id')
+    .all(id) as { matchId: string; version: number }[]
+  return {
+    id: row.id,
+    uid: row.uid,
+    owner: owner?.username ?? '',
+    title: row.title,
+    name: row.name,
+    cards,
+    version: row.version,
+    disabled: !!row.disabled,
+    updated: row.updated,
+    errors,
+    references,
+  }
 }
 
 export function cardDetails(id: string) {

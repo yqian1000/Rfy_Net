@@ -74,6 +74,14 @@ db.exec(`CREATE TABLE IF NOT EXISTS email_credentials (
   salt BLOB NOT NULL,
   scrypt_v1 BLOB NOT NULL
 ) STRICT`)
+for (const [table, column, ddl] of [
+  ['users', 'status', `ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`],
+  ['users', 'rev', `ALTER TABLE users ADD COLUMN rev INTEGER NOT NULL DEFAULT 1`],
+  ['users', 'banned_until', `ALTER TABLE users ADD COLUMN banned_until INTEGER NOT NULL DEFAULT 0`],
+] as const) {
+  const columns = db.prepare('PRAGMA table_info(' + table + ')').all() as { name: string }[]
+  if (!columns.some((c) => c.name === column)) db.exec(ddl)
+}
 
 export function credentials(email: string) {
   return db
@@ -102,6 +110,20 @@ export function consume(provider: string, browser: string, state: string) {
 }
 export function logout(session: string) {
   db.prepare('DELETE FROM sessions WHERE digest=?').run(hash(session))
+}
+export function revokeSessions(uid: number) {
+  db.prepare('DELETE FROM sessions WHERE uid=?').run(uid)
+}
+export function expireBans() {
+  db.prepare(
+    `UPDATE users SET status='active', banned_until=0, rev=rev+1
+     WHERE status='frozen' AND banned_until>0 AND banned_until<=unixepoch()`,
+  ).run()
+}
+export function accountOpen(uid: number) {
+  expireBans()
+  const row = db.prepare('SELECT status FROM users WHERE uid=?').get(uid) as { status: string } | undefined
+  if (row?.status === 'frozen') throw Error('账号已封禁')
 }
 export function login(provider: string, subject: string, username: string, previous: string) {
   return createSession(previous, () =>
@@ -150,6 +172,7 @@ function createSession(
       db.exec('ROLLBACK')
       return null
     }
+    accountOpen(Number(user.uid))
     logout(previous)
     db.prepare('INSERT INTO sessions VALUES (?,?,unixepoch()+?)').run(hash(session), user.uid, lifetime)
     db.exec('COMMIT')

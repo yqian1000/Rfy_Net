@@ -8,12 +8,13 @@
   "workspaces": [
     "client",
     "server",
+    "admin",
     "packages/*"
   ],
   "scripts": {
     "effects:audit": "node tools/effect-audit.ts",
     "check": "tsc --noEmit",
-    "build": "npm run check && npm run build -w client",
+    "build": "npm run check && npm run build -w client && npm run build -w admin",
     "test": "node --test client/test/*.test.ts server/test/*.test.ts tools/*.test.ts && node server/tools/catalog.ts",
     "test:room": "node tools/ui-smoke.ts --rooms",
     "test:ui": "node tools/ui-smoke.ts"

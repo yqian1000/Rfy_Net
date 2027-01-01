@@ -1,0 +1,110 @@
+:root {
+  --blue: #28aae1;
+  --link: #006c98;
+  --text: #193d54;
+  --muted: #49697b;
+  --line: #b7dfef;
+  --wash: #eaf7fc;
+  --action: #d41650;
+  --danger: #a82146;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--text);
+  background: #fbfeff;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+button, input, textarea, select { font: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 3px solid #005e86;
+  outline-offset: 2px;
+}
+.admin { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 40px 0 80px; line-height: 1.7; }
+.admin h1 { margin: 0 0 14px; color: var(--link); font-size: 28px; }
+.admin > p { margin: 0 0 22px; }
+.admin p, .hint { color: var(--muted); }
+.panel {
+  background: white;
+  border: 2px solid var(--blue);
+  border-radius: 17px;
+  padding: 28px 32px 32px;
+  margin-top: 28px;
+}
+.panel > * + * { margin-top: 28px; }
+.row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.spread { justify-content: space-between; }
+.spread input { flex: 1; }
+.end { margin-left: auto; }
+.login { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.login input, .login button { width: 100%; }
+.login .error { margin: 0; }
+button {
+  background: white;
+  border: 1.5px solid var(--blue);
+  border-radius: 999px;
+  color: var(--link);
+  padding: 8px 16px;
+  cursor: pointer;
+}
+button.primary { background: var(--action); border-color: var(--action); color: white; }
+button.danger { border-color: var(--danger); color: var(--danger); }
+.actions { margin-top: 0; }
+.admin h2 { margin: 8px 0 0; font-size: 18px; color: var(--link); }
+button:disabled { opacity: 0.5; cursor: default; }
+input, textarea {
+  border: 1px solid #8aafc0;
+  border-radius: 7px;
+  padding: 8px 10px;
+  min-width: 180px;
+}
+table { width: 100%; border-collapse: collapse; margin-top: 0; table-layout: auto; }
+th, td { text-align: left; padding: 16px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { padding-top: 10px; padding-bottom: 14px; }
+th:last-child, td:last-child { text-align: right; }
+td[colspan] { text-align: left; }
+tr.pick { cursor: pointer; }
+tr.pick:hover { background: var(--wash); }
+.table-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.table-actions button { padding: 6px 12px; }
+.kv { display: grid; grid-template-columns: 140px 1fr; gap: 0 32px; margin: 0; }
+.kv dt, .kv dd { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; text-align: right; }
+.log-list { display: flex; flex-direction: column; gap: 14px; background: var(--wash); border-radius: 12px; padding: 18px 20px; }
+.log-list p { margin: 0; }
+textarea { width: 100%; min-height: 240px; margin-top: 0; font-family: Consolas, "Courier New", monospace; }
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin: 0;
+}
+.admin .error { color: var(--danger); }
+dialog {
+  border: 2px solid var(--blue);
+  border-radius: 17px;
+  color: var(--text);
+  padding: 24px;
+  max-width: 440px;
+}
+dialog::backdrop { background: #0a334c70; }
+dialog h2 { margin: 0; color: var(--link); font-size: 20px; }
+dialog p { margin: 14px 0 0; }
+dialog .row { margin-top: 22px; justify-content: flex-end; }
+.ban-duration { display: grid; gap: 10px; margin-top: 18px; color: var(--muted); }
+.ban-duration select { width: 100%; border: 1px solid #8aafc0; border-radius: 7px; padding: 8px 10px; }
+@media (max-width: 740px) {
+  .admin { width: calc(100% - 24px); padding: 24px 0 48px; }
+  .panel { padding: 20px 16px 24px; }
+  .kv { grid-template-columns: 96px 1fr; }
+  .kv dd { text-align: left; }
+  th:last-child, td:last-child { text-align: left; }
+  .table-actions { justify-content: flex-start; }
+  input, textarea { min-width: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto; }
+}

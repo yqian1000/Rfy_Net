@@ -27,6 +27,8 @@
 
 两个批处理传入 `normal` 参数也能使用常规模式。体验模式使用 server/storage/demo.sqlite，常规模式使用 server/storage/rfy.sqlite。
 
+开发者后台独立于玩家客户端，也独立于体验玩家账号。只启动服务端后，打开 API 端口的 `/admin/`。体验命令行是 http://localhost:5291/admin/ ，Windows 体验是 http://localhost:5391/admin/ ，默认账号 `admin`、密码 `rfy-admin`。最高权限账号和密码写在 `server/admin.json`，格式见 `server/admin.json.example`。常规模式是 http://localhost:5180/admin/ 。详见[服务端说明](server/README.md)。
+
 - [客户端](client/README.md) 管理页面、卡图和公开配置。静态发布需合并 client/dist 与 client/public 中的资源，详见客户端说明。
 - [服务端](server/README.md) 管理 API、规则、卡池、数据库和密钥。下文服务端命令与路径均以 server 为起点。
 - 两端共同引用 packages/deck-rules，构筑规则只维护一份。服务端独立校验保存请求。

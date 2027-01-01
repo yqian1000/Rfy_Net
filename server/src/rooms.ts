@@ -3,13 +3,21 @@ import { WebSocketTransport } from '@colyseus/ws-transport'
 import type { Server, IncomingMessage } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Player, TableInfo, RoomMessage, RoomPhase, RoomMode } from '@rfy/contracts'
-import { current, db } from './store.ts'
+import { accountOpen, current, db } from './store.ts'
 import { practiceDeck, readBody } from './decks.ts'
 import { advance, startMatch, snapshot, type Command } from './match.ts'
 import type { Game, Definition } from './game.ts'
 import { beginMatch, record, recorded, transaction, history } from './archive.ts'
+import { noteRoom, roomLogs } from './runtime-log.ts'
 
-type Seat = { uid: number; name: string; cards?: Definition[]; offlineSince?: number }
+type Seat = {
+  uid: number
+  name: string
+  cards?: Definition[]
+  deckId?: number
+  deckVersion?: number
+  offlineSince?: number
+}
 type Table = {
   name: string
   code: string
@@ -29,6 +37,16 @@ CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY,phase TEXT NOT NULL,data 
 CREATE TABLE IF NOT EXISTS room_events(seq INTEGER PRIMARY KEY,code TEXT NOT NULL,uid INTEGER,kind TEXT NOT NULL,at INTEGER NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS room_activity ON rooms(phase,updated);
 CREATE INDEX IF NOT EXISTS room_timeline ON room_events(code,seq);
+CREATE TABLE IF NOT EXISTS room_commands(
+  id INTEGER PRIMARY KEY, code TEXT NOT NULL, op TEXT NOT NULL CHECK(op IN ('close','terminate')),
+  reason TEXT NOT NULL, actor INTEGER NOT NULL, request TEXT NOT NULL UNIQUE, version INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','done','rejected')), detail TEXT NOT NULL DEFAULT '',
+  at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS deck_matches(
+  deck_id INTEGER NOT NULL, version INTEGER NOT NULL, match_id TEXT NOT NULL, uid INTEGER NOT NULL,
+  PRIMARY KEY(deck_id, match_id)
+) STRICT;
 `)
 function read(code: string): Table {
   const row = db.prepare('SELECT data FROM rooms WHERE code=?').get(code)
@@ -109,6 +127,11 @@ function start(r: Table) {
   r.game = game
   r.phase = 'playing'
   beginMatch(game, a.uid, b?.uid ?? null, r.code)
+  for (const seat of r.seats)
+    if (seat.deckId)
+      db.prepare(
+        'INSERT OR IGNORE INTO deck_matches(deck_id,version,match_id,uid) VALUES(?,?,?,?)',
+      ).run(seat.deckId, seat.deckVersion ?? 0, game.id!, seat.uid)
 }
 function run(r: Table, seat: number, command: Command, id: string) {
   if (!r.game || command.id !== r.game.id) throw Error('对局已改变')
@@ -158,6 +181,8 @@ function handle(r: Table, user: Player, m: RoomMessage) {
     const cards = practiceDeck(user.uid, m.deck!, m.version)
     startMatch([cards, cards]) // check starter and numeric fields before locking the deck
     member.cards = cards
+    member.deckId = m.deck
+    member.deckVersion = m.version
     if (r.mode === 'cpu' || (r.seats.length === 2 && r.seats.every((s) => s.cards && !s.offlineSince)))
       start(r)
   } else throw Error('当前操作不可用')
@@ -186,9 +211,11 @@ class TableRoom extends Room {
         if (m.op === 'leave') client.send('left', {})
         publish(r, client, m.requestId, frames)
       } catch (e) {
+        const message = e instanceof Error ? e.message : '操作失败'
+        noteRoom(code, 'error', message)
         client.send('failure', {
           requestId: m?.requestId,
-          message: e instanceof Error ? e.message : '操作失败',
+          message,
         })
       }
     })
@@ -196,6 +223,7 @@ class TableRoom extends Room {
   onAuth(_client: Client, { session, code }: Ticket) {
     const user = current(session)
     if (!user || code !== this.code) throw Error('请重新登录')
+    accountOpen(user.uid)
     allowed(read(code), user)
     return user
   }
@@ -218,6 +246,7 @@ class TableRoom extends Room {
     if (!pair) return
     const [uid] = pair
     this.peers.delete(uid)
+    if (!db.prepare('SELECT 1 FROM rooms WHERE code=?').get(this.code)) return
     const r = read(this.code)
     const seat = r.seats.find((s) => s.uid === uid)
     if (!seat || r.phase === 'closed' || r.phase === 'finished') return
@@ -237,6 +266,7 @@ function active() {
     .map((row) => JSON.parse(String(row.data)) as Table)
 }
 function sweep() {
+  drainRoomCommands()
   for (const r of active()) {
     if (r.mode === 'cpu') continue
     const seat = r.seats.findIndex((s) => s.offlineSince && Date.now() - s.offlineSince >= grace)
@@ -314,6 +344,228 @@ export async function attachRooms(server: Server) {
     }
   }, 3000).unref()
 }
+export function listRooms(query: string) {
+  const q = query.trim().toLowerCase()
+  return db
+    .prepare('SELECT code, phase, data, updated FROM rooms ORDER BY updated DESC LIMIT 80')
+    .all()
+    .map((row) => {
+      const r = JSON.parse(String(row.data)) as Table
+      return {
+        code: r.code,
+        name: r.name,
+        mode: r.mode,
+        phase: r.phase,
+        private: r.private,
+        version: Number(row.updated),
+        seats: r.seats.map((s) => ({
+          uid: s.uid,
+          name: s.name,
+          ready: !!s.cards,
+          online: sockets.get(r.code)?.has(s.uid) ?? false,
+        })),
+      }
+    })
+    .filter(
+      (r) =>
+        !q ||
+        [r.code, r.name, ...r.seats.map((s) => s.name)].some((v) => v.toLowerCase().includes(q)),
+    )
+}
+export function describeRoom(code: string) {
+  const row = db.prepare('SELECT phase, data, updated FROM rooms WHERE code=?').get(code) as
+    | { phase: string; data: string; updated: number }
+    | undefined
+  if (!row) return null
+  const r = JSON.parse(row.data) as Table
+  const events = db
+    .prepare('SELECT seq, uid, kind, at FROM room_events WHERE code=? ORDER BY seq')
+    .all(code) as { seq: number; uid: number | null; kind: string; at: number }[]
+  const commands = db
+    .prepare('SELECT op, status, detail, reason, actor, at FROM room_commands WHERE code=? ORDER BY id')
+    .all(code)
+  const started = events[0]?.at ?? Number(row.updated)
+  const end = r.phase === 'waiting' || r.phase === 'playing' ? Date.now() : Number(row.updated)
+  return {
+    code: r.code,
+    name: r.name,
+    mode: r.mode,
+    private: r.private,
+    phase: r.phase,
+    version: Number(row.updated),
+    runtime: Math.max(0, end - started),
+    matchId: r.game?.id ?? null,
+    seats: r.seats.map((s) => ({
+      uid: s.uid,
+      name: s.name,
+      ready: !!s.cards,
+      online: sockets.get(r.code)?.has(s.uid) ?? false,
+      offlineSince: s.offlineSince ?? null,
+    })),
+    events,
+    commands,
+    logs: roomLogs(code),
+  }
+}
+export function closeAllRooms(actor: number) {
+  const rows = db
+    .prepare(`SELECT code, phase, updated FROM rooms WHERE phase IN ('waiting','playing')`)
+    .all() as { code: string; phase: string; updated: number }[]
+  return rows.map((row) =>
+    submitRoomCommand({
+      code: row.code,
+      op: row.phase === 'waiting' ? 'close' : 'terminate',
+      reason: '一键关停',
+      actor,
+      request: randomUUID(),
+      version: Number(row.updated),
+    }),
+  )
+}
+export function roomsForPlayer(uid: number) {
+  return db
+    .prepare('SELECT code, phase, data FROM rooms')
+    .all()
+    .flatMap((row) => {
+      const table = JSON.parse(String(row.data)) as Table
+      return table.seats.some((seat) => seat.uid === uid)
+        ? [{ code: String(row.code), phase: String(row.phase) }]
+        : []
+    })
+}
+export function playerBusy(uid: number) {
+  return roomsForPlayer(uid).find((room) => room.phase === 'waiting' || room.phase === 'playing') ?? null
+}
+function leaveRoom(code: string) {
+  const peers = sockets.get(code)
+  if (!peers) return
+  for (const { client } of peers.values()) {
+    try {
+      client.leave()
+    } catch {
+      /* 连接可能已经断开 */
+    }
+  }
+  sockets.delete(code)
+}
+export function dropRooms(codes: string[]) {
+  const logs = db.prepare('DELETE FROM room_logs WHERE code=?')
+  const commands = db.prepare('DELETE FROM room_commands WHERE code=?')
+  const events = db.prepare('DELETE FROM room_events WHERE code=?')
+  const rooms = db.prepare('DELETE FROM rooms WHERE code=?')
+  for (const code of codes) {
+    logs.run(code)
+    commands.run(code)
+    events.run(code)
+    rooms.run(code)
+    leaveRoom(code)
+  }
+}
+export function dropAllRooms() {
+  db.exec('DELETE FROM room_logs; DELETE FROM room_commands; DELETE FROM room_events; DELETE FROM rooms')
+  for (const code of [...sockets.keys()]) leaveRoom(code)
+}
+export function drainRoomCommands() {
+  const pending = db
+    .prepare(
+      `SELECT id, code, op, reason, actor, request, version FROM room_commands WHERE status='pending' ORDER BY id`,
+    )
+    .all() as {
+    id: number
+    code: string
+    op: 'close' | 'terminate'
+    reason: string
+    actor: number
+    request: string
+    version: number
+  }[]
+  for (const cmd of pending) {
+    let frames: Frames | undefined
+    let room: Table | undefined
+    try {
+      transaction(() => {
+        const row = db.prepare('SELECT data, updated FROM rooms WHERE code=?').get(cmd.code) as
+          | { data: string; updated: number }
+          | undefined
+        if (!row) throw Error('房间不存在')
+        if (Number(row.updated) !== Number(cmd.version)) throw Error('房间已变更')
+        const r = JSON.parse(row.data) as Table
+        if (cmd.op === 'close') {
+          if (r.phase !== 'waiting') throw Error('只能关闭等待中的房间')
+          r.phase = 'closed'
+          save(r, cmd.actor, 'admin-close')
+        } else {
+          if (r.phase !== 'playing' || !r.game?.id) throw Error('没有进行中的对局')
+          frames = run(
+            r,
+            0,
+            {
+              id: r.game.id,
+              version: r.game.version,
+              expiry: 'admin',
+              note: cmd.reason.slice(0, 80),
+            },
+            cmd.request,
+          )
+          save(r, cmd.actor, 'admin-terminate')
+        }
+        db.prepare(`UPDATE room_commands SET status='done', detail=? WHERE id=?`).run(
+          cmd.op === 'close' ? '已关闭' : '已终止并归档',
+          cmd.id,
+        )
+        room = r
+      })
+      if (room) publish(room, undefined, undefined, frames)
+    } catch (e) {
+      db.prepare(
+        `UPDATE room_commands SET status='rejected', detail=? WHERE id=? AND status='pending'`,
+      ).run(e instanceof Error ? e.message : '操作失败', cmd.id)
+    }
+  }
+}
+export function submitRoomCommand(input: {
+  code: string
+  op: 'close' | 'terminate'
+  reason: string
+  actor: number
+  request: string
+  version: number
+}) {
+  const existing = db
+    .prepare('SELECT status, detail, code FROM room_commands WHERE request=?')
+    .get(input.request) as { status: string; detail: string; code: string } | undefined
+  if (existing) {
+    if (existing.code !== input.code) throw Error('请求编号重复')
+    const row = db.prepare('SELECT phase, updated FROM rooms WHERE code=?').get(input.code) as
+      | { phase: string; updated: number }
+      | undefined
+    return {
+      status: existing.status,
+      detail: existing.detail,
+      phase: row?.phase ?? '',
+      version: Number(row?.updated ?? 0),
+    }
+  }
+  db.prepare(
+    `INSERT INTO room_commands(code,op,reason,actor,request,version,status,detail,at)
+     VALUES(?,?,?,?,?,?,'pending','',?)`,
+  ).run(input.code, input.op, input.reason, input.actor, input.request, input.version, Date.now())
+  drainRoomCommands()
+  const done = db.prepare('SELECT status, detail FROM room_commands WHERE request=?').get(input.request) as {
+    status: string
+    detail: string
+  }
+  const row = db.prepare('SELECT phase, updated FROM rooms WHERE code=?').get(input.code) as
+    | { phase: string; updated: number }
+    | undefined
+  return {
+    status: done.status,
+    detail: done.detail,
+    phase: row?.phase ?? '',
+    version: Number(row?.updated ?? 0),
+  }
+}
+
 export async function rooms(
   req: IncomingMessage,
   url: URL,
@@ -378,12 +630,14 @@ export async function rooms(
   const body = await readBody(req)
   try {
     if (pathname === '/api/rooms') {
+      accountOpen(user.uid)
       const name = typeof body?.name === 'string' ? body.name.trim() : ''
       if (!name || name.length > 32 || !['cpu', 'duel'].includes(body.mode))
         throw Error('请输入房间名称并选择模式')
       return json(200, create(user, name, body.mode, body.private === true))
     }
     if (pathname === '/api/rooms/join') {
+      accountOpen(user.uid)
       const code = String(body?.code ?? '').toUpperCase()
       allowed(read(code), user)
       return json(200, await matchMaker.joinOrCreate('battle', { code, session }))

@@ -56,7 +56,12 @@ export async function emailAuth(
     }
     if (!account || !timingSafeEqual(account.scrypt_v1, digest))
       return { status: 401, error: 'invalid_credentials' }
-    return { session: loginEmail(account.uid, previous) }
+    try {
+      return { session: loginEmail(account.uid, previous) }
+    } catch (error) {
+      if (error instanceof Error && error.message === '账号已封禁') return { status: 403, error: 'banned' }
+      throw error
+    }
   } finally {
     active--
   }

@@ -1,9 +1,11 @@
 .env
 .env.*
 !.env.example
+server/admin.json
 /storage/
 node_modules/
 *.log
 
 /artifacts/
 /client/dist/
+/admin/dist/

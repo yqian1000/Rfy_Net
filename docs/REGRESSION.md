@@ -8,10 +8,11 @@
 
 | 改动 | 根目录命令 | 重点 |
 | --- | --- | --- |
-| 类型与打包 | `npm run build` | 严格检查、生成网页和独立卡图索引 |
+| 类型与打包 | `npm run build` | 严格检查、生成网页、开发者后台和独立卡图索引 |
 | 逻辑与跨端 | `npm test` | 构筑一致性、账号隔离、规则、视角、旧档迁入、重启恢复与卡池快照 |
 | 基础对局与归档 | `node --test server/test/game.test.ts server/test/match.test.ts` | 固定种子、合法行动、过期操作、双座位投影与重放 |
 | 房间协议 | `node --test tools/http.test.ts` | 真实 HTTP、Colyseus、房间去重和持久化 |
+| 开发者后台 | `node --test server/test/admin.test.ts` | 配置文件登录、子级管理者越权、封禁时长、普通玩家拒绝、重复操作、关闭中的房间、导出脱敏、导出玩家日志、更新账号资料、清理和删除用户、清空账号和房间 |
 | 双人网页 | `npm run test:room` | 两账号、搜索、邀请登录、起始角色、刷新、终局和历史 |
 | 完整网页 | `npm run test:ui` | 桌面和手机的登录、组卡、单机开局及双人网页流程 |
 | VA 卡效 | `node --test server/test/effect-engine.test.ts server/test/effect-templates.test.ts server/test/va.test.ts` | [专项实现](features/effects/implementation.md)和[验收范围](features/effects/testing.md) |

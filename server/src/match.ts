@@ -18,7 +18,8 @@ export type Command = {
   index?: number
   payment?: number[]
   concede?: boolean
-  expiry?: 'offline' | 'abandoned'
+  expiry?: 'offline' | 'abandoned' | 'admin'
+  note?: string
 }
 export type Step = {
   seat: number
@@ -123,7 +124,9 @@ export function advance(input: Game, seat: number, command: Command, computer: b
       g.result =
         c.expiry === 'offline'
           ? { winner: 1 - who, reason: '断线超时' }
-          : { winner: -1, reason: '双方离线，未计胜负' }
+          : c.expiry === 'admin'
+            ? { winner: -1, reason: c.note || '管理员终止' }
+            : { winner: -1, reason: '双方离线，未计胜负' }
       g.events.push({ turn: g.turn, seat: who, text: g.result.reason })
     } else if (c.concede === true) concede(g, who, c.version)
     else act(g, who, c.version, c.index!, emit, c.payment)

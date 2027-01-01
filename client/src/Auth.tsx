@@ -8,6 +8,7 @@ const messages: Record<string, string> = {
   invalid_password: '密码需为 8 至 128 个字符，不能全为空格。',
   email_taken: '该邮箱已注册，请切换到登录。',
   invalid_credentials: '邮箱或密码错误，请重新输入。',
+  banned: '账号已封禁，请等待解封后再登录。',
   expired: '授权已过期，请重新登录。',
   cancelled: '已取消授权，可以重新选择账号。',
   unavailable: '该登录方式暂未开放。',
