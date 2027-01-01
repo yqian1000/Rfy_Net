@@ -1,3 +1,4 @@
+import { sparkStep } from './effect-templates.ts'
 import { lv, ch, re, energy, mem, board, named, distinct, spark, chOrRe } from './effect-selectors.ts'
 
 import type { Piece } from './game.ts'
@@ -62,15 +63,18 @@ const waitingBonus = ({ p }: Operations) => p.waiting.length >> 1
 const energyBonus = ({ p }: Operations) => energy(p).length
 const entry = ({ p }: Operations) => p.entry
 
-programs.register('s21 sT14 87', effects.draw())
+export const vaSparks = {
+  drawOne: ['21', 'T14'],
+  healOne: ['95', 'P2', 'P5', 'T18'],
+  selfTwo: ['10', '28', '39', '78'],
+  selfAttackThree: ['89'],
+} as const
+for (const key of Object.keys(vaSparks) as (keyof typeof vaSparks)[])
+  programs.register(vaSparks[key].map((id) => 's' + id).join(' '), sparkStep(key))
 
-programs.register('s95 sP2 sP5 sT18', effects.heal())
-
-programs.register('s10 s28 s39 s78', effects.buff(2, 2))
+programs.register('87', effects.draw())
 
 programs.register('s71', effects.buff(3, 3))
-
-programs.register('s89', effects.buff(3))
 
 programs.register('s92', ({ d, enemy, buff }) => {
   buff(enemy(false, [d.entry]), -2)

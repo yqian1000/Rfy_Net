@@ -1,3 +1,4 @@
+import { supportsEffects } from './va-catalog.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { db } from './store.ts'
 import { belongsToPool } from './pool.ts'
@@ -170,7 +171,13 @@ export async function decks(
         list.map((d) => {
           const cards = JSON.parse(String(d.cards))
           const { errors } = inspectDeck(pools.get(String(d.title))!, cards, limits(String(d.title)))
-          return { ...d, cards, errors }
+          const unsupportedEffects = (cards as import('@rfy/contracts').Entry[])
+            .map(([id]) => id)
+            .filter((id) => {
+              const card = catalog.get(id)?.card
+              return !card || !supportsEffects(card)
+            })
+          return { ...d, cards, errors, unsupportedEffects }
         }),
       )
     }

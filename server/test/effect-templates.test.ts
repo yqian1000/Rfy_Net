@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { db, id } from '../src/va-catalog.ts'
+import { vaSparks } from '../src/va-effects.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Action, Game, Piece, Side } from '../src/game.ts'
@@ -504,4 +507,86 @@ test('copied effects read the original ability restrictions and candidate traits
   refill(re('copy'))
   finish()
   assert.ok(p().members.some((x) => x?.key === target.key))
+})
+
+test('M5: every VA print and its cross-title fixture resolve the same spark exactly once', () => {
+  const examples = {
+    drawOne: 'AG/001T-028',
+    healOne: 'DJ/002B-100',
+    selfTwo: 'DJ/002B-046',
+    selfAttackThree: 'DJ/001B-047',
+  }
+  type Row = {
+    id: string
+    type: string
+    parts: { kind: string; text: string }[]
+    prints: Record<string, unknown>
+  }
+  const rows: Row[] = readFileSync(
+    new URL('../../docs/features/effects/effect-map.jsonl', import.meta.url),
+    'utf8',
+  )
+    .trim()
+    .split(/\r?\n/)
+    .filter(
+      (line) =>
+        line.includes('KGND/') || Object.values(examples).some((code) => line.includes(code)),
+    )
+    .map((line) => JSON.parse(line))
+  for (const key of Object.keys(vaSparks) as (keyof typeof vaSparks)[]) {
+    const example = rows.find((r) => r.id === examples[key])!
+    const spark = (r: Row) => r.parts.filter((p) => p.kind === '闪光').map((p) => p.text)
+    assert.equal(spark(example).length, 1)
+    const prints = vaSparks[key].flatMap((code) => {
+      const ids = [...db.keys()].filter((k) => id({ id: k }) === code)
+      assert.ok(ids.length, code)
+      return ids
+    })
+    for (const print of [...prints, example.id]) {
+      const row = rows.find((r) => Object.hasOwn(r.prints, print))!
+      assert.deepEqual(spark(row), spark(example), print)
+      const { card, book, refill, finish, p, frames } = fixture()
+      const x = card([], row.type)
+      x.id = print
+      if (print === example.id)
+        book.set(print, {
+          templates: [key],
+          printed: { attack: 2, defense: 50 },
+        })
+      refill(x)
+      finish()
+      assert.equal(frames.filter((f) => f === 'activate').length, 1, print)
+      assert.equal(p().hand.length, key === 'drawOne' ? 3 : 2, print)
+      assert.equal(p().retire.length, key === 'healOne' ? 3 : 4, print)
+      if (key === 'healOne') assert.ok(p().rebirth.some((c) => c.key === x.key))
+      else {
+        assert.equal(
+          p().entry?.plus ?? 0,
+          key === 'selfTwo' ? 2 : key === 'selfAttackThree' ? 3 : 0,
+          print,
+        )
+        assert.equal(p().entry?.def ?? 0, key === 'selfTwo' ? 2 : 0, print)
+      }
+    }
+  }
+})
+
+test('M5: cancel prevents each bonus or draw, and empty retire does not prevent setting', () => {
+  for (const key of ['drawOne', 'selfTwo', 'selfAttackThree'] as const) {
+    const { card, d, p, refill, finish } = fixture()
+    d().hand = [card([], 'Character', { cancel: 'characterSpark' })]
+    refill(card([key]))
+    finish()
+    assert.equal(d().hand.length, 0)
+    assert.equal(p().hand.length, 2)
+    assert.equal(p().entry?.plus ?? 0, 0)
+    assert.equal(p().entry?.def ?? 0, 0)
+  }
+  const { re, p, refill, finish } = fixture()
+  p().retire = []
+  const source = re('healOne')
+  refill(source)
+  finish()
+  assert.equal(p().waiting.length, 2)
+  assert.equal(p().rebirth[0]?.key, source.key)
 })

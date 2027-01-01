@@ -11,7 +11,7 @@
 | 浏览器选择和动画是否正确 | `node tools/va-browser.ts` | [场景准备](../../../tools/va-browser.ts)与[浏览器操作](../../../tools/va-steps.ts)覆盖桌面、手机竖屏和横屏 |
 | 专项组合验收 | `node tools/va-accept.ts` | [执行脚本](../../../tools/va-accept.ts)运行服务端和客户端测试、卡池检查及专项浏览器测试。跨端 HTTP 与构筑一致性另跑 `npm test` |
 
-浏览器专项会查找 Edge 或 Chrome，可通过 `VA_BROWSER` 指定可执行文件。脚本使用临时浏览器配置、占位卡图和隔离局面，部分动画使用预制帧。登录、真实卡图和房间邀请另用 `npm run test:ui` 验证。
+浏览器专项通过 Playwright 启动 Chrome（可用 CHROME_CHANNEL 指定通道），可通过 `VA_BROWSER` 指定可执行文件。脚本使用临时浏览器配置、占位卡图和隔离局面，部分动画使用预制帧。登录、真实卡图和房间邀请另用 `npm run test:ui` 验证。
 
 `node tools/va-accept.ts --plan` 只预览专项提交选择范围。`--commit` 会实际暂存并提交预设完整文件和部分共享文件差异。普通验收不用该选项。
 

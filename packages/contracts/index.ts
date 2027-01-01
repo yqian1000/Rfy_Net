@@ -30,6 +30,7 @@ export interface Session {
 export interface Deck {
   id?: number
   version?: number
+  unsupportedEffects?: string[]
   title: string
   name: string
   cards: Entry[]

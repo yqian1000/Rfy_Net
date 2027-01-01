@@ -76,6 +76,13 @@ try {
       await p.getByText('单机测试', { exact: true }).click()
       await p.click('.roomForm .primary')
       await shot('room', '[data-ready]')
+      const dj = fixture(await (await p.request.get(api + 'cards?title=dj')).json(), 'DJ/')
+      const other = await p.request.post(api + 'decks', {
+        headers: { Origin: 'http://localhost:5290' },
+        data: { name: 'M5', title: 'dj', cards: dj },
+      })
+      assert.equal(other.status(), 200)
+      const otherId = String((await other.json()).id)
       await p.click('[data-ready]')
       await shot('opening', '.picker[open]')
       await p.reload()
@@ -98,6 +105,14 @@ try {
       p.on('pageerror', (e) => errors.push(e.message))
       p.on('dialog', (d) => d.accept())
       const post = (path: string, data: object) =>
+      const select = p.locator('select').filter({ has: p.locator('option', { hasText: 'M5' }) })
+      await select.selectOption(otherId)
+      await p.getByText(/种卡暂不支持卡效/).click()
+      const note = await p.locator('details[open]').innerText()
+      for (const [id] of dj.slice(0, -1)) assert.ok(note.includes(id))
+      assert.ok(!note.includes(dj.at(-1)![0]))
+      await select.selectOption(String((await response.json()).id))
+      await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
         p.request.post(api + path, { headers: { Origin: origin }, data })
       assert.equal(
         (await post('auth/register', { email: name + '@example.test', password: 'room-test' })).status(),

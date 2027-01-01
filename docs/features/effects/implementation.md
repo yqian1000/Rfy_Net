@@ -59,3 +59,7 @@ VA B048、B056、T009 用 discardOne 检查弃置成员是否成功，B065 用 r
 [模板库](../../../server/src/effect-templates.ts) 用稳定语义键定义能力，印刷号通过只读 Book 显式绑定。extras、resolve、refresh 和 continuousKeys 默认使用空绑定表，生产准入仍仅为 VA。[独立测试](../../../server/test/effect-templates.test.ts) 传入合成绑定和印刷数值，覆盖[确认单](va-template-review.md)。禁止将统计编号当作运行时键。后续接入实卡时应将同一张审核表传给上述四个入口。
 
 readyOnAttack 记录来源实例的待触发次数。攻击时支援先横置，再消费计数并入队。即使没有合法目标也会消费；离场和回合结束清零。准备阶段限制 freeze 仅用于准备阶段，其他禁止直立文本需单独核对。
+
+## M5 共用闪光结算
+
+[四组 VA 实体与跨系列样例](va-index.md)复用 effect-templates.ts 的 sparkStep。只允许无等级、非直接选取的闪光步骤从这个入口复用。原有 VA 注册键继续负责触发和恢复。额外的 DJ、AG 绑定只存在于测试局面。

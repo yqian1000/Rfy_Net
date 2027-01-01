@@ -18,3 +18,6 @@ export const id = (c?: { id: string; mask?: unknown } | null) =>
         .replace('KGND/PR-', 'P')
         .replace(/^([TP]?)0+/, '$1') ?? '')
     : ''
+
+export const supportsEffects = (card: { id: string; type: string }) =>
+  card.type === 'Partner' || isVA(card)

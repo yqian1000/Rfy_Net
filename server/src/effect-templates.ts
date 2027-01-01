@@ -74,6 +74,10 @@ const removeRested = effects.remove<Context>(1, ({ d, enemy }) =>
   ),
 )
 const definitions = {
+  drawOne: flash('抽一张牌', effects.draw()),
+  healOne: flash('回复一点', effects.heal()),
+  selfTwo: flash('本回合自身 ATK +2 / DEF +2', effects.buff(2, 2)),
+  selfAttackThree: flash('本回合自身 ATK +3', effects.buff(3)),
   drawTwo: flash('抽两张牌', effects.draw(2)), // T15
   bounce: flash('可将一名己方成员返回手牌', ({ p, own, move }) => move(p, own(true), 'hand'), 0, true), // T18
   partners: skill('重置全部伙伴（即使没有可重置的伙伴也消耗本回合次数）', ({ p, eligible }) => {
@@ -279,6 +283,13 @@ const definitions = {
   ), // T73
 } satisfies Record<string, Definition>
 export type Template = keyof typeof definitions
+// VA keeps its own trigger checks, prompts and replay keys.
+export function sparkStep(key: Template): Step<Context> {
+  const rule: Definition = definitions[key]
+  if (rule.event !== 'spark' || !rule.step || rule.level || rule.direct)
+    throw Error('需要独立处理触发条件的模板 ' + key)
+  return rule.step
+}
 export const templatePrograms = new EffectRegistry<Context>()
 for (const [key, def] of Object.entries<Definition>(definitions))
   if (def.step) templatePrograms.register(key, def.step)

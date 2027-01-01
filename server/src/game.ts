@@ -102,7 +102,8 @@ export interface Game {
   }
 }
 export type Emit = (kind: string, target?: unknown, state?: Game) => void
-import { isVA, extras, resolve, continuousKeys } from './va.ts'
+import { supportsEffects } from './va-catalog.ts'
+import { extras, resolve, continuousKeys } from './va.ts'
 const partner = (c: Definition) => c.type === 'Partner'
 const ready = (c: Piece | null) => c && !c.rest
 const slots = [0, 1, 2]
@@ -157,7 +158,7 @@ export function createGame(decks: Definition[][], seed: number): Game {
       damage: 0,
     }
   })
-  const va = decks.every((cards) => cards.filter((c) => !partner(c)).every(isVA))
+  const va = decks.every((cards) => cards.every(supportsEffects))
   return { players, va, ...(va ? { directChoices: true } : {}), seed, turn: 0, actor: 0, phase: 'opening', events: [], version: 0, result: null }
 }
 function starter(c: Piece) {

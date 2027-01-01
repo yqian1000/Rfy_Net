@@ -372,6 +372,7 @@ function Table({ code }: { code: string }) {
                 {i === 0 ? '房主' : cpu ? '电脑' : '对手'}
                 {i === seat ? ' · 我' : ''}
               </small>
+  const unsupported = decks.find((deck) => deck.id === selected)?.unsupportedEffects ?? []
               <h2>{table.seats[i]?.name || (cpu ? '电脑玩家' : '等待加入')}</h2>
               <span>
                 {cpu && i
@@ -403,7 +404,13 @@ function Table({ code }: { code: string }) {
             ))}
           </select>
         </label>
-        <p>双方主卡均为 VA 时启用 VA 卡效。{!cpu && '双方准备后开始，掉线保留座位 90 秒。'}</p>
+        {unsupported.length > 0 && (
+          <details>
+            <summary>本卡组有 {unsupported.length} 种卡暂不支持卡效，点击查看卡号</summary>
+            <p style={{ overflowWrap: 'anywhere' }}>{unsupported.join('、')}</p>
+          </details>
+        )}
+        <p>双方主卡均为 VA 时启用卡效，否则整局关闭所有卡效。{!cpu && '双方准备后开始，掉线保留座位 90 秒。'}</p>
         {error && <p role="alert">{error}</p>}
         {selected ? (
           <button

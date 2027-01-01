@@ -1,9 +1,7 @@
 // Isolated browser regression. Only a local test match is exposed.
 import { createServer } from 'node:http'
-import { readFileSync, existsSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { chromium } from 'playwright'
 import { randomUUID } from 'node:crypto'
 import { createGame, act, view, choices } from '../server/src/game.ts'
 import type { Game, Piece } from '../server/src/game.ts'
@@ -228,40 +226,27 @@ try {
       done = (e) => (e ? j(e) : r())
     })
   } else {
-    const exe =
-      process.env.VA_BROWSER ||
-      [
-        'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-        'C:/Program Files/Google/Chrome/Application/chrome.exe',
-      ].find(existsSync)
-    if (!exe) throw Error('Set VA_BROWSER to a Chromium executable')
     for (const size of ['1280,900', '390,844', '844,390']) {
       main = await seed(fixture())
-      const browser = spawn(
-        exe,
-        [
-          '--headless',
-          '--no-first-run',
-          '--disable-background-networking',
-          '--disable-gpu',
-          '--user-data-dir=' + mkdtempSync(join(tmpdir(), 'va-check-')),
-          '--window-size=' + size,
-          url,
-        ],
-        { windowsHide: true, stdio: 'ignore' },
+      const browser = await chromium.launch(
+        process.env.VA_BROWSER
+          ? { executablePath: process.env.VA_BROWSER }
+          : { channel: process.env.CHROME_CHANNEL || 'chrome' },
       )
       let timeout
       try {
+        const [width, height] = size.split(',').map(Number)
+        const page = await browser.newPage({ viewport: { width, height } })
         await new Promise<void>((r, j) => {
           done = (e) => (e ? j(e) : r())
-          browser.once('error', j)
-          browser.once('exit', (code) => j(Error('Browser exited ' + code)))
+          page.once('crash', () => j(Error('Browser crashed ' + size)))
           timeout = setTimeout(() => j(Error('Browser timeout ' + size)), 65000)
+          void page.goto(url).catch(j)
         })
         console.log('PASS', size)
       } finally {
         clearTimeout(timeout)
-        browser.kill()
+        await browser.close()
         await main!.peer.room.leave()
         main = null
       }

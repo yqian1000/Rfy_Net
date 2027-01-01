@@ -147,3 +147,7 @@ Node.js 24 直接运行 TypeScript。内置 HTTP 服务和 Colyseus WebSocket �
 ### 提交前如何验证
 
 先运行 `npm run build` 和 `npm test`。房间联调使用 `npm run test:room`，完整网页流程使用 `npm run test:ui`。VA 浏览器专项使用 `node tools/va-accept.ts`。后台权限与脱敏导出使用 `node --test server/test/admin.test.ts`。环境、数据隔离和手动场景见[回归清单](REGRESSION.md)。
+
+## M5 卡效范围
+
+GET /api/decks 在本人每副卡组上返回 unsupportedEffects（不支持的主卡印刷号数组）。准备页可展开查看，不向对方广播。列表和开局共用 va-catalog.ts 的 supportsEffects，伙伴不参与判断。任一方含未覆盖主卡时整局采用基础模式，旧档保留原 va 标志。[模板映射](features/effects/va-index.md)。

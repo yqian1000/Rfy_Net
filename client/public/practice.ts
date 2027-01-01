@@ -614,7 +614,7 @@ export async function practice(
         <button data-drawer="info">卡片详情</button><button data-drawer="log">对局记录</button>
         ${!g.result ? '<button data-concede>认输</button>' : ''}<button data-go="rooms">返回大厅</button></div>
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
-        <div class="reading">${inspect(inspected)}</div><small>房间对战 · ${g.va ? 'VA 卡片效果已启用' : '无效果'}</small></aside>
+        <div class="reading">${inspect(inspected)}</div><small>房间对战 · ${g.va ? 'VA 卡片效果已启用' : '本局全部卡效关闭（基础模式）'}</small></aside>
       <div class="tabletop">
         <div class="matBackdrop" aria-hidden="true"></div>
         <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({ length: opponent.hand as number }, () => `<div class="spread">${cardBack(1)}</div>`).join('')}</div>
