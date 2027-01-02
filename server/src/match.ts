@@ -133,7 +133,7 @@ export function advance(input: Game, seat: number, command: Command, computer: b
             ? { winner: 1 - who, reason: '断线超时' }
             : c.expiry === 'admin'
               ? { winner: -1, reason: c.note || '管理员终止' }
-              : { winner: -1, reason: '双方离线，未计胜负' }
+              : { winner: -1, doubleLoss: true, reason: '双方掉线，双败' }
       if (c.expiry === 'decision' || c.expiry === 'turn')
         g.result = { winner: 1 - who, reason: c.expiry === 'decision' ? '操作超时' : '回合超时' }
       g.events.push({ turn: g.turn, seat: who, text: g.result.reason })

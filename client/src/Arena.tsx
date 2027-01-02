@@ -99,7 +99,7 @@ function Landing({ route }: { route: Route }) {
           <>
             {menu('fight', '匹配模式', '自动匹配一位在线对手', 'rooms', true)}
             {menu('people', '单机测试', '创建电脑对战房间', 'solo')}
-            {menu('plus', '对局接入', '输入房间号或粘贴邀请链接', 'join')}
+            {menu('plus', '对局接入', '重连房间或输入房间号、邀请链接', 'join')}
             {menu('cards', '创建房间', '创建双人房，邀请好友', 'create')}
           </>
         ) : (

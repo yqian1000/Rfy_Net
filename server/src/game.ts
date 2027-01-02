@@ -121,7 +121,7 @@ export interface Game {
   actor: number
   first?: number
   events: { turn: number; seat: number; text: string }[]
-  result: { winner: number; reason: string } | null
+  result: { winner: number; reason: string; doubleLoss?: true } | null
   supportKey?: number
   fight?: number
   djPartnerAttack?: boolean

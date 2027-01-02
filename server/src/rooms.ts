@@ -318,12 +318,23 @@ class TableRoom extends Room {
     seat.offlineSince = Date.now()
     if (r.clock) r.clock.paused ??= seat.offlineSince
     if (r.phase === 'waiting') delete seat.cards
-    save(r, uid, 'disconnect')
+    transaction(() => {
+      if (bothOffline(r)) {
+        if (r.phase === 'playing') {
+          run(r, 0, { id: r.game!.id!, version: r.game!.version, expiry: 'abandoned' }, randomUUID())
+        }
+        r.phase = 'closed'
+      }
+      save(r, uid, 'disconnect')
+    })
     publish(r)
   }
   onDispose() {
     if (sockets.get(this.code) === this.peers) sockets.delete(this.code)
   }
+}
+function bothOffline(r: Table) {
+  return r.mode === 'duel' && r.seats.length === 2 && r.seats.every((s) => s.offlineSince)
 }
 function active() {
   return db
@@ -343,6 +354,9 @@ function sweep() {
       continue
     }
     if (r.mode === 'cpu' && r.phase === 'waiting') continue
+    // Keep a disconnected player's seat while their opponent is still here.
+    // A restart or an unclaimed reservation has no socket leave event.
+    if (r.mode === 'duel' && r.seats.length === 2 && !bothOffline(r)) continue
     const seat = r.seats.findIndex((s) => s.offlineSince && Date.now() - s.offlineSince >= grace)
     if (seat < 0) continue
     transaction(() => {

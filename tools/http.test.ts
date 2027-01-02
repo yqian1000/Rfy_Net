@@ -106,9 +106,9 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   assert.equal((await a('site')).rooms, 1)
   await duel(a, b, origin, deck, saved)
   // Backdate a real disconnected seat in this test's isolated SQLite file.
-  const timeoutRoom = await a('rooms', { name: '重连超时', mode: 'duel' })
-  const host = await connect(a, origin, timeoutRoom.code)
-  const guest = await connect(b, origin, timeoutRoom.code)
+  const resumeRoom = await a('rooms', { name: '断线重连', mode: 'duel' })
+  const host = await connect(a, origin, resumeRoom.code)
+  const guest = await connect(b, origin, resumeRoom.code)
   const guestDeck = (await b('decks'))[0]
   await host.send('ready', { deck: saved.id, version: 2 })
   await guest.send('ready', { deck: guestDeck.id, version: guestDeck.version })
@@ -124,16 +124,29 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
       const update = testDb.prepare(
         "UPDATE rooms SET data=json_set(data,'$.seats[1].offlineSince',?) WHERE code=? AND json_extract(data,'$.seats[1].offlineSince') IS NOT NULL",
       )
-      assert.equal(update.run(Date.now() - 91000, timeoutRoom.code).changes, 1)
+      assert.equal(update.run(Date.now() - 91000, resumeRoom.code).changes, 1)
     } finally {
       testDb.close()
     }
-    for (let i = 0; i < 50 && !host.state.game.result; i++) await delay()
-    assert.equal(host.state.table.phase, 'closed')
-    assert.deepEqual(host.state.game.result, { winner: 0, reason: '断线超时' })
-    await b('rooms/join', { code: timeoutRoom.code }, 400)
+    await new Promise((resolve) => setTimeout(resolve, 3300))
+    assert.equal(host.state.table.phase, 'playing')
+    assert.equal(host.state.table.deadline, undefined)
+    assert.ok((await b('rooms')).some((r: import('@rfy/contracts').TableInfo) => r.mine && r.code === resumeRoom.code))
+    const back = await connect(b, origin, resumeRoom.code)
+    assert.equal(back.state.game.id, report.matchId)
+    assert.equal(back.state.game.version, report.version)
+    assert.ok(back.state.table.deadline)
+    await back.room.leave()
   } finally {
     await host.room.leave()
+  }
+  await b('rooms/join', { code: resumeRoom.code }, 400)
+  const doubleLoss = { winner: -1, doubleLoss: true, reason: '双方掉线，双败' }
+  for (const player of [a, b]) {
+    const replay = await player('matches/' + report.matchId)
+    assert.deepEqual(replay.at(-1).result, doubleLoss)
+    const history = await player('matches')
+    assert.deepEqual(history.find((m: { id: string }) => m.id === report.matchId)?.result, doubleLoss)
   }
   const timed = await a('rooms', { name: '回合时限', mode: 'duel', turnSeconds: 1 })
   const timedHost = await connect(a, origin, timed.code)

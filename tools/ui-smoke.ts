@@ -325,7 +325,13 @@ try {
   await b.goto(waitingUrl)
   await b.waitForSelector('[data-ready]')
   await a.click('nav [data-go=competition]')
+  await a.click('.menus [data-go=join]')
+  await a.getByText(/重新连接 · 离房测试/).click()
+  await a.waitForSelector('[data-ready]')
+  await a.getByText('退出房间', { exact: true }).click()
   await b.waitForFunction(() => document.querySelector('.roomSeats')?.textContent?.includes('房主 · 我'))
+  await a.click('nav [data-go=competition]')
+  await b.getByText('退出房间', { exact: true }).click()
   await b.click('nav [data-go=competition]')
   await a.waitForFunction(
     async (url) =>
@@ -359,7 +365,8 @@ try {
   }
   for (const p of [a, b]) await p.click('.picker [data-action]')
   await b.waitForSelector('.duel[aria-busy=false] .turnBar')
-  // Explicit page exit now counts as leaving the room. Reconnection is covered by HTTP tests.
+  await b.reload()
+  await b.waitForSelector('.duel[aria-busy=false] .turnBar')
   await b.waitForSelector('[data-concede]')
   await b.click('[data-concede]')
   await b.click('[data-concede-confirm]')

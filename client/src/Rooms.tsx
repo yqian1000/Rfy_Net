@@ -216,15 +216,15 @@ function Board({ state, send }: { state: State; send: Send }) {
 function MatchResult({ state, send }: { state: State; send: Send }) {
   const { table, seat } = state,
     game = state.game!,
-    { winner, reason } = game.result!
+    { winner, reason, doubleLoss } = game.result!
   const [error, fail] = useState(''),
     [busy, pending] = useState(false)
   const win = winner === 0,
-    draw = winner < 0
+    draw = winner < 0 && !doubleLoss
   const me = table.seats[seat],
     other = table.seats[1 - seat]
-  const available = table.phase === 'finished' && !draw && (table.mode === 'cpu' || other?.online)
-  const detail = draw ? reason : (win ? '对手' : '我方') + (reason === '断线超时' ? '掉线超时' : reason)
+  const available = table.phase === 'finished' && winner >= 0 && (table.mode === 'cpu' || other?.online)
+  const detail = draw || doubleLoss ? reason : (win ? '对手' : '我方') + (reason === '断线超时' ? '掉线超时' : reason)
   async function vote(op: 'rematch' | 'decline') {
     pending(true)
     fail('')
@@ -391,13 +391,12 @@ function Table({ code }: { code: string }) {
       .catch((e: unknown) => {
         if (live) fail(message(e))
       })
-    const exit = () => {
-      if (transport.current) room?.send('command', { op: 'leave', requestId: crypto.randomUUID() })
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) retry((n) => n + 1)
     }
-    window.addEventListener('pagehide', exit)
+    window.addEventListener('pageshow', restore)
     return () => {
-      window.removeEventListener('pagehide', exit)
-      exit()
+      window.removeEventListener('pageshow', restore)
       live = false
       clearTimeout(timer)
       reset()
@@ -474,7 +473,7 @@ function Table({ code }: { code: string }) {
         </dialog>
         {!game.result && !cpu && table.seats.some((s) => !s.online) && (
           <div className="roomOffline" role="status">
-            对手掉线，等待重连（最多 90 秒）
+            对手掉线，计时已暂停，等待重连
           </div>
         )}
       </>
@@ -624,7 +623,7 @@ function History() {
           <article className="roomBox roomActions" key={m.id}>
             <div>
               <strong>
-                {m.result?.winner === 0 ? '胜利' : m.result?.winner === 1 ? '败北' : '未计胜负'} ·{' '}
+                {m.result?.winner === 0 ? '胜利' : m.result?.winner === 1 || m.result?.doubleLoss ? '败北' : '未计胜负'} ·{' '}
                 {m.result?.reason}
               </strong>
               <p>
@@ -662,10 +661,29 @@ export function Rooms({ route, open, code, online }: Props) {
 }
 
 function Join({ open }: Pick<Props, 'open'>) {
+  const [rooms, setRooms] = useState<TableInfo[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    request('rooms', 'GET', undefined, controller.signal)
+      .then((tables: TableInfo[]) => setRooms(tables.filter((table) => table.mine)))
+      .catch(() => {
+        if (!controller.signal.aborted) fail('无法加载可重连房间，请输入房间号。')
+      })
+    return () => controller.abort()
+  }, [])
   const [error, fail] = useState('')
   return (
     <section className="shelf roomPage narrow">
       <Heading title="对局接入" back="competition" />
+      {rooms.length > 0 && (
+        <div className="roomBox roomForm">
+          {rooms.map((room) => (
+            <button key={room.code} onClick={() => open(room.code)}>
+              重新连接 · {room.name} · {room.code}
+            </button>
+          ))}
+        </div>
+      )}
       <form
         className="roomBox roomForm"
         onSubmit={(e) => {
