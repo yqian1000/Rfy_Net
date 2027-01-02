@@ -7,7 +7,7 @@ const groups = new Map<string, Map<string, Set<string>>>(),
   review = new Map<string, { id: string; title: string; text: string }>()
 let prints = 0
 for (const dir of readdirSync(root).sort()) {
-  if (!/^[a-z0-9α]+$/.test(dir)) continue
+  if (!/^[a-z0-9]+$/.test(dir)) continue
   for (const card of JSON.parse(
     readFileSync(new URL(dir + '/cards.json', root), 'utf8'),
   ) as import('../server/src/va-catalog.ts').Print[]) {

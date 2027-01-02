@@ -80,7 +80,7 @@ node server/tools/catalog.ts --serve
 
 在仓库根目录单次盘点使用 `node server/tools/catalog.ts`。缺少系列、记录结构错误、重复编号或与已保存清单不符时会退出并报告异常。已知数据问题记录在 [catalog.json](server/rules/catalog.json) 的 issues 中，允许继续浏览。
 
-当前仓库已跟踪 44 个系列的数据文件。首次克隆请确认 Git LFS 已拉取卡图，保留 vα 目录中的希腊字母 α 和图片文件名大小写。
+当前仓库已跟踪 44 个系列的数据文件。首次克隆请确认 Git LFS 已拉取卡图，并保留图片文件名大小写。va-liv 的系列标识和目录名为 `valiv`，印刷号以 `Va/` 开头。服务端启动时会转换旧卡组的系列标识和卡号，历史对局的卡图和详情兼容旧卡号。
 
 ## 数据约定
 
@@ -96,7 +96,7 @@ node server/tools/catalog.ts --serve
 
 当前共 22,516 条印刷记录，12,781 个实体编号，22,400 个 PNG。DJ/PR-0059 没有图片路径。AL/PR-0013、AL/PR-0013S、RS/PR-0007S 缺少三项数值。另有 1 张角色卡效果为空和 6 张伙伴有文本，需核对原卡。3,193 条前缀数组为空，不能仅据此拒绝构筑。原始字段缺少独立的特征列表，涉及特征筛选的效果需要补充数据。
 
-更新数据时先核对差异，再修改 [baseline.json](server/rules/baseline.json) 的 poolVersion，执行 `node tools/catalog.ts --snapshot` 并一起审阅清单变更。catalogHash 覆盖规则配置、两张构筑表和各系列 JSON 的解析内容。服务端只检查图片字段格式，客户端独立检查图像文件。
+更新数据时先核对差异，再修改 [baseline.json](server/rules/baseline.json) 的 poolVersion，执行 `node server/tools/catalog.ts --snapshot` 并一起审阅清单变更。catalogHash 覆盖规则配置、两张构筑表和各系列 JSON 的解析内容。服务端只检查图片字段格式，客户端独立检查图像文件。
 
 ## 规则来源与准入
 

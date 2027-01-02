@@ -10,7 +10,7 @@
 
 ## 范围与合并
 
-扫描 server/data 下 44 份 cards.json 的 22,516 条记录，精确匹配 titleIds.includes('va')。不扩展到 vα、额外 CP 卡或其他系列伙伴。BA 指另一个系列，VA 的阻挡照常开发。
+扫描 server/data 下 44 份 cards.json 的 22,516 条记录，精确匹配 titleIds.includes('va')。不扩展到 valiv、额外 CP 卡或其他系列伙伴。BA 指另一个系列，VA 的阻挡照常开发。
 
 |类型|印刷卡号|entityNumber|需执行的实体|
 |---|---:|---:|---:|

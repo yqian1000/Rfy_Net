@@ -25,7 +25,7 @@ const pending = new Map<string, Promise<Imported>>()
 const cache = new Map<string, { deck: Imported; until: number }>()
 const directory = new URL('../storage/decklog/', import.meta.url)
 const cacheFile = (code: string) => new URL('deck-' + code + '.json', directory)
-const normalize = (s: string) => s.normalize('NFKC').trim().toUpperCase()
+const normalize = (s: string) => s.normalize('NFKC').trim().replaceAll('\u03b1', 'a').toUpperCase()
 const decode = (s: string) =>
   s
     .replace(/&quot;/g, '"')

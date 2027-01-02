@@ -1,6 +1,6 @@
 {
-  "poolVersion": "local-20261229.3",
-  "catalogHash": "32f7a67c76ddcc443e5c4241f4d55840993e8d22a282cf5fe22f3165a8f064a9",
+  "poolVersion": "local-20270102.1",
+  "catalogHash": "65b49c617ccb2894a06bc25eb290371e7f06dd37817ae547def8dbfff726fe00",
   "directories": 44,
   "titles": 43,
   "prints": 22516,
@@ -278,7 +278,7 @@
       "Rebirth": 57
     },
     {
-      "dir": "vα",
+      "dir": "valiv",
       "Character": 208,
       "Partner": 34,
       "Rebirth": 20

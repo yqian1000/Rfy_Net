@@ -4125,14 +4125,14 @@
 | SG/001B-029S | マリア・カデンツァヴナ・イヴ【EMERALD†GALE】 | [Q101](card-qa.md#q101) |
 | SG/001B-030 | マリア・カデンツァヴナ・イヴ【ICEPILLAR†CLAYMORE】 | [Q137](card-qa.md#q137) |
 | SG/001B-030S | マリア・カデンツァヴナ・イヴ【ICEPILLAR†CLAYMORE】 | [Q137](card-qa.md#q137) |
-| SG/001B-034 | 月読 調【α式・弧月斬光輪】 | [Q137](card-qa.md#q137) · [Q73](card-qa.md#q73) · [Q71](card-qa.md#q71) |
-| SG/001B-034S | 月読 調【α式・弧月斬光輪】 | [Q137](card-qa.md#q137) · [Q73](card-qa.md#q73) · [Q71](card-qa.md#q71) |
+| SG/001B-034 | 月読 調【a式・弧月斬光輪】 | [Q137](card-qa.md#q137) · [Q73](card-qa.md#q73) · [Q71](card-qa.md#q71) |
+| SG/001B-034S | 月読 調【a式・弧月斬光輪】 | [Q137](card-qa.md#q137) · [Q73](card-qa.md#q73) · [Q71](card-qa.md#q71) |
 | SG/001B-035 | 月読 調【双β式・連刑断刃】 | [Q137](card-qa.md#q137) |
 | SG/001B-035S | 月読 調【双β式・連刑断刃】 | [Q137](card-qa.md#q137) |
 | SG/001B-036 | 月読 調【終Ω式・刎刎フープ】 | [Q433](card-qa.md#q433) |
 | SG/001B-036S | 月読 調【終Ω式・刎刎フープ】 | [Q433](card-qa.md#q433) |
-| SG/001B-037 | 月読 調【α式・玉兎夜行刃】 | [Q422](card-qa.md#q422) |
-| SG/001B-037S | 月読 調【α式・玉兎夜行刃】 | [Q422](card-qa.md#q422) |
+| SG/001B-037 | 月読 調【a式・玉兎夜行刃】 | [Q422](card-qa.md#q422) |
+| SG/001B-037S | 月読 調【a式・玉兎夜行刃】 | [Q422](card-qa.md#q422) |
 | SG/001B-039 | 月読 調【γ式回刃斬舞】 | [Q71](card-qa.md#q71) |
 | SG/001B-039S | 月読 調【γ式回刃斬舞】 | [Q71](card-qa.md#q71) |
 | SG/001B-041 | 暁 切歌【XD UNLIMITED】 | [Q236](card-qa.md#q236) |

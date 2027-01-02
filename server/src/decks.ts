@@ -39,7 +39,7 @@ const catalog: import('./types.ts').Catalog = new Map()
 const pools = new Map<string, Map<string, import('./types.ts').PoolCard>>()
 const types = ['Character', 'Rebirth', 'Partner']
 for (const dir of readdirSync(root)) {
-  if (!/^[a-z0-9α]+$/.test(dir)) continue
+  if (!/^[a-z0-9]+$/.test(dir)) continue
   for (const row of JSON.parse(readFileSync(new URL(dir + '/cards.json', root), 'utf8'))) {
     const { cardNumber: id, name, type, cost, attack, defense, rarity, effect, imageFile } = row
     const tags = []
@@ -112,6 +112,13 @@ if (
     .some((c) => c.name === 'starter')
 )
   db.exec('ALTER TABLE decks ADD COLUMN starter TEXT')
+db.exec(`
+  UPDATE decks
+  SET title = CASE WHEN title = 'v\u03b1' THEN 'valiv' ELSE title END,
+      cards = replace(cards, '"V\u03b1/', '"Va/'),
+      starter = replace(starter, 'V\u03b1/', 'Va/')
+  WHERE title = 'v\u03b1' OR instr(cards, '"V\u03b1/') OR instr(starter, 'V\u03b1/')
+`)
 db.exec(`CREATE TABLE IF NOT EXISTS deck_matches(
   deck_id INTEGER NOT NULL, version INTEGER NOT NULL, match_id TEXT NOT NULL, uid INTEGER NOT NULL,
   PRIMARY KEY(deck_id, match_id)
@@ -308,6 +315,7 @@ export function inspectSaved(id: number) {
 }
 
 export function cardDetails(id: string) {
+  id = id.replace(/^V\u03b1\//, 'Va/')
   const card = catalog.get(id)?.card
   if (!card) return {}
   const { effect, attributes, rarity, attack, defense, cost, tags } = card

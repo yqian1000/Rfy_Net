@@ -8,8 +8,12 @@ export const esc = (value: unknown) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   )
 const missingArt = '/back-sky-reference.png'
+export const cardImage = (id: string) => {
+  const key = id.replace(/^V\u03b1\//, 'Va/')
+  return Object.hasOwn(images, key) ? images[key] : undefined
+}
 export const art = (id: string, alt = '', lazy = true) => {
-  const src = (Object.hasOwn(images, id) && images[id]) || missingArt
+  const src = cardImage(id) || missingArt
   return `<img ${lazy ? 'loading="lazy"' : ''} src="${esc(src)}" alt="${esc(alt)}">`
 }
 
