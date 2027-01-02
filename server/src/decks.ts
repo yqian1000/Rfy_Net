@@ -310,6 +310,6 @@ export function inspectSaved(id: number) {
 export function cardDetails(id: string) {
   const card = catalog.get(id)?.card
   if (!card) return {}
-  const { effect, attributes, rarity, attack, defense, cost } = card
-  return { effect:thPrints.get(id)?.effect??effect, attributes, rarity, attack, defense, cost }
+  const { effect, attributes, rarity, attack, defense, cost, tags } = card
+  return { effect: thPrints.get(id)?.effect ?? effect, attributes, rarity, attack, defense, cost, tags }
 }

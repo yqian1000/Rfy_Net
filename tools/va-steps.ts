@@ -46,7 +46,7 @@ try {
       {
         request,
         active: () => token === generation,
-        art: () => '<span>VA</span>',
+        art: (id) => (id === 'test-rebirth' ? '<img alt="Rebirth">' : '<span>VA</span>'),
         esc: String,
         tip: (message: string) => report(message),
       },
@@ -202,6 +202,50 @@ try {
           throw Error('Missing animation overlap, orientation or order: ' + turnTest)
       }
       const [pending, resolved] = await api({ fieldTest: true })
+      const power = structuredClone(pending)
+      const partner = { ...power.players[0].hand[0], type: 'Partner', rest: false }
+      power.players[0].energy = [partner, { covered: true, rest: true }]
+      power.actions = [
+        { ...partner, zone: 'energy' },
+        { zone: 'energy', hidden: true, energySide: 0, energySlot: 0, rest: true },
+      ].map((candidate) => ({ kind: 'answer', candidate, origin: partner, batch: 2, exact: true }))
+      await mount(power, () => {
+        throw Error('early energy submit')
+      })
+      const source = page.querySelector('.choiceSource')!
+      if (
+        Math.abs(
+          source.children[0].getBoundingClientRect().top - source.children[1].getBoundingClientRect().top,
+        ) > 1
+      )
+        throw Error('Effect description is not top aligned')
+      const labels = page.querySelector('.targetCards')?.textContent
+      if (!labels?.includes('竖置') || !labels.includes('盖放 · 横置')) throw Error('energy state')
+      await click('[data-minimize]')
+      await click('.mine [data-energy-target="0"]')
+      await click('.mine [data-energy-target="1"]')
+      await click('[data-expand]')
+      if (page.querySelectorAll('[data-pick][aria-pressed=true]').length !== 2)
+        throw Error('energy selection')
+      const portrait = structuredClone(pending)
+      const re = { ...portrait.players[0].hand[0], id: 'test-rebirth', type: 'Rebirth' }
+      portrait.players[0].hand[0] = re
+      portrait.players[0].waiting.push(re)
+      portrait.players[1].rebirth.push(re)
+      portrait.actions[0].candidate = { ...re, zone: 'hand' }
+      await mount(portrait, () => resolved)
+      function checkPortrait(selector: string) {
+        const img = page.querySelector(selector + ' img[alt=Rebirth]')?.getBoundingClientRect()
+        if (!img || img.height <= img.width || !img.width) throw Error('Rebirth orientation: ' + selector)
+      }
+      checkPortrait('.own')
+      checkPortrait('.targetCards')
+      await click('[data-minimize]')
+      for (const area of ['.mine .discard', '.away .rebirth']) {
+        await click(area)
+        checkPortrait('.pileBox')
+        await click('[data-closepile]')
+      }
       for (const a of pending.actions) if (a.candidate) delete a.candidate.zone
       let picked: number | null | undefined = null
       await mount(pending, (data) => {
@@ -211,8 +255,18 @@ try {
       if (page.querySelectorAll('.targetCards button.face').length !== 2) throw Error('Missing field choices')
       if (!page.querySelector('.targetCards .pickLocation')?.textContent?.includes('成员区'))
         throw Error('Missing member tag')
+      const layout = () =>
+        ['.mat.away', '.mat.mine', '.controls', '.grip.own']
+          .map((selector) => {
+            const { top, height } = page.querySelector(selector)!.getBoundingClientRect()
+            return [top, height]
+          })
+          .flat()
+          .join(',')
+      const baseline = layout()
       await click('[data-minimize]')
-      for (const zone of ['.mine .discard', '.away .power', '.mine .retire']) {
+      if (layout() !== baseline) throw Error('Board shifted when minimizing targets')
+      for (const zone of ['.mine .discard', '.away .power', '.mine .retire', '.away .rebirth']) {
         await click(zone)
         if (
           !page.querySelector('.pileBox[open] [data-closepile]') ||
@@ -224,7 +278,9 @@ try {
       await click('.away .effectTarget[data-target="1"]')
       if (picked !== null || !page.querySelector('.targetBar .primary'))
         throw Error('Choice submitted too early')
+      if (layout() !== baseline) throw Error('Board shifted after selecting a target')
       await click('[data-expand]')
+      if (layout() !== baseline) throw Error('Board shifted when expanding targets')
       await click('[data-minimize]')
       await click('.targetBar .primary')
       for (let i = 0; i < 180 && page.querySelector('.duel[aria-busy=true]'); i++) await wait(40)
@@ -295,6 +351,12 @@ try {
         let glow = false,
           feedback = false
         for (let i = 0; i < 320 && page.querySelector('.duel[aria-busy="true"]'); i++) {
+          const shield = page.querySelector('.blockShield svg')?.getBoundingClientRect()
+          if (shield) {
+            const card = page.querySelector('.mine .entry .face')!.getBoundingClientRect()
+            if (Math.abs(shield.width - card.width) > 1 || Math.abs(shield.height - shield.width) > 1)
+              throw Error('Shield must be square and match card width')
+          }
           glow ||= !!page.querySelector('.handGlow')
           feedback ||=
             responseTest === 'block'

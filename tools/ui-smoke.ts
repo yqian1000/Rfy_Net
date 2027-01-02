@@ -306,7 +306,7 @@ try {
   await a.click('[data-ready]')
   await b.click('[data-ready]')
   for (const p of [a, b]) await p.waitForSelector('.duel')
-  for (const zone of ['.mine .discard', '.away .discard', '.mine .power', '.away .power']) {
+  for (const zone of ['.mine .discard', '.away .discard', '.mine .power', '.away .power', '.mine .retire', '.away .retire', '.mine .rebirth', '.away .rebirth']) {
     await b.locator(zone).click()
     await b.waitForSelector('.pileBox[open]')
     await b.click('[data-closepile]')

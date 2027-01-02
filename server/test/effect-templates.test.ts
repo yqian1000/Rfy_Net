@@ -343,7 +343,8 @@ test('T55 concealed energy is offered by position and partners stay identifiable
   ]
   refill(card(['readyEnergy']))
   answer()
-  assert.deepEqual(g.pending?.candidates?.[0], { hidden: true })
+  assert.deepEqual(g.pending?.candidates?.[0], { hidden: true, energySide: 0, energySlot: 0, rest: true })
+  assert.equal(g.pending?.candidates?.[1]?.rest, true)
   assert.equal(g.pending?.candidates?.[1]?.id, partner.id)
   answer(1)
   assert.equal(p().energy[0].rest, true)

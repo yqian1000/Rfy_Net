@@ -1,3 +1,4 @@
+import { openingChoices } from './board.ts'
 import { bindDrag } from './drag.ts'
 import { playFrames } from './motion.ts'
 
@@ -408,7 +409,21 @@ export async function practice(
     const lane = (cards: Card[]) =>
       '<div class="energyLane">' +
       cards
-        .map((c) => {
+        .map((c, slot) => {
+          const choice =
+            !payment &&
+            picking().find(
+              ({ candidate: option }) =>
+                option.zone === 'energy' &&
+                (option.hidden
+                  ? c.type !== 'Partner' && option.energySide === p.seat && option.energySlot === slot
+                  : c.key != null && option.key === c.key),
+            )
+          const index = choice ? g.actions.indexOf(choice) : -1
+          const choiceAttr =
+            index < 0
+              ? ''
+              : `data-energy-target="${index}" tabindex="0" role="button" aria-pressed="${batch.has(index)}"`
           if (c.covered && c.id && !p.seat) visible.set(c.key, c)
           const piece = c.key ?? 'hidden-' + hidden++
           const tile = c.covered
@@ -426,7 +441,7 @@ export async function practice(
               ? `data-pay="${c.key}" tabindex="0" role="button" aria-label="${esc(c.name)}" aria-pressed="${payment.keys.includes(c.key)}"`
               : ''
           const highlight = canPay && payment?.keys.includes(c.key) ? ' payPicked' : ''
-          return `<div data-piece="${piece}" ${payAttr} class="spread ${highlight}${c.rest ? 'rested' : ''}">${tile}${preview}</div>`
+          return `<div data-piece="${piece}" ${choiceAttr} ${payAttr} class="spread ${highlight}${c.rest ? 'rested' : ''}">${tile}${preview}</div>`
         })
         .join('') +
       '</div>'
@@ -485,6 +500,12 @@ export async function practice(
       }</div>`
     box.showModal()
   }
+  function listArt(id: string, name: string) {
+    const image = art(id, name, false)
+    return [...visible.values()].some((c) => c.id === id && c.type === 'Rebirth')
+      ? `<span class="portraitArt">${image}</span>`
+      : image
+  }
   function showAbility(info: NonNullable<Action['ability']>, index?: number) {
     const box = page.querySelector<HTMLDialogElement>('.pileBox')!
     const manual = index !== undefined
@@ -513,7 +534,7 @@ export async function practice(
           .map(({ standby: row }, index) => {
             if (!row) return ''
             return `<article class="standbyRow">
-            <div class="standbyArt">${art(row.id, row.name, false)}<span>${esc(row.location)}</span></div>
+            <div class="standbyArt">${listArt(row.id, row.name)}<span>${esc(row.location)}</span></div>
             <div><strong>${esc(row.name)}</strong><p>${esc(row.text)}</p></div>
             <div class="standbyButtons"><button class="primary" data-action="${index}">发动</button>
               ${row.skip === undefined ? '' : '<button data-action="' + row.skip + '">跳过</button>'}
@@ -596,7 +617,7 @@ export async function practice(
       const pass = g.actions.findIndex((a) => a.kind === 'answer' && !a.candidate)
       box.innerHTML = `<div class="effectHeader"><h2>待机效果</h2><button data-minimize>− 缩小</button></div>
         <div class="standbyList"><article class="standbyRow">
-          <div class="standbyArt">${row ? art(row.id, row.name, false) : ''}</div>
+          <div class="standbyArt">${row ? listArt(row.id, row.name) : ''}</div>
           <div><strong>${esc(row?.name ?? '选择效果对象')}</strong><p>${esc(row?.text ?? g.prompt)}</p></div>
           <div class="standbyButtons"><button class="primary" data-resume>继续选择</button>
           ${pass >= 0 ? '<button data-action="' + pass + '">跳过</button>' : ''}</div>
@@ -624,7 +645,7 @@ export async function practice(
         <div class="standbyList">${entries
           .map(
             (row) => `<article class="standbyRow">
-        <div class="standbyArt">${art(row.id, row.name, false)}<span>${esc(row.location)}</span></div>
+        <div class="standbyArt">${listArt(row.id, row.name)}<span>${esc(row.location)}</span></div>
         <div><strong>${esc(row.name)}</strong><p>${esc(row.text)}</p></div>
         <div class="standbyButtons"><button class="primary" ${row.button}>发动</button></div></article>`,
           )
@@ -634,10 +655,8 @@ export async function practice(
       return
     }
     const origin = granted ? grant : options[0].origin
-    const width = page.querySelector<HTMLElement>('.own .face')?.offsetWidth
-    box.style.setProperty('--pick-width', width ? width + 'px' : 'min(11dvh,85px)')
     box.innerHTML = `<div class="effectHeader choiceSource">
-      ${origin ? art(origin.id, origin.name, false) : ''}<div><strong>${esc(origin?.name ?? '选择效果对象')}</strong>
+      ${origin ? listArt(origin.id, origin.name) : ''}<div><strong>${esc(origin?.name ?? '选择效果对象')}</strong>
       <p>${esc(origin?.text ?? g.prompt)}</p></div><button data-minimize>− 缩小</button></div>
       <div class="options targetCards">${picking()
         .map((a) => {
@@ -645,6 +664,8 @@ export async function practice(
             i = g.actions.indexOf(a)
           const order = [...batch].indexOf(i)
           let location = sourceLabel(c)
+          if (c.hidden && c.energySlot != null)
+            location = (c.energySide ? '对方' : '我方') + '能量 ' + (c.energySlot + 1) + '号'
           if (c.key != null)
             for (const p of g.players) {
               const zone = c.zone as keyof Player
@@ -652,15 +673,28 @@ export async function practice(
               const pos = Array.isArray(list)
                 ? (list as (Card | null)[]).findIndex((x) => x?.key === c.key)
                 : -1
+              if (pos >= 0 && c.zone === 'energy') {
+                const partner = c.type === 'Partner'
+                const slot = p.energy
+                  .filter((x) => (x.type === 'Partner') === partner)
+                  .findIndex((x) => x.key === c.key)
+                location = (p.seat ? '对方' : '我方') + (partner ? '伙伴' : '能量') + ' ' + (slot + 1) + '号'
+                break
+              }
               if (pos >= 0 || p.entry?.key === c.key) {
                 location = (p.seat ? '对方' : '我方') + location + (pos >= 0 ? ' ' + (pos + 1) + '号' : '')
                 break
               }
             }
-          const state = c.hidden || c.mask ? '盖放' : c.rest ? '横置' : c.field ? '竖置' : ''
+          const state = [
+            c.hidden || c.mask ? '盖放' : '',
+            c.field || c.zone === 'energy' ? (c.rest ? '横置' : '竖置') : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
           return `<div><button class="face${c.type === 'Rebirth' ? ' landscape' : ''}" data-pick="${i}" aria-pressed="${order >= 0}" ${a.batch && order >= 0 ? 'data-order="' + (order + 1) + '"' : ''} aria-label="${esc(location + ' ' + state)}">
-        ${c.hidden || c.mask ? cardBack(c.hidden ? 1 : 0) : art(c.id!, c.name, false)}</button>
-        <small class="pickLocation">${esc(location)}${state ? '<br>' + state : ''}</small></div>`
+        ${c.hidden || c.mask ? cardBack(c.hidden ? (c.energySide ?? 1) : 0) : art(c.id!, c.name, false)}</button>
+        <small class="pickLocation">${esc(location)}${state ? '<br><b>' + state + '</b>' : ''}</small></div>`
         })
         .join('')}</div>
       <strong>${esc(granted ? '选择用于' + response + '的手牌' : g.prompt || '选择效果对象')}</strong>
@@ -797,7 +831,7 @@ export async function practice(
     const opening = g.phase === 'opening' && g.actor === 0 && !playing
     const phaseLabel = g.phase === 'bonus' && g.actor === 1 ? '对手后攻 · 选择伙伴充能' : phases[g.phase]
     visible.clear()
-    const starters = opening ? actions.map((a) => g.starters.find((c) => c.key === a.card)!) : []
+    const starters = opening ? openingChoices(g) : []
     const tiles = (p.hand as Card[])
       .map((c) => {
         const enabled = !payment && actions.some((a) => a.card === c.key || a.partner === c.key)
@@ -820,12 +854,12 @@ export async function practice(
       if (g.result) controls = '对局结束'
     }
     const opponent = g.players[1]
-    inspected ??= starters[0] || p.entry || (p.hand as Card[])[0]
+    inspected ??= starters[0]?.card || p.entry || (p.hand as Card[])[0]
     const picker = opening
       ? `<dialog class="picker" aria-label="选择起始角色">
       <button class="dialogClose" data-go="competition" aria-label="关闭">×</button>
       <h2>选择起始角色</h2><small>选择一张费用 ≤ 2 的角色放入 Entry</small>
-      <div class="options">${starters.map((c, i) => `<div>${face(c, `data-action="${i}"`)}<b>${c.cost} 费 · ${c.attack} / ${c.defense}</b></div>`).join('')}</div></dialog>`
+      <div class="options">${starters.map(({ card: c, index: i }) => `<div>${face(c, `data-action="${i}"`)}<b>${c.cost} 费 · ${c.attack} / ${c.defense}</b></div>`).join('')}</div></dialog>`
       : ''
     const scrollLeft = page.querySelector<HTMLElement>('.own')?.scrollLeft || 0
     const template = document.createElement('template')
@@ -957,7 +991,7 @@ export async function practice(
     }
     if (
       ['Enter', ' '].includes(e.key) &&
-      (e.target as HTMLElement).matches('[data-target],[data-pay],.rebirth,.discard,.power')
+      (e.target as HTMLElement).matches('[data-target],[data-pay],[data-energy-target],.matZone[data-zone]')
     ) {
       e.preventDefault()
       ;(e.target as HTMLElement).click()
@@ -1003,21 +1037,19 @@ export async function practice(
       minimized = false
       return render()
     }
-    if (minimized) {
-      if ('closepile' in d) return page.querySelector<HTMLDialogElement>('.pileBox')!.close()
-      const zone = (e.target as HTMLElement).closest<HTMLElement>('[data-zone]')
-      if (zone && /:(waiting|energy|retire)$/.test(zone.dataset.zone!)) return showPile(zone.dataset.zone!)
-      if ('target' in d) return toggleChoice(Number(d.target))
+    if ('closepile' in d) return page.querySelector<HTMLDialogElement>('.pileBox')!.close()
+    const hit = e.target as HTMLElement
+    const energyTarget = hit.closest<HTMLElement>('[data-energy-target]')
+    if (minimized && energyTarget) return toggleChoice(Number(energyTarget.dataset.energyTarget))
+    const area = hit.closest<HTMLElement>('.matZone[data-zone]')
+    if (area && !(payment && hit.closest('[data-pay]'))) {
+      closeMenu()
+      return showPile(area.dataset.zone!)
     }
+    if (minimized && 'target' in d) return toggleChoice(Number(d.target))
     if (minimized && 'inspect' in d) return show(visible.get(Number(d.inspect)))
     if ('activate' in d && !payment) return chooseAction(Number(d.activate), true)
     if ('action' in d && !payment) return chooseAction(Number(d.action))
-    if (g.actor === 1) {
-      const area = (e.target as HTMLElement).closest<HTMLElement>('.discard[data-zone],.power[data-zone]')
-      if (area) return showPile(area.dataset.zone!)
-    }
-    const pile = (e.target as HTMLElement).closest<HTMLElement>('.discard[data-zone],.rebirth[data-zone]')
-    if (pile && !payment && !g.prompt) return showPile(pile.dataset.zone!)
     if (payment) {
       if ('confirm' in d) return submit(payment.index, payment.keys)
       if ('cancel' in d) {
@@ -1032,7 +1064,6 @@ export async function practice(
     if (target) return chooseAction(Number(target.dataset.target))
     if (!(e.target as HTMLElement).closest('.cardMenu')) closeMenu()
     if ('drawer' in d) return toggleDrawer(d.drawer!)
-    if ('closepile' in d) return page.querySelector<HTMLDialogElement>('.pileBox')!.close()
     if ('view' in d) {
       closeMenu()
       const dialog = page.querySelector<HTMLDialogElement>('.cardInfo')!
@@ -1060,8 +1091,6 @@ export async function practice(
       return render()
     }
     if ('inspect' in d) return menu(b!, visible.get(Number(d.inspect))!)
-    const zone = (e.target as HTMLElement).closest<HTMLElement>('[data-zone]')
-    if (zone) return showPile(zone.dataset.zone!)
     if ('concede' in d) {
       if (confirm('确认认输并结束对局吗？')) return send({ id: g.id, version: g.version, concede: true })
       return

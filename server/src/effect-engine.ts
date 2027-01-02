@@ -89,7 +89,14 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     if (cursor === answers.length) {
       const candidates = options.map((x) => {
         if (typeof x === 'string') return null
-        if ((hideEnergy ? p : other(p)).energy.includes(x) && x.type !== 'Partner') return { hidden: true }
+        const concealed = (hideEnergy ? p : other(p)).energy
+        if (concealed.includes(x) && x.type !== 'Partner')
+          return {
+            hidden: true,
+            energySide: hideEnergy ? 0 : 1,
+            energySlot: concealed.filter((c) => c.type !== 'Partner').indexOf(x),
+            rest: !!x.rest,
+          }
         const field = s.players.some((u) => u.entry === x || u.members.includes(x))
         return {
           ...(response ? context.response?.(x) : {}),
@@ -97,7 +104,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
           id: x.mask && x.id.startsWith('TH/') ? '' : x.id,
           name: x.name,
           type: x.type,
-          rest: field ? !!x.rest : undefined,
+          rest: field || s.players.some((u) => u.energy.includes(x)) ? !!x.rest : undefined,
           field,
           mask: !!x.mask,
         }

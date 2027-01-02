@@ -64,5 +64,17 @@ export type Game = Board & {
   actions: Action[]
   starters: Card[]
   frames?: Frame[]
-  details?: Record<string, Partial<Card> & { rarity?: string; attributes?: string[]; effect?: string }>
+  details?: Record<string, Partial<Card> & { rarity?: string; tags?: string[]; attributes?: string[]; effect?: string }>
+}
+
+export function openingChoices({ actions, starters, details }: Pick<Game, 'actions' | 'starters' | 'details'>) {
+  const cards = new Map(starters.map((c) => [c.key, c]))
+  return actions
+    .map((action, index) => {
+      const card = cards.get(action.card!)!
+      const tags = details?.[card.id]?.tags ?? []
+      const group = tags.includes('spark') ? 1 : tags.includes('cancel') ? 2 : tags.includes('block') ? 3 : 0
+      return { card, index, group }
+    })
+    .sort((a, b) => a.group - b.group || b.card.cost - a.card.cost)
 }

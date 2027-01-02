@@ -77,7 +77,7 @@ async function banner(board: HTMLElement, text: string, seat: number) {
 }
 
 function cardAngle(el: Element) {
-  return (el.closest('.away') ? 180 : 0) + (el.closest('.rested,.loss,.verticalRe') ? 90 : 0)
+  return (el.closest('.away') ? 180 : 0) + (el.closest('.rested,.loss,.verticalRe,.own .face.landscape') ? 90 : 0)
 }
 // Read layout after rotation. Opponent hands and covered energy have no private identifiers.
 function capture(board: HTMLElement) {
@@ -511,9 +511,8 @@ async function strike(board: HTMLElement, frame: Frame, defeated: boolean, befor
   if (blocked && !pa) {
     amount.className = 'blockShield'
     amount.style.width = dst.width + 'px'
-    amount.style.height = dst.height + 'px'
     amount.innerHTML =
-      '<svg width="100%" height="100%" preserveAspectRatio="none" viewBox="3.5 2.5 93 105" aria-label="阻挡"><path d="M50 4 Q74 17 95 18 Q96 83 50 106 Q4 83 5 18 Q26 17 50 4Z" fill="#36dfff80" stroke="white" stroke-width="3"/><path d="M50 14 L85 26 Q84 76 50 94 Q16 76 15 26Z" fill="#208fff47" stroke="#adffff" stroke-width="2"/><path d="M50 14 V94 Q16 76 15 26Z" fill="#ffffff40"/></svg>'
+      '<svg width="100%" height="100%" viewBox="3.5 2.5 93 93" aria-label="阻挡"><path d="M50 4 Q74 17 95 18 Q96 72 50 94 Q4 72 5 18 Q26 17 50 4Z" fill="#36dfff80" stroke="white" stroke-width="3"/><path d="M50 14 L85 26 Q84 66 50 83 Q16 66 15 26Z" fill="#208fff47" stroke="#adffff" stroke-width="2"/><path d="M50 14 V83 Q16 66 15 26Z" fill="#ffffff40"/></svg>'
   }
   const badge = source.querySelector<HTMLElement>('.atk')
   const value = badge?.textContent

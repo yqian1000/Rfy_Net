@@ -60,6 +60,8 @@ export interface Side {
   damage: number
 }
 export interface Candidate {
+  energySide?: number
+  energySlot?: number
   responseText?: string
   grantedBy?: StandbyEffect
   native?: boolean
@@ -231,7 +233,11 @@ function starter(c: Piece) {
 // Resolve from the paused position so older saves also get source labels.
 function locatedCandidate(players: Side[], candidate: Candidate | null | undefined) {
   if (!candidate) return candidate
-  if (candidate.hidden) return { hidden: true, zone: 'energy' }
+  if (candidate.hidden) {
+    if (candidate.energySlot == null) return { hidden: true, zone: 'energy' }
+    const { energySide, energySlot, rest } = candidate
+    return { hidden: true, zone: 'energy', energySide, energySlot, rest }
+  }
   const matches = (c: Piece | null) => c?.key === candidate.key
   for (const p of players) {
     if (matches(p.entry)) return { ...candidate, zone: 'entry' }
