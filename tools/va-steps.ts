@@ -1,6 +1,9 @@
 import type { Game } from '../client/public/board.ts'
 import { practice } from '../client/public/practice.ts'
-const page = document.querySelector<HTMLElement>('#arena')!
+import images from '../client/public/card-images.ts'
+const capture = (label: string) =>
+  (window as Window & { captureMatch?: (label: string) => Promise<void> }).captureMatch?.(label)
+const page = document.querySelector<HTMLElement>('.practice')!
 const api = (data: unknown) =>
   fetch(location.pathname + '/api', {
     method: 'POST',
@@ -46,8 +49,11 @@ try {
       {
         request,
         active: () => token === generation,
-        art: (id) => (id === 'test-rebirth' ? '<img alt="Rebirth">' : '<span>VA</span>'),
-        esc: String,
+        art: (id) =>
+          id === 'test-rebirth'
+            ? '<img alt="Rebirth">'
+            : `<img src="${images[id] || '/back-sky-reference.png'}" alt="">`,
+        esc: (value) => String(value ?? ''),
         tip: (message: string) => report(message),
       },
       { saved },
@@ -95,8 +101,15 @@ try {
     }
     const position = panelPosition(true)
     await click('.mine .entry .face')
+    await capture('card-menu')
+    await click('.cardMenu [data-view]')
+    await capture('card-detail')
+    await click('.cardInfo .dialogClose')
+    await click('.mine .entry .face')
     await click('.cardMenu [data-action]')
+    await capture('ability')
     await click('.pileBox[open] [data-activate]')
+    await capture('payment')
     if (panelPosition(false) !== position) throw Error('Talent moved during payment')
     await click('[data-cancel]')
     if (panelPosition(true) !== position) throw Error('Talent moved after cancel')
@@ -131,6 +144,7 @@ try {
       const [energy, empty, bonus] = await api({ turnTest: 'energy' })
       const pickedPartner = () => page.querySelector<HTMLElement>('.own .picked')?.dataset.card
       await loadTurn(bonus)
+      await capture('bonus')
       if (
         pickedPartner() !== String(bonus.players[0].hand[0].key) ||
         !page.querySelector('.bonusPrompt [data-action="0"]')
@@ -157,6 +171,7 @@ try {
         if (move) {
           await click('.mine .entry .face')
           await click('[data-move]')
+          if (turnTest === 'move') await capture('placement')
           await click(`.mine .member[data-target="${index}"]`)
           if (turnTest === 'paidMove') await click('[data-confirm]')
         } else {
@@ -188,6 +203,7 @@ try {
                 page.querySelector('.mine .entry .face')
               )
                 throw Error('Early entry banner')
+              if (!banner && turnTest === 'move') await capture('phase-banner')
               banner = true
             }
             if (banner && page.querySelector('.mine .entry .face')) revealed = true
@@ -227,6 +243,7 @@ try {
       await click('[data-expand]')
       if (page.querySelectorAll('[data-pick][aria-pressed=true]').length !== 2)
         throw Error('energy selection')
+      await capture('energy-targets')
       const portrait = structuredClone(pending)
       const re = { ...portrait.players[0].hand[0], id: 'test-rebirth', type: 'Rebirth' }
       portrait.players[0].hand[0] = re
@@ -247,6 +264,26 @@ try {
         await click('[data-closepile]')
       }
       for (const a of pending.actions) if (a.candidate) delete a.candidate.zone
+      let panelBounds = ''
+      for (const count of [1, 5, 8]) {
+        const sample = structuredClone(pending)
+        sample.actions = Array.from({ length: count }, (_, i) => pending.actions[i % 2])
+        if (count === 8) sample.prompt = '请选择效果对象'.repeat(10)
+        await mount(sample, () => resolved)
+        const panel = page.querySelector('.pileBox[open]')!
+        const bounds = JSON.stringify(panel.getBoundingClientRect())
+        const footer = panel.querySelector('.abilityButtons')!.getBoundingClientRect()
+        if (footer.bottom > panel.getBoundingClientRect().bottom) throw Error('Target footer clipped')
+        if (panelBounds && bounds !== panelBounds) throw Error('Target panel shifted')
+        panelBounds = bounds
+        const row = panel.querySelector('.targetCards')!.getBoundingClientRect()
+        for (const face of [...panel.querySelectorAll('[data-pick]')].slice(0, 5)) {
+          const rect = face.getBoundingClientRect()
+          if (rect.right > row.right + 1 || rect.bottom > row.bottom + 1)
+            throw Error('Five cards do not fit ' + JSON.stringify({ rect, row }))
+        }
+        await capture('targets-' + count)
+      }
       let picked: number | null | undefined = null
       await mount(pending, (data) => {
         picked = data.index
@@ -264,10 +301,12 @@ try {
           .flat()
           .join(',')
       const baseline = layout()
+      await capture('field-targets')
       await click('[data-minimize]')
       if (layout() !== baseline) throw Error('Board shifted when minimizing targets')
       for (const zone of ['.mine .discard', '.away .power', '.mine .retire', '.away .rebirth']) {
         await click(zone)
+        await capture(zone.slice(zone.lastIndexOf('.') + 1) + '-area')
         if (
           !page.querySelector('.pileBox[open] [data-closepile]') ||
           page.querySelector('.pileBox [data-minimize]')
@@ -276,6 +315,7 @@ try {
         await click('[data-closepile]')
       }
       await click('.away .effectTarget[data-target="1"]')
+      await capture('minimized-targets')
       if (picked !== null || !page.querySelector('.targetBar .primary'))
         throw Error('Choice submitted too early')
       if (layout() !== baseline) throw Error('Board shifted after selecting a target')
@@ -318,6 +358,7 @@ try {
           if (!page.querySelector('[data-grant]')) throw Error('Response list not restored')
         }
         await mount(pending, () => result)
+        await capture(responseTest)
         if (page.querySelector('.standbyArt span:last-child')?.textContent !== '手牌')
           throw Error('Missing hand tag')
         await click('[data-minimize]')
@@ -389,12 +430,86 @@ try {
       prompt: '宣言数字（1～9）',
       actions: Array.from({ length: 9 }, (_, index) => ({ kind: 'answer', index, label: String(index + 1) })),
     }
+    const sourceCard = state.players[0].entry!
+    await mount(
+      {
+        ...declaration,
+        prompt: '选择待机效果',
+        actions: [
+          {
+            kind: 'answer',
+            standby: {
+              id: sourceCard.id,
+              name: sourceCard.name,
+              text: '选择一张手牌，与参赛区角色交换。',
+              location: '参赛区',
+              skip: 1,
+            },
+          },
+          { kind: 'answer' },
+        ],
+      },
+      () => state,
+    )
+    await capture('standby')
+    const singleBounds = page.querySelector('.pileBox[open]')!.getBoundingClientRect()
+    let activated: number | undefined
+    await mount(
+      {
+        ...declaration,
+        prompt: '选择待机效果',
+        actions: Array.from({ length: 5 }, (_, index) => ({
+          kind: 'answer',
+          standby: {
+            id: sourceCard.id,
+            name: sourceCard.name,
+            text: index === 0 ? state.details[sourceCard.id].effect.repeat(4) : '选择一张手牌，与参赛区角色交换。',
+            location: '参赛区',
+          },
+        })),
+      },
+      ({ index }) => {
+        activated = index
+        return state
+      },
+    )
+    const panel = page.querySelector('.pileBox[open]')!
+    if (JSON.stringify(singleBounds) !== JSON.stringify(panel.getBoundingClientRect()))
+      throw Error('Standby panel shifted')
+    const rows = panel.querySelectorAll('.standbyRow')
+    if (rows.length !== 5 || panel.querySelectorAll('.standbyButtons button').length !== 5)
+      throw Error('Expected five independently actionable effects')
+    const art = rows[0].querySelector('.standbyArt img')!
+    const copy = rows[0].querySelector<HTMLElement>('.standbyArt + div')!
+    const before = art.getBoundingClientRect()
+    copy.scrollTop = 40
+    if (!copy.scrollTop || before.right > copy.getBoundingClientRect().left ||
+        before.top !== art.getBoundingClientRect().top || Math.abs(before.top - copy.getBoundingClientRect().top) > 1)
+      throw Error('Standby text should scroll beside fixed art')
+    copy.scrollTop = 0
+    await capture('standby-five')
+    await click('.standbyRow:last-child [data-action="4"]')
+    if (activated !== 4) throw Error('Incorrect standby action')
+
+    await mount(
+      {
+        ...declaration,
+        prompt: '选择先结算的能力',
+        actions: [
+          { kind: 'answer', label: '参赛区 · 交换手牌' },
+          { kind: 'answer', label: '成员区 · 抽一张牌' },
+        ],
+      },
+      () => state,
+    )
+    await capture('effect-order')
     let sent: number | undefined
     await mount(declaration, async ({ index }) => {
       sent = index
       return state
     })
     const input = page.querySelector<HTMLInputElement>('.pileBox[open] input[inputmode=numeric]')!
+    await capture('declaration')
     if (!input) throw Error('Missing TH declaration input')
     input.value = '0'
     if (input.checkValidity()) throw Error('Invalid declaration accepted')
@@ -414,6 +529,7 @@ try {
       },
     )
     const count = page.querySelector<HTMLInputElement>('.pileBox[open] input[aria-label=循环次数]')!
+    await capture('loop-count')
     if (count.value !== '5') throw Error('Missing proposed count')
     count.value = '6'
     if (count.checkValidity()) throw Error('Invalid loop count accepted')

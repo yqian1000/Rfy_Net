@@ -39,13 +39,13 @@ button{font-family:inherit}
 }
 #arena button:not(:disabled):hover,.panel button:enabled:hover{filter:brightness(.96);box-shadow:none;border-color:var(--link)}
 #arena button.primary:not(.mode),#arena .mode.primary,.panel #submitEmail,#arena .duel .advance,
-#arena .duel .quickActions button.primary,#arena .duel .controls button:last-child{
+#arena .duel .quickActions button.primary{
   background:var(--action);border-color:var(--action);color:white;box-shadow:none;border-radius:999px
 }
 #arena :is(.waiting,.instructions,.cardTraits,.grid>small,.grid>p){color:var(--muted)}
 #arena .waiting{padding:20vh 10px}
 #arena #toast:not(:empty),#detailStatus:not(:empty){background:#075e83;color:white;border-radius:16px}
-#arena .duel dialog,#account,#detail,#arena .cardMenu,.quickActions{
+#arena .duel dialog,#arena .matchConfirm,#account,#detail,#arena .cardMenu,.quickActions{
   background:white;color:var(--text);border:2px solid var(--blue);border-radius:17px;box-shadow:0 8px 26px #13425c24
 }
 dialog::backdrop,.duel dialog::backdrop{background:#0a334c70;backdrop-filter:none}
@@ -397,50 +397,353 @@ body:has(.loginScreen){padding:0;display:block}
 #arena #filters :is(input[type=search],select[aria-label="伙伴系列"]){box-sizing:border-box;width:100%;height:36px;min-height:36px;display:block;margin:6px 0;font-size:13px;line-height:20px;padding:4px 8px;}
 #arena button.unfinished:disabled{filter:grayscale(1);opacity:.48;cursor:not-allowed}
 
-#arena .duel dialog:has(.standbyList) { width:min(94vw,850px); max-height:90dvh; gap:10px; }
-.standbyList { overflow:auto; overscroll-behavior:contain; display:grid; gap:9px; }
-.standbyRow { display:grid; grid-template-columns:84px minmax(0,1fr) 136px; align-items:start; gap:14px; padding:10px; background:#f5fbff; border:1px solid #b3dff6; border-radius:14px; text-align:left; color:#173957; overflow-wrap:anywhere; }
-.standbyRow strong { color:#07568c; font-size:16px; }
-.standbyRow p { margin:6px 0 0; font-size:14px; line-height:1.55; white-space:pre-line; }
-.standbyArt { position:relative; }
-.standbyArt img { display:block; width:100%; border-radius:6px; }
-.standbyArt span { position:absolute; left:0; bottom:0; background:#07385eef; color:white; padding:4px; border-radius:0 6px; font:bold 12px/1.25 sans-serif; }
-.standbyButtons { display:grid; gap:8px; align-self:center; }
-#arena .duel .pileBox:has(.standbyList) .standbyButtons button,
-#arena .duel .pileBox:has(.standbyList)>button[data-action] {
-  min-height:46px; padding:8px 14px; font-size:17px; font-weight:700;
-}
-#arena .duel .pileBox:has(.standbyList)>button[data-action] { width:min(100%,200px); margin-top:0; }
-#arena .duel .pileBox:has(.standbyList) .effectHeader button { min-height:36px; font-size:14px; }
-@media(max-width:560px) {
-  .standbyRow { grid-template-columns:74px minmax(0,1fr); gap:9px; }
-  .standbyButtons { grid-column:1/-1; grid-auto-flow:column; grid-auto-columns:1fr; }
-}
-
 #arena .tile img.portraitRe{width:142.857%;height:70%;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}
 
 #advanced .filterSlot{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;margin-top:9px}
 #arena #filters .filterSlot > :is(.traits,select){grid-area:1/1;margin:0}
 
-#arena .duel dialog:has(.targetCards){--pick-width:clamp(86px,min(27vw,15dvh),132px);width:min(94vw,850px);max-height:92dvh;gap:10px}
-.duel .choiceSource{display:flex;gap:12px;align-items:flex-start;min-height:0;overflow:auto}
-.duel .choiceSource img{width:min(10vw,7dvh,52px);border-radius:5px}
-.duel .choiceSource p{font-size:13px;margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
-.duel .pileBox .options.targetCards{display:grid;grid-template-columns:repeat(auto-fit,var(--pick-width));justify-content:center;align-items:start;gap:12px;min-height:0;margin:0;padding:8px;overflow:auto}
-#arena .duel .targetCards button.face[data-pick]{width:100%;position:relative;padding:0}
-.duel .targetCards .pickLocation{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere;color:var(--text)}
-.duel .targetCards [data-order]:after{content:attr(data-order);position:absolute;top:0;right:0;background:var(--action);color:white;border-radius:50%;padding:3px 6px}
-.duel .choiceSource,.duel .pileBox:has(.targetCards)>.abilityButtons{flex:none}
-.duel .choiceSource{max-height:21dvh}
-.duel .pileBox:has(.targetCards) strong{font-size:15px;line-height:1.3}
-.duel .pileBox:has(.targetCards)>strong{max-height:10dvh;overflow:auto;flex:none}
-.duel .targetCards .face>.sleeve{width:100%;height:100%}
-.duel .targetCards .pickLocation b{color:#006c99;font-size:13px}
 .duel .power [data-energy-target]{cursor:pointer}
 .duel .power [data-energy-target]>:is(.face,.sleeve){outline:3px solid #00defa;outline-offset:-2px}
 .duel .power [data-energy-target][aria-pressed=true]>:is(.face,.sleeve){outline-color:#ffda38}
-.duel .pileBox:has(.standbyList) .effectHeader{max-height:30dvh;overflow:auto}
+/* Match dialogs and prompts */
+#arena :is(.duel,.outcome,.matchConfirm,.roomOffline){
+  --match-title:clamp(16px,2vw,19px);
+  --match-copy:15px;
+  --match-gap:12px;
+  --match-pad:clamp(12px,2.4vw,22px);
+  --match-button:42px;
+}
+#arena .duel dialog,#arena .matchConfirm{
+  width:min(calc(100% - 24px),var(--match-width,460px));
+  max-height:calc(100dvh - 24px);
+  padding:var(--match-pad);
+  gap:var(--match-gap);
+  font-size:var(--match-copy);
+  line-height:1.5;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+#arena .matchConfirm[open]{display:grid;text-align:center}
+#arena .matchConfirm :is(h2,p){margin:0}
+#arena :is(.duel dialog,.matchConfirm) h2{
+  margin:0;
+  color:var(--link);
+  font-size:var(--match-title);
+  line-height:1.25;
+  overflow-wrap:anywhere;
+}
+#arena .duel dialog:has(.dialogClose)>h2{padding-inline:42px}
+#arena .duel dialog .dialogClose{top:8px;right:8px;width:36px;height:36px;min-height:36px}
+#arena .duel :is(.picker,.pileBox:has(.options,.standbyList)){--match-width:720px}
+#arena .duel .cardInfo{--match-width:520px}
+.duel .cardInfo form{height:0}
+.duel dialog :is(.options,.reading,.standbyList,.abilityBody,.pendingOrder){
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-gutter:stable both-edges;
+}
+#arena :is(.duel dialog,.matchConfirm) .abilityButtons{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  margin:0;
+  flex:none;
+}
+#arena .duel dialog .pendingOrder{display:grid;flex:initial}
+#arena .duel dialog form.abilityButtons input{width:7ch;min-height:var(--match-button)}
+#arena :is(.duel dialog,.duel .quickActions,.duel .cardMenu,.matchConfirm,.outcome) button:not(.face,.dialogClose){
+  min-height:var(--match-button);
+  padding:6px 14px;
+  font-size:14px;
+  font-weight:700;
+  letter-spacing:normal;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#arena :is(.duel dialog,.matchConfirm,.outcome) button:disabled{opacity:.55}
+#arena .duel .effectHeader{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  padding:10px 12px;
+}
+#arena .duel .effectHeader h2{flex:1 1 12ch}
+#arena .duel .effectHeader small{flex-basis:100%}
+#arena .duel .effectHeader button{position:static;transform:none;min-height:36px}
 
-.duel .pileBox:has(.targetCards)>.abilityButtons{width:min(100%,460px);grid-auto-flow:column;grid-auto-columns:1fr;margin-top:0}
-#arena .duel .pileBox:has(.targetCards)>.abilityButtons button{min-width:0;white-space:nowrap;padding:6px 4px;min-height:46px;font-size:16px;font-weight:700}
-@media(max-height:480px){#arena .duel dialog:has(.targetCards){--pick-width:clamp(65px,18dvh,84px);padding:8px;gap:5px}#arena .duel .pileBox:has(.targetCards)>.abilityButtons button{min-height:34px;font-size:14px;padding:3px}.duel .choiceSource p{margin:0;font-size:12px}}
+.duel dialog>.options>div{min-width:0;font-size:13px;line-height:1.35}
+.duel dialog>.options :is(b,small){display:block;margin-top:5px;font-size:inherit}
+.duel dialog .emptyPile{grid-column:1/-1;margin:12px 0;color:var(--muted)}
+#arena .duel dialog .targetCards button.face[data-pick]{width:100%;position:relative;padding:0}
+.duel .targetCards .face>.sleeve{width:100%;height:100%}
+.duel .targetCards .pickLocation b{color:var(--link);margin:0}
+.duel .standbyList{display:grid;gap:8px}
+.duel .standbyRow{
+  display:grid;
+  grid-template-columns:clamp(62px,11dvh,86px) minmax(0,1fr) minmax(88px,115px);
+  align-items:start;
+  gap:var(--match-gap);
+  padding:10px;
+  background:var(--wash);
+  border:1px solid var(--line);
+  border-radius:12px;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+.duel :is(.standbyRow,.choiceSource) strong{font-size:16px;color:var(--link)}
+.duel :is(.standbyRow,.choiceSource,.abilityBody) p{
+  margin:4px 0 0;
+  font-size:var(--match-copy);
+  line-height:1.55;
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+}
+.duel .standbyArt img{display:block;width:100%;border-radius:6px}
+.duel .standbyArt>span:not(.portraitArt){display:block;margin-top:4px;color:var(--muted);font-size:12px;text-align:center}
+.duel .standbyButtons{display:grid;gap:6px;align-self:center}
+.duel .pileBox:has(.standbyList)>button[data-action]{margin:0}
+.duel :is(.choiceSource,.abilityBody){
+  display:grid;
+  grid-template-columns:minmax(0,var(--art-width)) minmax(0,1fr);
+  align-items:start;
+  gap:var(--match-gap);
+  padding:4px;
+  text-align:left;
+}
+.duel .choiceSource{--art-width:clamp(36px,8dvh,56px);max-height:22dvh;overflow:auto}
+.duel .abilityBody{--art-width:clamp(68px,17dvh,136px)}
+.duel :is(.choiceSource,.abilityBody)>:is(img,.portraitArt){width:100%;margin:0;border-radius:6px}
+#arena .duel .cardInfo .reading>img{height:min(32dvh,280px)}
+#arena .duel .cardInfo .reading h2{font-size:18px;margin-top:8px}
+#arena .duel .cardInfo .reading p{font-size:var(--match-copy)}
+#arena .duel .quickActions{
+  gap:8px;
+  padding:8px 12px;
+  max-width:94%;
+  flex-wrap:wrap;
+  white-space:normal;
+  color:var(--text);
+  font-size:var(--match-copy);
+}
+#arena .duel .quickActions span{padding:0}
+#arena .duel .cardMenu{gap:5px;padding:6px;min-width:148px;max-width:min(280px,calc(100vw - 12px))}
+#arena .duel .cardMenu button{min-height:36px}
+#arena .duel .cardMenu :is([data-action],[data-place]:enabled,[data-move]:enabled){background:var(--action);border-color:var(--action);color:white}
+#arena .duel .controls{color:var(--text);font-size:clamp(11px,1.4vw,14px);line-height:1.3}
+#arena .duel .targetBar{gap:4px;padding-inline:6px}
+#arena .duel .targetBar button{padding-inline:8px}
+#arena .duel .targetBar span{font-size:12px}
+#arena .outcome{justify-content:safe center}
+#arena .outcome .goTitle strong{font-size:clamp(42px,min(10vw,16dvh),96px)}
+#arena .outcome .resultBody{
+  width:min(100%,510px);
+  margin-top:var(--match-gap);
+  padding:var(--match-pad);
+  border:1px solid var(--blue);
+  border-radius:17px;
+  background:white;
+  color:var(--text);
+  font-size:var(--match-copy);
+  line-height:1.55;
+}
+#arena .outcome h2{margin:0 0 10px;color:var(--link);font-size:var(--match-title)}
+.outcome .resultBody p{margin:6px 0}
+.outcome .resultBody [role=status]{min-height:0;margin:8px 0;color:var(--link)}
+.outcome .resultActions{gap:8px;margin-top:var(--match-gap)}
+#arena .roomOffline{
+  width:max-content;
+  max-width:calc(100% - 24px);
+  padding:8px 14px;
+  border:1px solid var(--blue);
+  background:white;
+  color:var(--link);
+  font-size:14px;
+  font-weight:700;
+  text-align:center;
+}
+#arena #toast:not(:empty){max-width:min(480px,calc(100% - 24px));font-size:14px;line-height:1.5;text-align:center}
+.duel .announcement{padding-inline:12px;font-size:clamp(17px,min(3vw,5dvh),30px);text-align:center;letter-spacing:.02em}
+@media(max-width:520px){
+
+  .duel .standbyButtons{grid-column:1/-1;grid-auto-flow:column;grid-auto-columns:1fr}
+  #arena .duel .targetBar button{padding-inline:5px}
+}
+@media(max-height:480px){
+  #arena :is(.duel,.outcome,.matchConfirm){
+    --match-title:17px;
+    --match-copy:13px;
+    --match-gap:7px;
+    --match-pad:9px;
+    --match-button:34px;
+  }
+  #arena .duel .effectHeader{padding:4px 8px}
+  #arena .duel .effectHeader button{min-height:30px}
+
+  #arena .duel .quickActions{padding:4px 8px}
+  .duel .choiceSource{max-height:20dvh}
+}
+
+.duel .matZone[data-target]::before{
+  content:"放置";
+  position:absolute;
+  z-index:6;
+  top:4px;
+  left:50%;
+  translate:-50% 0;
+  pointer-events:none;
+  padding:1px 4px;
+  border-radius:5px;
+  background:#def5ff;
+  color:#07568c;
+  font-size:clamp(9px,1.25dvh,12px);
+  font-weight:700;
+  white-space:nowrap;
+}
+#arena .duel .quickActions strong{
+  font-size:var(--match-copy);
+  line-height:1.2;
+  color:var(--link);
+}
+#arena .duel .quickActions button[data-action]{min-width:0;max-width:100%}
+
+/* Each list reserves five slots, independent of hand size and item count. */
+#arena .duel dialog{
+  --slot-gap:clamp(4px,1vw,12px);
+  --list-height:clamp(200px,39vw,298px);
+  --header-height:60px;
+  --match-pad:clamp(8px,2vw,18px);
+  height:min(320px,calc(100dvh - 20px));
+}
+#arena .duel :is(.picker,.pileBox:has(.options,.standbyList)){
+  --match-width:740px;
+  height:var(--list-height);
+}
+#arena .duel .picker{height:calc(var(--list-height) + 34px)}
+#arena .duel .pileBox:has(.targetCards,.standbyList){height:calc(var(--list-height) + 225px)}
+#arena .duel .cardInfo{height:min(740px,90dvh)}
+#arena .duel .matchConfirm,#arena .matchConfirm{height:190px;align-content:center}
+#arena .duel .pileBox:has(input){height:200px}
+#arena .duel .pileBox:has(.abilityBody){--match-width:580px;height:min(390px,92dvh)}
+#arena .duel dialog .effectHeader{
+  flex:0 0 var(--header-height);
+  flex-wrap:nowrap;
+  overflow:auto;
+  padding:6px 10px;
+}
+#arena .duel dialog .effectHeader h2{min-width:0;font-size:var(--match-title);max-height:100%;overflow:auto}
+#arena .duel dialog .effectHeader small{flex:0 1 44%;overflow-wrap:anywhere}
+#arena .duel dialog>.options{
+  display:grid;
+  grid-template-columns:none;
+  grid-auto-flow:column;
+  grid-auto-columns:calc((100% - 4 * var(--slot-gap)) / 5);
+  grid-template-rows:minmax(0,1fr);
+  gap:var(--slot-gap);
+  flex:1 1 0;
+  margin:0;
+  padding:5px;
+  justify-content:start;
+  align-items:start;
+  scrollbar-gutter:auto;
+  scroll-snap-type:x proximity;
+}
+.duel dialog>.options>div,.duel .standbyRow{scroll-snap-align:start}
+#arena .duel dialog>.options>.emptyPile{position:absolute;inset:48% 0 auto}
+#arena .duel dialog .choiceSource{flex:0 0 98px;max-height:none}
+#arena .duel dialog .targetCards{flex:1 1 0;min-height:0}
+#arena .duel dialog .abilityBody{flex:1}
+#arena .duel dialog>.abilityButtons:not(.pendingOrder){height:var(--match-button);overflow:auto}
+#arena .duel .quickActions{width:min(380px,94%);height:88px;align-content:center;overflow:auto}
+#arena .duel .promptActions{display:flex;gap:8px}
+#arena .duel .quickActions.paymentPrompt{height:66px}
+#arena .duel .cardMenu{width:180px;max-height:85dvh}
+#arena .duel .targetBar{width:min(460px,100%);justify-content:center}
+#arena .duel .boardHint{color:var(--link);font-weight:700}
+#arena .outcome .resultBody{height:min(270px,62dvh);overflow:auto}
+#arena .outcome .resultBody [role=status]{height:1.6em;overflow:auto}
+@media(max-width:520px){
+  #arena .duel dialog .effectHeader{padding:4px 8px}
+  #arena .duel dialog .effectHeader h2{font-size:14px;line-height:1.2}
+  #arena .duel dialog>.options>div{font-size:11px}
+  #arena .duel dialog>.abilityButtons:not(.pendingOrder){height:50px}
+  #arena .duel .quickActions.paymentPrompt{height:84px}
+}
+@media(max-height:520px){
+  #arena .duel dialog{--list-height:225px;--header-height:40px;--match-pad:8px;--match-gap:6px}
+  #arena .duel :is(.picker,.pileBox:has(.options,.standbyList)){--match-width:min(660px,148dvh)}
+  #arena .duel .pileBox:has(.targetCards,.standbyList){height:calc(100dvh - 18px)}
+  #arena .duel dialog .choiceSource{flex-basis:19dvh}
+  #arena .duel dialog .targetCards button.face[data-pick]{width:min(100%,23dvh)}
+  #arena .duel dialog>.options>div{font-size:11px}
+  #arena .duel .quickActions.paymentPrompt{height:50px}
+}
+.phoneLandscape body > *, .phoneLandscape dialog[open], .phoneLandscape dialog::backdrop{
+  visibility:hidden !important;
+  pointer-events:none !important;
+}
+.phoneLandscape body::after{
+  content:"请将手机转回竖屏";
+  position:fixed;
+  inset:0;
+  display:grid;
+  place-items:center;
+  background:var(--wash);
+  color:var(--link);
+  font-size:20px;
+  font-weight:700;
+}
+@media(orientation:portrait){
+  #arena .duel dialog :is(.choiceSource,.abilityBody){
+    grid-template-rows:minmax(0,1fr);
+    overflow:hidden;
+    scrollbar-gutter:auto;
+  }
+  #arena .duel dialog .abilityBody{--art-width:min(29vw,138px)}
+  #arena .duel dialog .choiceSource{--art-width:58px}
+  #arena .duel dialog .abilityBody>img{float:none;margin:0;max-height:100%}
+  #arena .duel dialog :is(.choiceSource>div,.abilityBody>p){
+    min-height:0;
+    height:100%;
+    margin:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+  }
+  #arena .duel .cardInfo form{position:absolute;inset:0 0 auto}
+  #arena .duel .cardInfo .reading{flex:1;scrollbar-gutter:auto}
+  #arena .duel .cardInfo .reading>img{display:block;width:100%;height:min(36dvh,300px);object-fit:contain}
+  #arena .duel .cardInfo .reading h2{margin:10px 0 4px;font-size:17px}
+}
+
+/* Every queued effect owns its source, text and actions. */
+#arena .duel .pileBox:has(.standbyList){height:min(780px,94dvh)}
+#arena .duel dialog .standbyList{
+  flex:1;
+  grid-auto-rows: max(110px,calc((100% - 32px) / 5));
+  align-content:start;
+  scrollbar-gutter:auto;
+  overflow-x:hidden;
+}
+#arena .duel .standbyRow{
+  grid-template-columns:clamp(48px,7dvh,70px) minmax(0,1fr) clamp(78px,14vw,112px);
+  grid-template-rows:minmax(0,1fr);
+  gap:10px;
+  padding:8px;
+  align-items:start;
+}
+.duel .standbyRow>div:nth-child(2){max-height:100%;overflow:auto;scrollbar-width:thin}
+#arena .duel .standbyArt{width:min(100%,6.8dvh);justify-self:center}
+#arena .duel .standbyButtons{grid-column:auto;grid-auto-flow:row;grid-template-columns:100%}
+#arena .duel .standbyButtons button{min-height:36px;padding:4px 6px}
+@media(max-width:520px){
+  #arena .duel .standbyRow{gap:6px;padding:6px;grid-template-columns:52px minmax(0,1fr) 68px}
+  #arena .duel .standbyRow strong{font-size:14px}
+  #arena .duel .standbyRow p{font-size:13px;line-height:1.45}
+}

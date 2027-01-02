@@ -1,12 +1,13 @@
 // Isolated browser regression. Only a local test match is exposed.
 import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { randomUUID } from 'node:crypto'
 import { createGame, act, view, choices } from '../server/src/game.ts'
 import type { Game, Piece } from '../server/src/game.ts'
 import type { Print } from '../server/src/va-catalog.ts'
 import { stripTypeScriptTypes } from 'node:module'
+import images from '../client/public/card-images.ts'
 const rows: Print[] = JSON.parse(
   readFileSync(new URL('../server/data/va/cards.json', import.meta.url), 'utf8'),
 )
@@ -42,7 +43,25 @@ function fixture() {
   return g
 }
 const token = randomUUID()
-const files = ['practice.ts', 'drag.ts', 'motion.ts', 'style.css', 'arena.css', 'theme.css']
+const files = [
+  'practice.ts',
+  'board.ts',
+  'drag.ts',
+  'motion.ts',
+  'style.css',
+  'arena.css',
+  'theme.css',
+  'card-images.ts',
+]
+const assetPaths = new Set([
+  ...Object.values(images),
+  '/back-sky-reference.png',
+  '/back-rose.png',
+  '/bg_circle_sp.png',
+  '/bg_bar_sp.png',
+  '/playmat.svg',
+])
+const screenshotDir = process.env.RFY_MATCH_SHOTS
 import { connect } from './room-client.ts'
 import { matchMaker } from '@colyseus/core'
 process.env.NODE_ENV = 'test'
@@ -95,6 +114,10 @@ let main: Awaited<ReturnType<typeof seed>> | null = null,
 const server = createServer(async (req, res) => {
   try {
     const name = req.url!.slice(1)
+    if (assetPaths.has('/' + name)) {
+      res.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : 'image/png')
+      return res.end(readFileSync(new URL('../client/public/' + name, import.meta.url)))
+    }
     if (files.includes(name)) {
       res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript')
       const source = readFileSync(new URL('../client/public/' + name, import.meta.url), 'utf8')
@@ -104,15 +127,15 @@ const server = createServer(async (req, res) => {
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       return res.end(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
  <link rel=stylesheet href="/style.css"><link rel=stylesheet href="/arena.css"><link rel=stylesheet href="/theme.css">
- <body class=signed><main id=arena></main><script type=module src="/${token}/test.js"></script>`)
+ <body class=signed><div id=arena><div class=practice></div></div><script type=module src="/${token}/test.js"></script>`)
     }
     if (name === token + '/test.js') {
       res.setHeader('Content-Type', 'text/javascript')
       return res.end(
         stripTypeScriptTypes(
           readFileSync(new URL('./va-steps.ts', import.meta.url), 'utf8').replace(
-            '../client/public/practice.ts',
-            '/practice.ts',
+            /\.\.\/client\/public\/(practice|card-images)\.ts/g,
+            '/$1.ts',
           ),
         ),
       )
@@ -255,7 +278,10 @@ try {
       done = (e) => (e ? j(e) : r())
     })
   } else {
-    for (const size of ['1280,900', '390,844', '844,390']) {
+    const sizes = ['1280,900', '390,844', '844,390']
+    const selected = process.argv.find((arg) => arg.startsWith('--viewport='))?.slice(11)
+    if (selected && !sizes.includes(selected)) throw Error('Unsupported viewport: ' + selected)
+    for (const size of selected ? [selected] : sizes) {
       main = await seed(fixture())
       const browser = await chromium.launch(
         process.env.VA_BROWSER
@@ -266,10 +292,32 @@ try {
       try {
         const [width, height] = size.split(',').map(Number)
         const page = await browser.newPage({ viewport: { width, height } })
+        if (screenshotDir) {
+          mkdirSync(screenshotDir, { recursive: true })
+          await page.exposeFunction('captureMatch', async (label: string) => {
+            await page.evaluate(async () => {
+              await Promise.allSettled([...document.images].map((image) => image.decode()))
+              for (const overlay of document.querySelectorAll('.duel :is(dialog[open],.quickActions,.cardMenu)')) {
+                const rect = overlay.getBoundingClientRect()
+                if (rect.left < -1 || rect.right > innerWidth + 1 || rect.top < -1 || rect.bottom > innerHeight + 1)
+                  throw Error('Overlay outside viewport: ' + overlay.className)
+              }
+              for (const row of document.querySelectorAll('dialog[open] .options')) {
+                const tops = Array.from(row.children, (element) => element.getBoundingClientRect().top)
+                if (tops.some((top) => Math.abs(top - tops[0]) > 1)) throw Error('Card list wrapped')
+              }
+            })
+            await page.screenshot({
+              path: `${screenshotDir}/${width}x${height}-${label}.png`,
+              animations: 'disabled',
+            })
+          })
+        }
         await new Promise<void>((r, j) => {
           done = (e) => (e ? j(e) : r())
           page.once('crash', () => j(Error('Browser crashed ' + size)))
-          timeout = setTimeout(() => j(Error('Browser timeout ' + size)), 65000)
+          page.on('pageerror', j)
+          timeout = setTimeout(() => j(Error('Browser timeout ' + size)), screenshotDir ? 120000 : 65000)
           void page.goto(url).catch(j)
         })
         console.log('PASS', size)

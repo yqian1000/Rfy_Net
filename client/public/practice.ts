@@ -128,7 +128,9 @@ export async function practice(
   }
   function targetBar() {
     const queue = reviewing || standby() || (g.actions[0]?.response && !granted)
-    return `<div class="targetBar" role="group" aria-label="场上选择">
+    const title = g.prompt || '待机效果'
+    return `<div class="targetBar" role="group" aria-label="${esc(title)}">
+      <span title="${esc(title)}">${esc(title)}</span>
       ${queue ? '' : selectionButtons()}
       <button data-expand>⤢ 放大${queue ? '效果列表' : ''}</button></div>`
   }
@@ -140,11 +142,15 @@ export async function practice(
       if (batch.size < (a.batch ?? 1)) batch.add(index)
     }
     const box = page.querySelector<HTMLElement>('.targetCards')
-    const scroll = box?.scrollTop
+    const scroll = box?.scrollLeft
+    const focused =
+      document.activeElement instanceof HTMLElement ? document.activeElement.dataset.pick : undefined
     if (minimized) render()
     else {
       showCandidates()
-      page.querySelector<HTMLElement>('.targetCards')!.scrollTop = scroll ?? 0
+      page.querySelector<HTMLElement>('.targetCards')!.scrollLeft = scroll ?? 0
+      if (focused !== undefined)
+        page.querySelector<HTMLElement>(`[data-pick="${focused}"]`)?.focus({ preventScroll: true })
     }
   }
   function delta(c: Card, key: Stat) {
@@ -287,8 +293,10 @@ export async function practice(
     if (playing || g.result) return ''
     if (payment) {
       const { cost, keys, slot = -1, pa, skill } = payment
-      return `<div class="quickActions"><span>${skill ? '发动效果 · 选择能量' : pa ? '选择竖置伙伴' : (slot < 0 ? '前排' : '后排 ' + (slot + 1)) + ' · 点选能量或伙伴'}</span>
-        <button class="primary" data-confirm ${keys.length === cost ? '' : 'disabled'}>${pa ? '攻击' : '支付'} ${keys.length} / ${cost}</button><button data-cancel>取消</button></div>`
+      const title = pa ? '选择竖置伙伴' : skill ? '选择效果费用' : `支付${slot < 0 ? '前排' : '后排 ' + (slot + 1)}费用`
+      return `<div class="quickActions paymentPrompt" role="group" aria-label="${title}">
+        <strong>${title}</strong>
+        <div class="promptActions"><button class="primary" data-confirm ${keys.length === cost ? '' : 'disabled'}>${pa ? '攻击' : '支付'} ${keys.length} / ${cost}</button><button data-cancel>取消</button></div></div>`
     }
     if (g.phase === 'bonus' && g.actor === 0) {
       const index = g.actions.findIndex((a) => a.kind === 'bonus' && a.card === partner)
@@ -496,7 +504,7 @@ export async function practice(
             return `<div>${c.id ? face(c) : cardBack(Number(seat))}<small>${!c.id ? '盖放' : c.covered ? '己方盖放' : esc(c.name)}${c.rest ? ' · 横置' : ''}</small>
           ${skill ? `<button class="primary" data-action="${g.actions.indexOf(skill)}">发动效果${skill.cost ? ' · ' + skill.cost + ' 能量' : ''}</button>` : ''}</div>`
           })
-          .join('') || '暂无卡片'
+          .join('') || '<p class="emptyPile">暂无卡片</p>'
       }</div>`
     box.showModal()
   }
@@ -515,9 +523,9 @@ export async function practice(
           .map((a, i) => `<button class="${i ? '' : 'primary'}" data-action="${i}">${esc(a.label)}</button>`)
           .join('')
     box.setAttribute('aria-label', '发动效果 · ' + info.name)
-    box.innerHTML = `<div class="effectHeader"><small>发动效果 · ${esc(info.id)}</small>
-      <h2>${esc(g.prompt || info.name)}</h2></div>
-      <div class="abilityBody">${art(info.id, info.name, false)}<p>${esc(g.details?.[info.id]?.effect || info.text)}</p></div>
+    box.innerHTML = `<div class="effectHeader"><h2>${esc(manual ? info.name : g.prompt || info.name)}</h2>
+      <small>发动效果 · ${esc(info.id)}</small></div>
+      <div class="abilityBody">${listArt(info.id, info.name)}<p>${esc(info.text || g.details?.[info.id]?.effect)}</p></div>
       <div class="abilityButtons">${buttons}</div>`
     box.oncancel = manual ? null : (e) => e.preventDefault()
     box.showModal()
@@ -655,9 +663,17 @@ export async function practice(
       return
     }
     const origin = granted ? grant : options[0].origin
-    box.innerHTML = `<div class="effectHeader choiceSource">
-      ${origin ? listArt(origin.id, origin.name) : ''}<div><strong>${esc(origin?.name ?? '选择效果对象')}</strong>
-      <p>${esc(origin?.text ?? g.prompt)}</p></div><button data-minimize>− 缩小</button></div>
+    const title = granted ? '选择用于' + response + '的手牌' : g.prompt || '选择效果对象'
+    const titlePrefix = origin ? origin.name + ' · ' : ''
+    const heading = titlePrefix && title.startsWith(titlePrefix) ? title.slice(titlePrefix.length) : title
+    box.innerHTML = `<div class="effectHeader"><h2>${esc(heading)}</h2><button data-minimize>− 缩小</button></div>
+      ${
+        origin
+          ? `<div class="choiceSource">
+      ${listArt(origin.id, origin.name)}<div><strong>${esc(origin.name)}</strong>
+      <p>${esc(origin.text)}</p></div></div>`
+          : ''
+      }
       <div class="options targetCards">${picking()
         .map((a) => {
           const c = a.candidate,
@@ -697,7 +713,6 @@ export async function practice(
         <small class="pickLocation">${esc(location)}${state ? '<br><b>' + state + '</b>' : ''}</small></div>`
         })
         .join('')}</div>
-      <strong>${esc(granted ? '选择用于' + response + '的手牌' : g.prompt || '选择效果对象')}</strong>
       <div class="abilityButtons">${selectionButtons()}</div>`
     box.showModal()
   }
@@ -844,12 +859,12 @@ export async function practice(
     if (!playing) {
       if (opening) controls = '选择后随机决定先后攻'
       if (g.phase === 'energy')
-        controls = `已选伙伴 ${+(partner !== null)}/1 · 非伙伴 ${+(energy !== null)}/1　点击手牌选择或取消`
+        controls = `伙伴 ${+(partner !== null)}/1 · 非伙伴 ${+(energy !== null)}/1`
       if (g.phase === 'main')
-        controls = selected !== null ? '点击目标位置放置，点击空白处取消' : '点击或拖动手牌、Entry 至目标位置'
+        controls = selected !== null ? '点选高亮卡位放置' : '点击或拖动卡片放置'
       if (g.phase === 'attack')
         controls = actions.length > 1 ? '点击高亮成员或拖至前排攻击' : '暂无可支援成员'
-      if (payment) controls = payment.pa ? '选择 3 张竖置伙伴后确认攻击' : '金色为已选费用 · 点选可替换或取消'
+      if (payment) controls = '点选可更换 · 金色为已选'
       if (g.actor === 1) controls = '等待对手操作…'
       if (g.result) controls = '对局结束'
     }
@@ -873,9 +888,13 @@ export async function practice(
         <div class="matBackdrop" aria-hidden="true"></div>
         <div class="grip rival"><small>对手手牌 ${opponent.hand}</small>${Array.from({ length: opponent.hand as number }, () => `<div class="spread">${cardBack(1)}</div>`).join('')}</div>
         ${field(opponent)}${turnDivider()}${field(p)}
-        <div class="controls">${minimized ? targetBar() : controls || phaseLabel}</div>
+        <div class="controls">${minimized ? targetBar() : controls ? `<span class="boardHint" role="status">${controls}</span>` : ''}</div>
         <div class="grip own"><small>我方手牌 ${(p.hand as Card[]).length}</small>${tiles}</div>
         ${quickActions()}${picker}<dialog class="cardInfo" aria-label="卡片详情"></dialog><dialog class="pileBox" aria-label="查看区域"></dialog>
+        <dialog class="matchConfirm" aria-label="确认认输">
+          <h2>确认认输？</h2><p>认输将立即结束本局。</p>
+          <form method="dialog" class="abilityButtons"><button autofocus>取消</button><button type="button" class="primary" data-concede-confirm>确认认输</button></form>
+        </dialog>
       </div>
       <aside class="chronicle">${g.kind === 'activate' ? `<section class="effectReading"><div class="panelTitle">发动效果</div><div class="reading">${inspect(g.target as Card)}</div></section>` : ''}<div class="panelTitle">对局记录<button data-drawer="log">收起</button></div>
         ${
@@ -1067,7 +1086,7 @@ export async function practice(
     if ('view' in d) {
       closeMenu()
       const dialog = page.querySelector<HTMLDialogElement>('.cardInfo')!
-      dialog.innerHTML = `<form method="dialog"><button class="dialogClose" aria-label="关闭">×</button></form><div class="reading">${inspect(menuCard)}</div>`
+      dialog.innerHTML = `<form method="dialog"><button class="dialogClose" aria-label="关闭">×</button></form><h2>卡片详情</h2><div class="reading">${inspect(menuCard)}</div>`
       return dialog.showModal()
     }
     if ('list' in d) {
@@ -1091,9 +1110,11 @@ export async function practice(
       return render()
     }
     if ('inspect' in d) return menu(b!, visible.get(Number(d.inspect))!)
-    if ('concede' in d) {
-      if (confirm('确认认输并结束对局吗？')) return send({ id: g.id, version: g.version, concede: true })
-      return
+    const confirmBox = page.querySelector<HTMLDialogElement>('.matchConfirm')!
+    if ('concede' in d) return confirmBox.showModal()
+    if ('concedeConfirm' in d) {
+      confirmBox.close()
+      return send({ id: g.id, version: g.version, concede: true })
     }
     if ('action' in d) return chooseAction(Number(d.action))
     if (selected !== null && !(e.target as HTMLElement).closest('dialog')) {

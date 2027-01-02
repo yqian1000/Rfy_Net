@@ -392,19 +392,21 @@ function Table({ code }: { code: string }) {
       pending(false)
     }
   }
+  const leaveDialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (notice || !state?.game || state.table.phase !== 'playing') return
-    const matchId = state.game.id
+    const dialog = leaveDialog.current!
     function leave(event: MouseEvent) {
       if (!(event.target instanceof Element) || !event.target.closest('[data-go]')) return
       event.stopPropagation()
       event.preventDefault()
-      if (confirm('离开房间将立即判负并关闭房间，确认离开？')) {
-        transport.current?.({ op: 'leave', matchId }).catch((e) => tip(message(e)))
-      }
+      if (!dialog.open) dialog.showModal()
     }
     document.addEventListener('click', leave, true)
-    return () => document.removeEventListener('click', leave, true)
+    return () => {
+      document.removeEventListener('click', leave, true)
+      dialog.close()
+    }
   }, [notice, state?.game?.id, state?.table.phase])
   if (notice || !state || (state.table.phase === 'closed' && !state.game?.result))
     return (
@@ -425,6 +427,23 @@ function Table({ code }: { code: string }) {
     return (
       <>
         <Board key={game.id} state={state} send={send} />
+        <dialog className="matchConfirm" aria-label="确认离开对局" ref={leaveDialog}>
+          <h2>离开对局？</h2>
+          <p>离开房间将立即判负并关闭房间。</p>
+          <form method="dialog" className="abilityButtons">
+            <button autoFocus>取消</button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                leaveDialog.current!.close()
+                transport.current?.({ op: 'leave', matchId: game.id }).catch((e) => tip(message(e)))
+              }}
+            >
+              确认离开
+            </button>
+          </form>
+        </dialog>
         {!game.result && !cpu && table.seats.some((s) => !s.online) && (
           <div className="roomOffline" role="status">
             对手掉线，等待重连（最多 90 秒）

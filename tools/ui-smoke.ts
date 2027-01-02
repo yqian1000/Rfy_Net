@@ -38,9 +38,15 @@ try {
     for (const [name, width, height] of [
       ['wide', 1440, 900],
       ['mobile', 390, 844],
+      ['desktop-small', 1024, 600],
     ] as const) {
       const p = await browser.newPage({
         viewport: { width, height },
+        ...(name === 'mobile' && {
+          isMobile: true,
+          hasTouch: true,
+          userAgent: 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+        }),
         reducedMotion: 'reduce',
       })
       const errors: string[] = []
@@ -49,6 +55,12 @@ try {
       p.setDefaultTimeout(6000)
       const shot = async (id: string, selector: string) => {
         await p.waitForSelector(selector)
+        if (['opening', 'leave', 'concede', 'result'].includes(id)) {
+          assert.equal(await p.locator(id === 'result' ? '.resultBody' : selector).evaluate((element) => {
+            const rect = element.getBoundingClientRect()
+            return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
+          }), true, id + ' outside viewport')
+        }
         await p.evaluate(() =>
           Promise.allSettled([...document.images].filter((x) => x.loading !== 'lazy').map((x) => x.decode())),
         )
@@ -210,14 +222,38 @@ try {
       await p.getByText(/种卡暂不支持卡效/).waitFor({ state: 'detached' })
       await select.selectOption(djId)
       await p.click('[data-ready]')
+      await p.waitForSelector('#toast:empty', { state: 'attached' })
       await shot('opening', '.picker')
+      if (name === 'mobile') {
+        await p.setViewportSize({ width: 844, height: 390 })
+        await shot('rotate', 'html.phoneLandscape')
+        await p.setViewportSize({ width, height })
+        await p.waitForSelector('.picker[open]', { state: 'visible' })
+      }
+      assert.equal(await p.locator('.picker .options').evaluate((row) => {
+        const fifth = row.children[4]?.getBoundingClientRect()
+        if (fifth && fifth.right > row.getBoundingClientRect().right + 1) return false
+        row.scrollLeft = row.scrollWidth
+        const reachedEnd = row.scrollLeft > 0
+        row.scrollLeft = 0
+        return reachedEnd || row.scrollWidth === row.clientWidth
+      }), true)
       await p.click('.picker [data-action]')
       await p.getByText(/房间对战 · 卡片效果已启用/).waitFor({ state: 'attached' })
       await p.waitForSelector('.picker', { state: 'detached' })
       await p.waitForSelector('.duel[aria-busy=false] [data-concede]', {
         timeout: 20000,
       })
+      await p.click('.turnBar [data-go=competition]')
+      await shot('leave', '.matchConfirm[open]:not(.duel *)')
+      await p.keyboard.press('Escape')
       await p.click('[data-concede]')
+      await shot('concede', '.duel .matchConfirm[open]')
+      await p.keyboard.press('Escape')
+      await p.waitForSelector('.duel .matchConfirm', { state: 'hidden' })
+      await p.click('[data-concede]')
+      await p.click('[data-concede-confirm]')
+      await shot('result', '.outcome')
       await p.click('.outcome [data-go=competition]')
       await p.click('#player')
       await p.click('#logout')
@@ -316,6 +352,7 @@ try {
   // Explicit page exit now counts as leaving the room. Reconnection is covered by HTTP tests.
   await b.waitForSelector('[data-concede]')
   await b.click('[data-concede]')
+  await b.click('[data-concede-confirm]')
   await a.getByText('胜利', { exact: false }).first().waitFor()
   await b.getByText('败北', { exact: false }).first().waitFor()
   await a.screenshot({ path: dir + '/win.png', animations: 'disabled' })
@@ -324,6 +361,8 @@ try {
   await a.getByText('再来一局', { exact: true }).click()
   await b.getByText('同意再来一局', { exact: true }).click()
   await a.click('.picker [data-go=competition]')
+  await a.screenshot({ path: dir + '/leave.png', animations: 'disabled' })
+  await a.getByRole('button', { name: '确认离开' }).click()
   await b.getByText(/胜利 · 对手离开房间/).waitFor()
   await b.click('.outcome [data-go=competition]')
   await b.click('nav [data-go=home]')
