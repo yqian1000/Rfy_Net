@@ -415,3 +415,19 @@ body:has(.loginScreen){padding:0;display:block}
 
 #advanced .filterSlot{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;margin-top:9px}
 #arena #filters .filterSlot > :is(.traits,select){grid-area:1/1;margin:0}
+
+#arena .duel dialog:has(.targetCards){width:min(94vw,850px);max-height:92dvh;gap:10px}
+.duel .choiceSource{display:flex;gap:12px;align-items:center;min-height:0;overflow:auto}
+.duel .choiceSource img{width:min(14vw,11dvh);border-radius:5px}
+.duel .choiceSource p{font-size:14px;margin:4px 0;white-space:pre-line;overflow-wrap:anywhere}
+.duel .pileBox .options.targetCards{display:grid;grid-template-columns:repeat(auto-fit,var(--pick-width));justify-content:center;align-items:start;gap:12px;min-height:0;margin:0;padding:8px;overflow:auto}
+#arena .duel .targetCards button.face[data-pick]{width:100%;position:relative;padding:0}
+.duel .targetCards .pickLocation{display:block;font-size:12px;line-height:1.4;overflow-wrap:anywhere;color:var(--text)}
+.duel .targetCards [data-order]:after{content:attr(data-order);position:absolute;top:0;right:0;background:var(--action);color:white;border-radius:50%;padding:3px 6px}
+.duel .choiceSource,.duel .pileBox:has(.targetCards)>.abilityButtons{flex:none}
+.duel .choiceSource{max-height:24dvh}
+.duel .pileBox:has(.standbyList) .effectHeader{max-height:30dvh;overflow:auto}
+
+.duel .pileBox:has(.targetCards)>.abilityButtons{grid-auto-flow:column;grid-auto-columns:1fr;margin-top:0}
+#arena .duel .pileBox:has(.targetCards)>.abilityButtons button{min-width:0;white-space:nowrap;padding:5px 8px;font-size:14px}
+@media(max-height:480px){#arena .duel dialog:has(.targetCards){padding:8px;gap:5px}.duel .choiceSource p{margin:0;font-size:12px}}

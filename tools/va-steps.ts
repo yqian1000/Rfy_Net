@@ -110,7 +110,8 @@ try {
     location.reload()
   } else {
     if (!state.prompt || state.version !== 1) throw Error('Invalid resume')
-    await click('.pileBox[open] .options button[data-action]')
+    await click('.pileBox[open] [data-pick]')
+    await click('[data-pickconfirm]')
     for (let i = 0; i < 120 && page.querySelector('.duel[aria-busy="true"]'); i++) await wait(50)
     if (
       page.querySelector('.duel[aria-busy="true"],.movingCard,.vaBurst') ||
@@ -208,9 +209,18 @@ try {
         return resolved
       })
       if (page.querySelectorAll('.targetCards button.face').length !== 2) throw Error('Missing field choices')
-      if (page.querySelector('.targetCards .sourceTag')?.textContent !== '成员区 · 竖置')
+      if (!page.querySelector('.targetCards .pickLocation')?.textContent?.includes('成员区'))
         throw Error('Missing member tag')
       await click('[data-minimize]')
+      for (const zone of ['.mine .discard', '.away .power', '.mine .retire']) {
+        await click(zone)
+        if (
+          !page.querySelector('.pileBox[open] [data-closepile]') ||
+          page.querySelector('.pileBox [data-minimize]')
+        )
+          throw Error('Invalid area viewer')
+        await click('[data-closepile]')
+      }
       await click('.away .effectTarget[data-target="1"]')
       if (picked !== null || !page.querySelector('.targetBar .primary'))
         throw Error('Choice submitted too early')
@@ -225,18 +235,38 @@ try {
         skippedIndex = data.index
         return skipped
       })
-      if (page.querySelector('.abilityButtons')) throw Error('Redundant activation prompt')
+      if (!page.querySelector('.targetCards') || page.querySelector('.abilityBody'))
+        throw Error('Redundant activation prompt')
       await click('[data-minimize]')
       await click('.targetBar [data-action="1"]')
       if (skippedIndex !== 1) throw Error('Optional target did not skip')
       for (const responseTest of ['block', 'cancel']) {
         const { pending, result } = await api({ responseTest })
+        if (responseTest === 'block') {
+          const grant = structuredClone(pending)
+          grant.actions[0].candidate.grantedBy = {
+            id: 'test',
+            name: '手牌阻挡',
+            text: '使用手牌',
+            location: '参赛区',
+          }
+          await mount(grant, () => {
+            throw Error('Premature response')
+          })
+          await click('[data-grant]')
+          await click('[data-pick]')
+          await click('[data-minimize]')
+          await click('.own .effectTarget')
+          await click('[data-expand]')
+          await click('[data-pickcancel]')
+          if (!page.querySelector('[data-grant]')) throw Error('Response list not restored')
+        }
         await mount(pending, () => result)
-        if (page.querySelector('.targetCards .sourceTag')?.textContent !== '手牌')
+        if (page.querySelector('.standbyArt span:last-child')?.textContent !== '手牌')
           throw Error('Missing hand tag')
         await click('[data-minimize]')
         await click('[data-expand]')
-        await click('.pileBox[open] .targetCards button[data-action="0"]')
+        await click('.pileBox[open] .standbyRow button[data-action="0"]')
         if (responseTest === 'block') {
           if (!page.querySelector('.duel[aria-busy="true"]')) throw Error('Expected opponent playback')
           for (const [selector, card] of [

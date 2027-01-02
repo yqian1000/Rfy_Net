@@ -87,3 +87,5 @@
 M5 运行 node --test server/test/effect-templates.test.ts 核对 VA 印刷号与跨系列样例。npm run test:ui 依次切换 GU、DJ 与 VA 卡组，检查未支持卡号列表排除伙伴并随选择清除。
 
 登录与资料回归使用 `node --test server/test/profile.test.ts` 和 `npm run test:ui`，检查三语过滤、头像昵称刷新、比赛导航、创建房间只提供双人对战且可勾选私密房、单机测试直达及无效房间号反馈。
+
+- 用 `node tools/va-browser.ts` 验证阻挡、取消、手牌代用、选卡确认和缩小后的区域查看。用 `node --test server/test/va.test.ts` 检查待机返回、恢复和过期版本拒绝。

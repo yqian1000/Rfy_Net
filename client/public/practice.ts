@@ -101,23 +101,50 @@ export async function practice(
   const cardChoices = () => g.actions.filter((a): a is Action & { candidate: Candidate } => !!a.candidate)
   const pendingAbility = () => g.actions.find((a) => a.kind === 'answer' && a.ability)?.ability
   const batch = new Set<number>()
-  let minimized = false,
-    fieldIndex: number | null = null
+  let minimized = false
   const declaration = () => g.prompt === '宣言数字（1～9）'
   const standby = () => !!g.actions[0]?.standby
   const ordering = () => g.prompt === '选择先结算的能力'
   const modalChoice = () =>
-    !!g.actions[0]?.loopMax || standby() || declaration() || ordering() || pendingAbility() || cardChoices().length > 0
+    !!g.actions[0]?.loopMax ||
+    standby() ||
+    declaration() ||
+    ordering() ||
+    pendingAbility() ||
+    cardChoices().length > 0
+  let granted = false,
+    reviewing = false
+  const picking = () =>
+    reviewing ? [] : cardChoices().filter((a) => !a.response || (granted && a.candidate.grantedBy))
+  function selectionButtons() {
+    const first = picking()[0]
+    const count = first.batch ?? 1
+    const valid = batch.size && (!first.exact || batch.size === count)
+    const skip = g.actions.findIndex((a) => a.kind === 'answer' && !a.candidate)
+    return `<button class="primary" data-pickconfirm ${valid ? '' : 'disabled'}>确认${count > 1 ? ' ' + batch.size + '/' + count : ''}</button>
+      <button data-pickcancel>取消</button>
+      ${!granted && skip >= 0 ? '<button data-action="' + skip + '">跳过</button>' : ''}`
+  }
   function targetBar() {
-    if (standby()) return '<div class="targetBar"><button data-expand>放大待机效果</button></div>'
-    const chosen = g.actions[fieldIndex ?? -1]?.candidate
-    const skip = g.actions.findIndex((a) => a.kind === 'answer' && a.label === '跳过')
+    const queue = reviewing || standby() || (g.actions[0]?.response && !granted)
     return `<div class="targetBar" role="group" aria-label="场上选择">
-      <span title="${esc(g.prompt)}">${esc(g.prompt)}</span>
-      ${chosen ? `<button class="primary" data-action="${fieldIndex}">选中</button>` : ''}
-      ${skip >= 0 ? `<button data-action="${skip}">跳过</button>` : ''}
-      <button data-expand aria-label="放大选卡列表">⤢ 放大</button>
-    </div>`
+      ${queue ? '' : selectionButtons()}
+      <button data-expand>⤢ 放大${queue ? '效果列表' : ''}</button></div>`
+  }
+  function toggleChoice(index: number) {
+    const a = g.actions[index]
+    if (!picking().some((option) => option === a)) return
+    if (!batch.delete(index)) {
+      if (!a.batch) batch.clear()
+      if (batch.size < (a.batch ?? 1)) batch.add(index)
+    }
+    const box = page.querySelector<HTMLElement>('.targetCards')
+    const scroll = box?.scrollTop
+    if (minimized) render()
+    else {
+      showCandidates()
+      page.querySelector<HTMLElement>('.targetCards')!.scrollTop = scroll ?? 0
+    }
   }
   function delta(c: Card, key: Stat) {
     const base = g.details?.[c.id]?.[key]
@@ -128,10 +155,12 @@ export async function practice(
   function face(c: Card | undefined, attrs = '', cls = '', overlay = '') {
     if (!c?.id) return cardBack(0)
     visible.set(c.key, c)
-    const target = g.actions.find((a) => a.candidate?.field && a.candidate.key === c.key)
+    const target = picking().find(
+      (a) => (a.candidate.field || a.candidate.zone === 'hand') && a.candidate.key === c.key,
+    )
     if (target) {
       const i = g.actions.indexOf(target)
-      attrs += ` data-target="${i}" aria-pressed="${i === fieldIndex}"`
+      attrs += ` data-target="${i}" aria-pressed="${batch.has(i)}"`
     }
     const side = g.players[1]
     const image = c.mask ? cardBack(side.entry === c || side.members.includes(c)) : art(c.id, c.name, false)
@@ -328,7 +357,7 @@ export async function practice(
         slot !== null &&
         slot >= 0 &&
         g.actions.some((a) => a.kind === 'attack' && a.slot === slot)
-      const slotAttr = ['rebirth', 'waiting', 'energy'].includes(pileKey)
+      const slotAttr = ['rebirth', 'waiting', 'energy', 'retire'].includes(pileKey)
         ? 'role="button" tabindex="0"'
         : slot === null
           ? ''
@@ -441,13 +470,14 @@ export async function practice(
   function showPile(value: string) {
     const [seat, key] = value.split(':') as [string, keyof typeof piles]
     const box = page.querySelector<HTMLDialogElement>('.pileBox')!
+    box.setAttribute('aria-label', '查看区域')
     box.oncancel = null
     const cards: Card[] = g.players[Number(seat)][key]
     box.innerHTML = `<button class="dialogClose" data-closepile aria-label="关闭">×</button><h2>${seat === '0' ? '我方' : '对手'} · ${piles[key]} (${cards.length})</h2>
       <div class="options">${
         cards
           .map((c) => {
-            const skill = skillFor(c)
+            const skill = !minimized && skillFor(c)
             return `<div>${c.id ? face(c) : cardBack(Number(seat))}<small>${!c.id ? '盖放' : c.covered ? '己方盖放' : esc(c.name)}${c.rest ? ' · 横置' : ''}</small>
           ${skill ? `<button class="primary" data-action="${g.actions.indexOf(skill)}">发动效果${skill.cost ? ' · ' + skill.cost + ' 能量' : ''}</button>` : ''}</div>`
           })
@@ -476,16 +506,21 @@ export async function practice(
       const dialog = page.querySelector<HTMLDialogElement>('.pileBox')!
       dialog.setAttribute('aria-label', '待机效果')
       dialog.oncancel = (e) => e.preventDefault()
-      dialog.innerHTML = '<div class="effectHeader"><h2>待机效果</h2><button data-minimize>− 缩小</button></div>' +
-        '<div class="standbyList">' + g.actions.map(({ standby: row }, index) => {
-          if (!row) return ''
-          return `<article class="standbyRow">
+      dialog.innerHTML =
+        '<div class="effectHeader"><h2>待机效果</h2><button data-minimize>− 缩小</button></div>' +
+        '<div class="standbyList">' +
+        g.actions
+          .map(({ standby: row }, index) => {
+            if (!row) return ''
+            return `<article class="standbyRow">
             <div class="standbyArt">${art(row.id, row.name, false)}<span>${esc(row.location)}</span></div>
             <div><strong>${esc(row.name)}</strong><p>${esc(row.text)}</p></div>
             <div class="standbyButtons"><button class="primary" data-action="${index}">发动</button>
               ${row.skip === undefined ? '' : '<button data-action="' + row.skip + '">跳过</button>'}
             </div></article>`
-        }).join('') + '</div>'
+          })
+          .join('') +
+        '</div>'
       dialog.showModal()
       return
     }
@@ -550,28 +585,86 @@ export async function practice(
     const box = page.querySelector<HTMLDialogElement>('.pileBox')!
     const options = cardChoices()
     const response = options[0].response
-    const count = options[0].batch
-    const field = !count && (!!response || options.some((a) => a.candidate.field))
-    const optional = !options[0].exact
-    box.setAttribute('aria-label', g.prompt ?? '')
-    box.innerHTML = `<div class="effectHeader"><small>${response || '选择目标'} · ${options.length} 张可选</small>
-      <h2>${esc(g.prompt)}</h2>${field ? '<button data-minimize aria-label="最小化选卡列表">− 收起</button>' : ''}</div>
-      <div class="options targetCards">${options
-        .map((a) => {
-          const c = a.candidate
-          const i = g.actions.indexOf(a)
-          const source = sourceLabel(c) + (c.field ? (c.rest ? ' · 已横置' : ' · 竖置') : '')
-          return `<div><button class="face${c.type === 'Rebirth' ? ' landscape' : ''}" data-${count ? 'batch' : 'action'}="${i}" aria-pressed="${count ? batch.has(i) : i === fieldIndex}" aria-label="${source} · ${esc(a.label)}">
-        ${c.hidden || c.mask ? cardBack(c.hidden ? 1 : 0) : art(c.id!, c.name, false)}
-        <span class="sourceTag">${source}</span></button><small>${esc(a.label)}</small></div>`
-        })
-        .join(
-          '',
-        )}</div>${count ? '<button class="primary" data-batchconfirm ' + (batch.size && (optional || batch.size === count) ? '' : 'disabled') + '>确认选择 ' + batch.size + ' / ' + count + '</button>' : ''}${g.actions.map((a, i) => (a.candidate ? '' : `<button data-action="${i}">${response ? '不' + response : esc(a.label)}</button>`)).join('')}`
+    const grant = options.find((a) => a.candidate.grantedBy)?.candidate.grantedBy
     box.oncancel = (e) => {
       e.preventDefault()
-      if (field) collapseTargets()
+      collapseTargets()
     }
+    box.setAttribute('aria-label', g.prompt ?? '选择效果对象')
+    if (reviewing) {
+      const row = options[0].origin
+      const pass = g.actions.findIndex((a) => a.kind === 'answer' && !a.candidate)
+      box.innerHTML = `<div class="effectHeader"><h2>待机效果</h2><button data-minimize>− 缩小</button></div>
+        <div class="standbyList"><article class="standbyRow">
+          <div class="standbyArt">${row ? art(row.id, row.name, false) : ''}</div>
+          <div><strong>${esc(row?.name ?? '选择效果对象')}</strong><p>${esc(row?.text ?? g.prompt)}</p></div>
+          <div class="standbyButtons"><button class="primary" data-resume>继续选择</button>
+          ${pass >= 0 ? '<button data-action="' + pass + '">跳过</button>' : ''}</div>
+        </article></div>`
+      box.showModal()
+      return
+    }
+    if (response && !granted) {
+      const entries = options.flatMap((a) => {
+        const c = a.candidate
+        if (c.native === false) return []
+        return [
+          {
+            id: c.id!,
+            name: c.name!,
+            location: '手牌',
+            text: c.responseText ?? g.details?.[c.id!]?.effect ?? response,
+            button: 'data-action="' + g.actions.indexOf(a) + '"',
+          },
+        ]
+      })
+      if (grant) entries.push({ ...grant, button: 'data-grant' })
+      const pass = g.actions.findIndex((a) => !a.candidate)
+      box.innerHTML = `<div class="effectHeader"><h2>${esc(g.prompt)}</h2><button data-minimize>− 缩小</button></div>
+        <div class="standbyList">${entries
+          .map(
+            (row) => `<article class="standbyRow">
+        <div class="standbyArt">${art(row.id, row.name, false)}<span>${esc(row.location)}</span></div>
+        <div><strong>${esc(row.name)}</strong><p>${esc(row.text)}</p></div>
+        <div class="standbyButtons"><button class="primary" ${row.button}>发动</button></div></article>`,
+          )
+          .join('')}</div>
+        ${pass >= 0 ? '<button data-action="' + pass + '">不' + response + '</button>' : ''}`
+      box.showModal()
+      return
+    }
+    const origin = granted ? grant : options[0].origin
+    const width = page.querySelector<HTMLElement>('.own .face')?.offsetWidth
+    box.style.setProperty('--pick-width', width ? width + 'px' : 'min(11dvh,85px)')
+    box.innerHTML = `<div class="effectHeader choiceSource">
+      ${origin ? art(origin.id, origin.name, false) : ''}<div><strong>${esc(origin?.name ?? '选择效果对象')}</strong>
+      <p>${esc(origin?.text ?? g.prompt)}</p></div><button data-minimize>− 缩小</button></div>
+      <div class="options targetCards">${picking()
+        .map((a) => {
+          const c = a.candidate,
+            i = g.actions.indexOf(a)
+          const order = [...batch].indexOf(i)
+          let location = sourceLabel(c)
+          if (c.key != null)
+            for (const p of g.players) {
+              const zone = c.zone as keyof Player
+              const list = p[zone]
+              const pos = Array.isArray(list)
+                ? (list as (Card | null)[]).findIndex((x) => x?.key === c.key)
+                : -1
+              if (pos >= 0 || p.entry?.key === c.key) {
+                location = (p.seat ? '对方' : '我方') + location + (pos >= 0 ? ' ' + (pos + 1) + '号' : '')
+                break
+              }
+            }
+          const state = c.hidden || c.mask ? '盖放' : c.rest ? '横置' : c.field ? '竖置' : ''
+          return `<div><button class="face${c.type === 'Rebirth' ? ' landscape' : ''}" data-pick="${i}" aria-pressed="${order >= 0}" ${a.batch && order >= 0 ? 'data-order="' + (order + 1) + '"' : ''} aria-label="${esc(location + ' ' + state)}">
+        ${c.hidden || c.mask ? cardBack(c.hidden ? 1 : 0) : art(c.id!, c.name, false)}</button>
+        <small class="pickLocation">${esc(location)}${state ? '<br>' + state : ''}</small></div>`
+        })
+        .join('')}</div>
+      <strong>${esc(granted ? '选择用于' + response + '的手牌' : g.prompt || '选择效果对象')}</strong>
+      <div class="abilityButtons">${selectionButtons()}</div>`
     box.showModal()
   }
   function collapseTargets() {
@@ -802,7 +895,7 @@ export async function practice(
       final = snapshot
       minimized = false
       batch.clear()
-      fieldIndex = null
+      granted = reviewing = false
       if (!active()) return
       payment = selected = energy = partner = inspected = menuCard = null
       drawer = ''
@@ -875,30 +968,33 @@ export async function practice(
     const b = (e.target as HTMLElement).closest('button')
     if (b?.disabled) return
     const d = b?.dataset || {}
-    if ('batch' in d) {
-      const i = Number(d.batch)
-      if (!batch.delete(i) && batch.size < g.actions[i].batch!) batch.add(i)
-      const dialog = page.querySelector<HTMLDialogElement>('.pileBox')!
-      b!.setAttribute('aria-pressed', String(batch.has(i)))
-      dialog.querySelectorAll<HTMLElement>('[data-batch]').forEach((el) => {
-        const n = [...batch].indexOf(Number(el.dataset.batch))
-        if (n < 0) delete el.dataset.order
-        else el.dataset.order = String(n + 1)
-      })
-      const confirm = dialog.querySelector<HTMLButtonElement>('[data-batchconfirm]')!
-      const count = g.actions[i].batch!
-      confirm.disabled = !batch.size || (!!g.actions[i].exact && batch.size !== count)
-      confirm.textContent = '确认选择 ' + batch.size + ' / ' + count
-      return
+    if ('resume' in d) {
+      reviewing = false
+      return showCandidates()
     }
-    if ('batchconfirm' in d) {
+    if ('grant' in d) {
+      granted = true
+      return showCandidates()
+    }
+    if ('pick' in d) return toggleChoice(Number(d.pick))
+    if ('pickconfirm' in d) {
       const selection = [...batch]
-      return send({
-        id: g.id,
-        version: g.version,
-        index: selection[0],
-        selection,
-      })
+      const index = selection[0]
+      if (index === undefined) return
+      if (!g.actions[index].batch) return chooseAction(index)
+      return send({ id: g.id, version: g.version, index, selection })
+    }
+    if ('pickcancel' in d) {
+      batch.clear()
+      minimized = false
+      if (granted) {
+        granted = false
+        return render()
+      }
+      const back = g.actions.findIndex((a) => a.kind === 'back')
+      if (back >= 0) return chooseAction(back)
+      reviewing = true
+      return render()
     }
     if ('attack' in d) return supportMenu()
     if ('abort' in d) return closeMenu()
@@ -907,12 +1003,11 @@ export async function practice(
       minimized = false
       return render()
     }
-    if (minimized && 'target' in d) {
-      const index = Number(d.target)
-      if (!g.actions[index]?.candidate?.field) return
-      fieldIndex = index
-      inspected = visible.get(Number(d.inspect))
-      return render()
+    if (minimized) {
+      if ('closepile' in d) return page.querySelector<HTMLDialogElement>('.pileBox')!.close()
+      const zone = (e.target as HTMLElement).closest<HTMLElement>('[data-zone]')
+      if (zone && /:(waiting|energy|retire)$/.test(zone.dataset.zone!)) return showPile(zone.dataset.zone!)
+      if ('target' in d) return toggleChoice(Number(d.target))
     }
     if (minimized && 'inspect' in d) return show(visible.get(Number(d.inspect)))
     if ('activate' in d && !payment) return chooseAction(Number(d.activate), true)

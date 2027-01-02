@@ -35,6 +35,10 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
       pendingStart = undefined
     }
   }
+  const context: {
+    origin?: Action['origin']
+    response?: (card: Piece) => Pick<import('./game.ts').Candidate, 'responseText' | 'grantedBy' | 'native'>
+  } = {}
   let cursor = 0
   function frame(kind: string, target?: unknown) {
     if (cursor === answers.length) emit?.(kind, target, s)
@@ -88,6 +92,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
         if ((hideEnergy ? p : other(p)).energy.includes(x) && x.type !== 'Partner') return { hidden: true }
         const field = s.players.some((u) => u.entry === x || u.members.includes(x))
         return {
+          ...(response ? context.response?.(x) : {}),
           key: x.key,
           id: x.mask && x.id.startsWith('TH/') ? '' : x.id,
           name: x.name,
@@ -97,7 +102,33 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
           mask: !!x.mask,
         }
       })
+      // Only reopen this seat's decision before a reveal, draw or other player response.
+      const prior = g.pending?.standby ? g : g.pending?.previous
+      const reversible =
+        prior &&
+        !response &&
+        !standby &&
+        g.actor === p.seat &&
+        g.standbyQueue &&
+        !g.pending?.response &&
+        s.seed === g.seed &&
+        s.players.every((u, i) => {
+          const old = g.players[i]
+          return (
+            u.deck.length === old.deck.length &&
+            u.hand.length === old.hand.length &&
+            u.deck.every((x, j) => x.key === old.deck[j].key) &&
+            u.hand.every((x, j) => x.key === old.hand[j].key)
+          )
+        }) &&
+        options.every(
+          (x) =>
+            typeof x === 'string' ||
+            (!p.deck.includes(x) && !other(p).deck.includes(x) && !other(p).hand.includes(x)),
+        )
       s.pending = {
+        previous: reversible ? structuredClone(prior) : undefined,
+        origin: !response && candidates.some(Boolean) ? context.origin : undefined,
         base,
         a,
         keys,
@@ -148,6 +179,7 @@ export function beginCommand(g: Game, action: Action, paid: Piece[], emit?: Emit
     emit?.('step')
   }
   return {
+    context,
     onChoice,
     s,
     P,

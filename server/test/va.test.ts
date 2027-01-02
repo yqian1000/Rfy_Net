@@ -666,3 +666,38 @@ test('B002 without level or Re combo never appears alongside the attack trigger'
     assert.notEqual(g.pending?.ability?.id, p.members[0].id)
   }
 })
+
+test('standby target can return to its own queue across restore without applying the choice', () => {
+  const g = setup()
+  g.standbyQueue = true
+  g.players[0].deck.push(b(35))
+  choose(g, 'move')
+  const queue = choices(g)
+  assert.ok(queue[0].standby)
+  choose(g, 'answer')
+  const saved: Game = JSON.parse(JSON.stringify(g))
+  const v = saved.version
+  assert.ok(choices(saved)[0].origin)
+  assert.deepEqual(view(saved, 1).actions, [])
+  choose(saved, 'back')
+  assert.equal(saved.version, v + 1)
+  assert.deepEqual(choices(saved), queue)
+  assert.throws(() => act(saved, 0, v, 0))
+  choose(saved, 'answer')
+  choose(saved, 'answer')
+  assert.ok(saved.players[1].members[0]!.rest)
+})
+test('VA 047 groups granted hand blockers alongside normal blockers', () => {
+  const g = setup()
+  const d = g.players[1]
+  d.entry = b(47)
+  d.waiting = Array.from({ length: 5 }, () => b(12))
+  d.hand = [b(27), b(12)]
+  g.phase = 'attack'
+  choose(g, 'attack')
+  const actions = choices(g)
+  assert.equal(actions[0].candidate?.native, true)
+  assert.equal(actions[1].candidate?.native, false)
+  assert.equal(actions[1].candidate?.grantedBy?.id, d.entry.id)
+  assert.match(g.pending!.title, /DEF.*VS.*ATK.*阻挡/)
+})

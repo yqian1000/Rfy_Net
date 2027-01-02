@@ -60,6 +60,9 @@ export interface Side {
   damage: number
 }
 export interface Candidate {
+  responseText?: string
+  grantedBy?: StandbyEffect
+  native?: boolean
   rest?: boolean
   field?: boolean
   mask?: boolean
@@ -78,6 +81,7 @@ export interface StandbyEffect {
   skip?: number
 }
 export interface Action {
+  origin?: StandbyEffect
   standby?: StandbyEffect
   batch?: number
   exact?: boolean
@@ -123,6 +127,8 @@ export interface Game {
   force?: boolean
   lastSkillTurn?: number
   pending?: {
+    origin?: StandbyEffect
+    previous?: Game
     standby?: StandbyEffect[]
     base: Game
     a: Action
@@ -239,8 +245,8 @@ function locatedCandidate(players: Side[], candidate: Candidate | null | undefin
 
 export function choices(g: Game): Action[] {
   if (g.result) return []
-  if (g.pending)
-    return g.pending.labels.map((label, index) => ({
+  if (g.pending) {
+    const actions: Action[] = g.pending.labels.map((label, index) => ({
       kind: 'answer',
       ...(g.pending!.loopMax ? { loopMax: g.pending!.loopMax } : {}),
       ...(g.pending!.batch ? { batch: g.pending!.batch, exact: g.pending!.exact } : {}),
@@ -250,9 +256,14 @@ export function choices(g: Game): Action[] {
       ...(/^成员 [123]$/.test(label) ? { slot: Number(label.at(-1)) - 1 } : {}),
       candidate: locatedCandidate(g.players, g.pending!.candidates?.[index]),
       response: g.pending!.response,
+      origin: g.pending!.origin,
       ability: g.pending!.ability,
       standby: g.pending!.standby?.[index],
     }))
+    if (g.pending.previous && g.pending.candidates?.some(Boolean))
+      actions.push({ kind: 'back', label: '取消' })
+    return actions
+  }
   const p = g.players[g.actor],
     partners = p.hand.filter(partner)
   switch (g.phase) {
@@ -442,6 +453,12 @@ export function act(
     a.selection = selection
   }
   const paid = a.cost === undefined ? [] : paymentCards(p, a, payment)
+  if (a.kind === 'back' && g.pending?.previous) {
+    const prior = g.pending.previous
+    for (const key of Object.keys(g)) Reflect.deleteProperty(g, key)
+    Object.assign(g, prior, { version: version + 1 })
+    return
+  }
   if (g.va && !['open', 'bonus'].includes(a.kind)) return resolve(g, a, paid, emit, { top, lose, shuffle })
   g.version++
   for (const c of paid) c.rest = true
@@ -522,7 +539,7 @@ export function act(
 }
 
 export function bot(g: Game) {
-  const list = choices(g),
+  const list = choices(g).filter((a) => a.kind !== 'back'),
     p = g.players[g.actor]
   const find = (kind: string) => list.find((a) => a.kind === kind)
   let action = list[0]

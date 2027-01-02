@@ -67,25 +67,31 @@ function valid(p: Side, c: Piece, line?: string) {
 function triggerCostAvailable(p: Side, line?: string) {
   const cost = line?.normalize('NFKC').match(/時、(?:[^。]*?なら、)?あなたは([^。]*?)ことで/)?.[1]
   if (!cost) return true
-  const ready = p.energy.filter(x => !x.rest)
+  const ready = p.energy.filter((x) => !x.rest)
   const payment = cost.match(/^(?:エネ)?(\d+)する/)
   if (payment) return ready.length >= Number(payment[1])
   if (cost.includes('パートナーから'))
-    return ready.filter(x => x.type === 'Partner').length >= (cost.includes('3枚') ? 3 : 1)
+    return ready.filter((x) => x.type === 'Partner').length >= (cost.includes('3枚') ? 3 : 1)
   if (cost.includes('手札から')) {
-    const cards = cost.includes('【のびしろ】') ? p.hand.filter(djGrowth)
-      : cost.includes('キャラを1枚') ? p.hand.filter(ch) : p.hand
+    const cards = cost.includes('【のびしろ】')
+      ? p.hand.filter(djGrowth)
+      : cost.includes('キャラを1枚')
+        ? p.hand.filter(ch)
+        : p.hand
     return cards.length >= (cost.includes('2枚') ? 2 : 1)
   }
   if (cost.includes('エネルギーから')) {
     if (cost.includes('【レスト】')) return ready.length > 0
-    return p.energy.filter(x => x.type !== 'Partner').length >= (cost.includes('2枚') ? 2 : 1)
+    return p.energy.filter((x) => x.type !== 'Partner').length >= (cost.includes('2枚') ? 2 : 1)
   }
   const candidates = cost.includes('メンバーから') ? mem(p) : cost.includes('控え室から') ? p.waiting : null
   if (!candidates) return true
   const name = cost.match(/《([^》]+)》/)?.[1]
   const group = cost.match(/〔([^〕]+)〕/)?.[1]
-  return candidates.filter(x => (!name || named(x,name)) && (!group || djGroup(x,group))).length >= (cost.includes('2枚') ? 2 : 1)
+  return (
+    candidates.filter((x) => (!name || named(x, name)) && (!group || djGroup(x, group))).length >=
+    (cost.includes('2枚') ? 2 : 1)
+  )
 }
 
 function continuous(g: Game, p: Side, book: Book) {
@@ -527,11 +533,17 @@ export function resolve(
     const first = legal.filter((c) => id(c) === '90' && p.members.includes(c))
     return first.length ? first : legal
   }
-  function cancel(p: Side, card: Piece, isCancel = false): boolean {
+  function cancel(p: Side, card: Piece, isCancel = false, text?: string): boolean {
+    const effect =
+      text ?? lines(card).find((l) => l.startsWith(isCancel ? '【キャンセル】' : '【スパーク】')) ?? ''
+    session.context.response = (x) => ({
+      native: true,
+      responseText: lines(x).find((l) => l.startsWith('【キャンセル】')) ?? '【キャンセル】',
+    })
     for (const player of [P, D]) {
       const x = ask(
         player,
-        '取消 ' + card.name + '？',
+        card.name + '正在发动' + (isCancel ? '取消' : '闪光') + '效果：' + effect + ' 是否使用取消？',
         player.hand.filter((c) => canCancel(player, c, card, isCancel)),
         true,
         player === p,
@@ -546,6 +558,13 @@ export function resolve(
           lines(x).find((line) => line.startsWith('【キャンセル】')),
         )
         if (djHas(x, 'tax') && player.retire.length > other(player).retire.length) {
+          const origin = session.context.origin
+          session.context.origin = {
+            id: x.id,
+            name: x.name,
+            text: djEvents(x, 'aura').find((r) => r.op === 'tax')?.line ?? '额外弃牌',
+            location: '手牌',
+          }
           const costs = player.hand.filter((z) => z !== x)
           const first = ask(player, '额外弃牌 1/2', costs)!
           const second = ask(
@@ -553,6 +572,7 @@ export function resolve(
             '额外弃牌 2/2',
             costs.filter((z) => z !== first),
           )!
+          session.context.origin = origin
           for (const z of [first, second]) move(player, z, 'waiting', false, false)
         }
         move(player, x, 'waiting')
@@ -573,11 +593,20 @@ export function resolve(
     return false
   }
 
-  function run(p: Side, c: Piece, k: string, reference?: Piece | number | null, original = c, confirmed = false) {
+  function run(
+    p: Side,
+    c: Piece,
+    k: string,
+    reference?: Piece | number | null,
+    original = c,
+    confirmed = false,
+  ) {
     source = p
     if (k === 'th/revive') {
       if (p.retire.includes(c)) {
+        session.context.origin = { id: c.id, name: c.name, text: '弃一张手牌返回参赛区', location: '退场区' }
         const x = ask(p, '弃一张手牌返回参赛区', p.hand, true)
+        session.context.origin = undefined
         if (x) {
           move(p, x, 'waiting')
           move(p, c, 'entry')
@@ -598,6 +627,10 @@ export function resolve(
     if (rule && lv(p) < (rule.level ?? 0)) return
     const line = rule?.text ?? effectLine(original, k)
     if (!djRule && !valid(p, original, line)) return
+    session.context.origin =
+      line && !original.mask
+        ? { id: original.id, name: original.name, text: line, location: sourceLocation(p, c) }
+        : undefined
     resolveAbility(
       session,
       djRule ? djPrograms : rule ? templatePrograms : programs,
@@ -647,8 +680,9 @@ export function resolve(
         spark: djRule ? djRule.event === 'spark' : rule ? rule.event === 'spark' : k.startsWith('s'),
         modes: k === 's49' ? ['从休息室选择一名角色登场到成员区', '本回合此角色 ATK +4'] : [],
       },
-      cancel,
+      (owner, source) => cancel(owner, source, false, line),
     )
+    session.context.origin = undefined
   }
   function refreshDeck(p: Side) {
     if (!p.deck.length) {
@@ -679,9 +713,9 @@ export function resolve(
     const labels: string[] = []
     const rows: NonNullable<Game['pending']>['standby'] = items.map(([p, c, k, , original = c], i) => {
       const location = sourceLocation(p, c)
-      const text = k === 'th/revive' ? '弃一张手牌返回参赛区' :
-        definition(k)?.text ?? effectLine(original, k) ?? k
-      labels.push((i + 1) + ' ' + c.name + ' ' + text)
+      const text =
+        k === 'th/revive' ? '弃一张手牌返回参赛区' : (definition(k)?.text ?? effectLine(original, k) ?? k)
+      labels.push(i + 1 + ' ' + c.name + ' ' + text)
       return { id: c.id, name: c.name, text, location }
     })
     // Keep activation indices stable. Optional passes follow all activation actions.
@@ -689,14 +723,33 @@ export function resolve(
     items.forEach(([, c, k, , original = c], i) => {
       const rule = definition(k)
       const direct = !djRules.has(k) && (rule ? rule.direct : s.directChoices && directTargets.has(k))
-      if (k === 'th/revive' || (!direct && rule?.event !== 'attackDelay' &&
-          !(s.directChoices && k === 's87') && ability(original, rows[i].text).optional)) {
+      if (
+        k === 'th/revive' ||
+        (!direct &&
+          rule?.event !== 'attackDelay' &&
+          !(s.directChoices && k === 's87') &&
+          ability(original, rows[i].text).optional)
+      ) {
         rows[i].skip = labels.length
         indices.push(i)
         labels.push('跳过 ' + labels[i])
       }
     })
-    const choice = ask(owner, '待机效果', labels, false, false, '', null, false, undefined, undefined, true, undefined, rows)!
+    const choice = ask(
+      owner,
+      '待机效果',
+      labels,
+      false,
+      false,
+      '',
+      null,
+      false,
+      undefined,
+      undefined,
+      true,
+      undefined,
+      rows,
+    )!
     const index = labels.indexOf(choice)
     const item = items[indices[index]]
     queue.splice(queue.indexOf(item), 1)
@@ -719,8 +772,7 @@ export function resolve(
       if (queue.length) {
         if (s.standbyQueue) {
           // Earlier choices may have spent the energy or moved the required Rebirth.
-          for (let i = queue.length - 1; i >= 0; i--)
-            if (!eligibleTrigger(queue[i])) queue.splice(i, 1)
+          for (let i = queue.length - 1; i >= 0; i--) if (!eligibleTrigger(queue[i])) queue.splice(i, 1)
           if (queue.length) resolveStandby()
           continue
         }
@@ -906,9 +958,31 @@ export function resolve(
       !c.noBlock &&
       !(id(c) === 'T10' && P.rebirth.length && P.waiting.length >= 5 && c.attacks === 1)
     ) {
+      const grant =
+        djEvents(t, 'aura').find((r) => r.op === 'specialBlock' && djValid(D, r))?.line ??
+        lines(t).find((l) => l.startsWith('【永】') && l.includes('手札のキャラでブロック'))
+      session.context.response = (z) => ({
+        native: canBlock(D, z),
+        responseText:
+          djEvents(z, 'block')[0]?.line ??
+          lines(z).find((l) => l.startsWith('【ブロッカー】')) ??
+          '【ブロッカー】',
+        grantedBy:
+          grant &&
+          (djSpecial(D, z) || (ch(z) && id(t) === '47' && D.waiting.length >= 5 && (t.blocks || 0) < 2))
+            ? { id: t.id, name: t.name, text: grant, location: '参赛区' }
+            : undefined,
+      })
       block = ask(
         D,
-        c.name + ' 攻击 ' + (pa ? 'P · 伙伴攻击' : c.attack) + '，选择阻挡',
+        t.name +
+          ' (DEF ' +
+          Math.max(0, t.defense - D.damage) +
+          ') VS ' +
+          c.name +
+          ' (ATK ' +
+          (pa ? 'P' : c.attack) +
+          ') 是否使用阻挡？',
         D.hand.filter(
           (z) =>
             !(D.thSilence && ch(z)) &&
