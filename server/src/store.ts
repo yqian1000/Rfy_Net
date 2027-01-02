@@ -225,6 +225,14 @@ export function current(session: string) {
     )
     .get(hash(session)) as import('@rfy/contracts').Player | undefined
 }
+db.exec('CREATE TEMP TABLE presence (digest TEXT PRIMARY KEY, seen INTEGER NOT NULL)')
+export function heartbeat(session: string, count: boolean) {
+  db.prepare('DELETE FROM presence WHERE seen <= unixepoch() - 45').run()
+  db.prepare('INSERT OR REPLACE INTO presence VALUES (?, unixepoch())').run(hash(session))
+  if (!count) return {}
+  return db.prepare("SELECT count(DISTINCT uid) AS online FROM presence JOIN sessions USING(digest) JOIN users USING(uid) WHERE expires > unixepoch() AND status='active'").get()
+}
+
 function purge() {
   db.exec(
     'DELETE FROM ban_notices WHERE expires<=unixepoch(); DELETE FROM pending WHERE expires<=unixepoch(); DELETE FROM sessions WHERE expires<=unixepoch()',

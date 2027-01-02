@@ -64,3 +64,5 @@ src/main.ts 启动 API，src/decks.ts 加载 data 下的卡池和 rules 下的�
 登录后 PUT /api/profile 提交 username、avatar。昵称执行 NFKC 规范化和中英日词表检查。管理员 freeze 提交 duration（秒，0 表示永久）和玩家可见的 reason。封禁撤销所有会话，原会话查询 /api/auth/me 或正确凭据登录被拒绝时返回 ban.until（Unix 秒）及 ban.reason。网页每 3 秒检查会话。解封后需重新登录。
 
 匹配模式使用 `POST /api/rooms/match`，同账号只保留一个等待请求。断开取消，25 秒无对手返回 null 后客户端续等。两个不同账号配对后返回同一私有房间的各自视图，再经原加入接口连接。
+
+登录客户端每 15 秒向 `POST /api/rooms/presence` 发送心跳。匹配时每 5 秒发送并携带 `count: true`，返回最近 45 秒内有心跳的有效账号数，包含自己，同一账号重复登录只计一次。

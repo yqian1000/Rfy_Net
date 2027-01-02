@@ -96,9 +96,20 @@ try {
       await p.waitForSelector('#titles')
       await p.click('[data-title=va]')
       await shot('editor', '#results img')
+      if (!(await p.locator('#advanced').evaluate((el) => el.hasAttribute('open'))))
+        await p.click('#advanced summary')
+      const positions = () =>
+        p
+          .locator('#filters input[type=search], .range, #cardTabs, #results')
+          .evaluateAll((els) =>
+            els.map((el) => el.getBoundingClientRect().top - els[0].getBoundingClientRect().top),
+          )
+      const beforeSwitch = await positions()
       await p.click('#tab-Partner')
       const partnerSelect = p.locator('[aria-label=伙伴系列]')
       await partnerSelect.waitFor()
+      assert.deepEqual(await positions(), beforeSwitch)
+      assert.equal(await p.locator('#advanced .traits').isVisible(), false)
       assert.equal(
         await partnerSelect.evaluate((el) => getComputedStyle(el).fontSize),
         await p.locator('[name=query]').evaluate((el) => getComputedStyle(el).fontSize),
@@ -114,6 +125,7 @@ try {
       assert.equal(await partnerSelect.inputValue(), 'th')
       await p.waitForSelector('#results [data-card^="TH/"]')
       await p.click('#tab-Character')
+      assert.deepEqual(await positions(), beforeSwitch)
       await p.fill('[name=query]', 'KGND/001B-012')
       await p.waitForSelector('#results [data-card^="KGND/001B-012"]')
       await p.fill('[name=query]', 'KGND/001B-001S[VA]')
@@ -171,6 +183,7 @@ try {
       await p.click('nav [data-go=competition]')
       await shot('competition', '.menus [data-go=solo]')
       await p.click('.menus [data-go=create]')
+      assert.equal(await p.locator('.roomForm').getByText('单机测试').count(), 0)
       await p.check('[name=private]')
       assert.ok(await p.isChecked('[name=private]'))
       await p.click('nav [data-go=competition]')
@@ -180,6 +193,11 @@ try {
       await p.waitForSelector('.roomForm [role=alert]')
       await p.click('nav [data-go=competition]')
       await p.click('.menus [data-go=rooms]')
+      await p.waitForFunction(
+        () =>
+          Number(document.querySelector('[data-online]')?.textContent) > 0 &&
+          document.querySelector('[role=timer]')?.textContent !== '00:00',
+      )
       await shot('matching', '.roomBox')
       await p.click('nav [data-go=competition]')
       await p.click('.menus [data-go=solo]')

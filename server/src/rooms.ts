@@ -3,7 +3,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport'
 import type { Server, IncomingMessage } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { Player, TableInfo, RoomMessage, RoomPhase, RoomMode } from '@rfy/contracts'
-import { accountOpen, current, db } from './store.ts'
+import { accountOpen, current, db, heartbeat } from './store.ts'
 import { practiceDeck, readBody } from './decks.ts'
 import { advance, startMatch, snapshot, type Command } from './match.ts'
 import { bot, type Game, type Definition } from './game.ts'
@@ -672,6 +672,7 @@ export async function rooms(
   if (req.method !== 'POST') return json(405, { error: 'method' })
   const body = await readBody(req)
   try {
+    if (pathname === '/api/rooms/presence') return json(200, heartbeat(session, body?.count === true))
     if (pathname === '/api/rooms/match') {
       accountOpen(user.uid)
       if (signal.aborted) return

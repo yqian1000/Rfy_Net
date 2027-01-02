@@ -8,6 +8,7 @@ import { Icon } from './visuals.tsx'
 
 type Props = {
   route: 'solo' | 'join' | 'rooms' | 'room' | 'create' | 'history'
+  online?: number
   code?: string
   open: (code: string) => void
 }
@@ -31,8 +32,16 @@ function Heading({ title, back = 'competition' }: { title: string; back?: string
     </div>
   )
 }
-function Matchmaking({ open, solo = false }: Pick<Props, 'open'> & { solo?: boolean }) {
+function Matchmaking({ open, online, solo = false }: Pick<Props, 'open' | 'online'> & { solo?: boolean }) {
   const [error, fail] = useState('')
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    if (solo || error) return
+    const start = Date.now()
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [solo, error])
+  const duration = [Math.floor(elapsed / 60), elapsed % 60].map((n) => String(n).padStart(2, '0')).join(':')
   useEffect(() => {
     const controller = new AbortController()
     const cancel = () => controller.abort()
@@ -60,18 +69,37 @@ function Matchmaking({ open, solo = false }: Pick<Props, 'open'> & { solo?: bool
     }
   }, [solo])
   return (
-    <section className="shelf">
+    <section className="shelf roomPage narrow">
       <Heading title={solo ? '单机测试' : '匹配模式'} />
-      <div className="roomBox">
-        <p role="status">{error || (solo ? '正在创建房间…' : '正在匹配对手…')}</p>
+      <div className="roomBox matchWait">
+        {!solo && !error && (
+          <div className="matchIcon">
+            <Icon id="fight" />
+          </div>
+        )}
+        <h2 role="status">{error || (solo ? '正在创建房间…' : '正在匹配对手…')}</h2>
+        {!solo && !error && (
+          <>
+            <dl className="matchStats">
+              <div>
+                <dt>当前在线人数</dt>
+                <dd data-online>{online ?? '—'}</dd>
+              </div>
+              <div>
+                <dt>等待时间</dt>
+                <dd role="timer">{duration}</dd>
+              </div>
+            </dl>
+            <small>匹配成功后自动进入房间，离开此页将取消匹配。</small>
+          </>
+        )}
         <button data-go="competition">{error || solo ? '返回' : '取消匹配'}</button>
       </div>
     </section>
   )
 }
 function Create({ open }: Pick<Props, 'open'>) {
-  const [cpu, choose] = useState(false),
-    [busy, pending] = useState(false),
+  const [busy, pending] = useState(false),
     [error, fail] = useState('')
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -80,8 +108,8 @@ function Create({ open }: Pick<Props, 'open'>) {
     try {
       const table: TableInfo = await request('rooms', 'POST', {
         name: data.get('name'),
-        mode: cpu ? 'cpu' : 'duel',
-        private: cpu || data.has('private'),
+        mode: 'duel',
+        private: data.has('private'),
       })
       open(table.code)
     } catch (e) {
@@ -97,21 +125,10 @@ function Create({ open }: Pick<Props, 'open'>) {
           房间名称
           <input name="name" required maxLength={32} defaultValue="一起对战吧" />
         </label>
-        <div className="roomModes">
-          {['双人对战', '单机测试'].map((s, i) => (
-            <button key={s} type="button" aria-pressed={cpu === !!i} onClick={() => choose(!!i)}>
-              {s}
-            </button>
-          ))}
-        </div>
-        {cpu ? (
-          <p>仅自己可见。电脑使用相同卡组，双方独立洗牌。</p>
-        ) : (
-          <label className="roomCheck">
-            <input name="private" type="checkbox" />
-            私密房间 · 仅通过房间号或链接加入
-          </label>
-        )}
+        <label className="roomCheck">
+          <input name="private" type="checkbox" />
+          私密房间 · 仅通过房间号或链接加入
+        </label>
         <button className="primary" disabled={busy}>
           创建并进入
         </button>
@@ -586,13 +603,13 @@ function History() {
     </section>
   )
 }
-export function Rooms({ route, open, code }: Props) {
+export function Rooms({ route, open, code, online }: Props) {
   if (route === 'join') return <Join open={open} />
   if (route === 'solo') return <Matchmaking open={open} solo />
   if (route === 'create') return <Create open={open} />
   if (route === 'history') return <History />
   if (route === 'room' && code) return <Table code={code} />
-  return <Matchmaking open={open} />
+  return <Matchmaking open={open} online={online} />
 }
 
 function Join({ open }: Pick<Props, 'open'>) {

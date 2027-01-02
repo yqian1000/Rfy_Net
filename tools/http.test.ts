@@ -72,6 +72,9 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   }
   await a('auth/register', credentials)
   await b('auth/register', { ...credentials, email: 'second@example.test' })
+  await a('rooms/presence', {})
+  assert.equal((await a('rooms/presence', { count: true })).online, 1)
+  assert.equal((await b('rooms/presence', { count: true })).online, 2)
   await a('decks/import', { code: '!' }, 422)
   const series = (await a('series')).find((t: { id: string }) => t.id === 'va')
   const pool: import('../server/src/types.ts').PoolCard[] = await a('cards?title=va')

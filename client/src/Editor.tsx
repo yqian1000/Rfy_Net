@@ -360,20 +360,6 @@ export function Editor({
               autoComplete="off"
               spellCheck={false}
             />
-            {kind === 'Partner' && (
-              <select
-                aria-label="伙伴系列"
-                title={series.find((t) => t.id === partnerSeries)?.name}
-                value={partnerSeries}
-                onChange={(e) => setPartnerSeries(e.target.value)}
-              >
-                {series.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            )}
             <small id="traitStatus" role="status" hidden={!attribute || !missing}>
               {sync === 'done'
                 ? '有 ' + missing + ' 张角色卡缺少特征数据，结果可能不完整。'
@@ -403,17 +389,33 @@ export function Editor({
                   />
                 </div>
               ))}
-              <div className="traits" style={kind === 'Partner' ? { display: 'none' } : undefined}>
-                {Object.entries({
-                  normal: '普通',
-                  block: '阻挡',
-                  cancel: '取消',
-                  spark: '闪光',
-                }).map(([v, l]) => (
-                  <label key={v}>
-                    <input type="checkbox" name="trait" value={v} />仅{l}卡
-                  </label>
-                ))}
+              <div className="filterSlot">
+                <div className="traits" style={kind === 'Partner' ? { visibility: 'hidden' } : undefined}>
+                  {Object.entries({
+                    normal: '普通',
+                    block: '阻挡',
+                    cancel: '取消',
+                    spark: '闪光',
+                  }).map(([v, l]) => (
+                    <label key={v}>
+                      <input type="checkbox" name="trait" value={v} />仅{l}卡
+                    </label>
+                  ))}
+                </div>
+                {kind === 'Partner' && (
+                  <select
+                    aria-label="伙伴系列"
+                    title={series.find((t) => t.id === partnerSeries)?.name}
+                    value={partnerSeries}
+                    onChange={(e) => setPartnerSeries(e.target.value)}
+                  >
+                    {series.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </details>
           </form>

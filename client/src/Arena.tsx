@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, useRef, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef, type FormEvent } from 'react'
 import type { Deck, Series, Player } from '@rfy/contracts'
 import { canLeave, nextShowcase, paths, request, ruleMessage, tip } from '../public/arena.ts'
 import { Icon, img, fallback } from './visuals.tsx'
@@ -82,7 +82,7 @@ function Landing({ route }: { route: Route }) {
             {menu('fight', '匹配模式', '自动匹配一位在线对手', 'rooms', true)}
             {menu('people', '单机测试', '创建电脑对战房间', 'solo')}
             {menu('plus', '对局接入', '输入房间号或粘贴邀请链接', 'join')}
-            {menu('cards', '创建房间', '双人对战或单机测试', 'create')}
+            {menu('cards', '创建房间', '创建双人房，邀请好友', 'create')}
           </>
         ) : (
           <>
@@ -206,6 +206,27 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
   const [editor, setEditor] = useState<{ prints: Print[]; title: Series }>()
   const host = useRef<HTMLDivElement>(null)
   const { route, source } = page
+  const matching = route === 'rooms'
+  const [online, setOnline] = useState<number>()
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const update = async () => {
+      try {
+        const result = await request('rooms/presence', 'POST', { count: matching }, signal)
+        if (!signal.aborted && matching) setOnline(result.online)
+      } catch {
+        if (!signal.aborted && matching) setOnline(undefined)
+      }
+    }
+    if (!matching) setOnline(undefined)
+    void update()
+    const timer = setInterval(update, matching ? 5000 : 15000)
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [matching])
   const [error, fail] = useState('')
   const [data, loaded] = useState<{ series: Series[]; list: Stored[] }>()
   useLayoutEffect(() => {
@@ -273,7 +294,7 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
       route === 'create' ||
       route === 'history'
     )
-      return <Rooms route={route} code={page.code} open={(code) => go('room', { code })} />
+      return <Rooms online={online} route={route} code={page.code} open={(code) => go('room', { code })} />
     if (!data) return <p className="waiting">正在加载…</p>
     const { series, list } = data
     if (route === 'new') return <NewDeck series={series} go={go} />

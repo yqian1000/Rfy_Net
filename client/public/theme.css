@@ -295,8 +295,18 @@ main{max-width:960px;grid-template-columns:46% 54%;border:3px solid var(--blue);
 #arena .roomPage :is(select,input:not([type=checkbox])){min-width:0;width:100%;height:44px}
 #arena .roomCheck{display:flex;align-items:center}
 #arena .roomCheck input{width:18px;height:18px;accent-color:var(--link)}
-.roomModes,.roomSeats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#arena .roomModes button[aria-pressed=true]{background:var(--link);color:white;border-color:var(--link)}
+.roomSeats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.matchWait{display:grid;justify-items:center;text-align:center;gap:16px}
+.matchIcon{width:72px;aspect-ratio:1;border-radius:50%;background:var(--wash);display:grid;place-items:center;color:var(--link);position:relative}
+.matchIcon svg{width:36px;height:36px}
+.matchIcon:after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid var(--line);border-top-color:var(--action);border-right-color:var(--blue);animation:matchSpin 1.8s linear infinite}
+@keyframes matchSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.matchIcon:after{animation:none}}
+.matchStats{width:100%;margin:0;display:grid;grid-template-columns:1fr 1fr;background:var(--wash);border-radius:16px;padding:16px 0;color:var(--muted);font-size:14px}
+.matchStats div+div{border-left:1px solid var(--line)}
+.matchStats dd{margin:4px 0 0;font-size:clamp(23px,5vw,32px);font-weight:800;font-variant-numeric:tabular-nums;color:var(--link)}
+.matchStats div+div dd{color:var(--action)}
+.matchWait button{width:min(100%,240px)}
 .roomSeats>div{background:var(--wash);padding:16px;border-radius:14px;color:var(--link)}
 .roomSeats>div+div{background:#fff2f7;color:var(--action)}
 .roomOffline{position:fixed;top:56px;left:50%;translate:-50% 0;z-index:50;background:var(--action);color:white;border-radius:20px;padding:8px 20px;pointer-events:none}
@@ -402,3 +412,6 @@ body:has(.loginScreen){padding:0;display:block}
 }
 
 #arena .tile img.portraitRe{width:142.857%;height:70%;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)}
+
+#advanced .filterSlot{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;margin-top:9px}
+#arena #filters .filterSlot > :is(.traits,select){grid-area:1/1;margin:0}
