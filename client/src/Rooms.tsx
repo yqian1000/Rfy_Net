@@ -5,6 +5,7 @@ import { request, art, esc, tip } from '../public/arena.ts'
 import { apiOrigin } from '../public/api.ts'
 import { practice } from '../public/practice.ts'
 import { Icon } from './visuals.tsx'
+import { Support } from './Support.tsx'
 
 type Props = {
   route: 'solo' | 'join' | 'rooms' | 'room' | 'create' | 'history'
@@ -110,6 +111,7 @@ function Create({ open }: Pick<Props, 'open'>) {
         name: data.get('name'),
         mode: 'duel',
         private: data.has('private'),
+        turnSeconds: Number(data.get('turnSeconds')),
       })
       open(table.code)
     } catch (e) {
@@ -129,6 +131,9 @@ function Create({ open }: Pick<Props, 'open'>) {
           <input name="private" type="checkbox" />
           私密房间 · 仅通过房间号或链接加入
         </label>
+        <label>每回合时限（秒）
+          <input name="turnSeconds" type="number" required min={1} max={86400} defaultValue={600} />
+        </label>
         <button className="primary" disabled={busy}>
           创建并进入
         </button>
@@ -144,6 +149,24 @@ function Board({ state, send }: { state: State; send: Send }) {
   const update = useRef<(g: Game) => void>(null)
   const first = useRef(state.game!)
   const [finished, finish] = useState(false)
+  const [support, setSupport] = useState<Parameters<typeof Support>[0]['launch']>({})
+  const deadline = state.table.deadline
+  const mine = state.game?.actor === 0
+  useEffect(() => {
+    function updateClock() {
+      const clock = host.current?.querySelector<HTMLElement>('.matchClock')
+      if (!clock) return
+      clock.hidden = !deadline
+      if (deadline) {
+        const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+        clock.textContent = (mine ? '我方 ' : '对方 ') + seconds + ' 秒'
+        clock.dataset.urgent = String(seconds <= 15)
+      }
+    }
+    updateClock()
+    const timer = setInterval(updateClock, 250)
+    return () => clearInterval(timer)
+  }, [deadline, mine])
   useLayoutEffect(() => {
     const node = host.current!
     const done = () => finish(true)
@@ -159,6 +182,9 @@ function Board({ state, send }: { state: State; send: Send }) {
       { request: action, art, esc, tip, active: () => live },
       {
         saved: first.current,
+        support: (game) => setSupport({ context: {
+          id: game.id, version: game.version, canReport: state.table.mode === 'duel',
+        } }),
         listen: (fn: (g: Game) => void) => {
           update.current = fn
         },
@@ -182,6 +208,7 @@ function Board({ state, send }: { state: State; send: Send }) {
   return (
     <>
       <div ref={host} className="practice" />
+      <Support launch={support} />
       {finished && state.game?.result && <MatchResult state={state} send={send} />}
     </>
   )
@@ -260,6 +287,7 @@ function MatchResult({ state, send }: { state: State; send: Send }) {
           <button data-go="competition" autoFocus>
             返回比赛
           </button>
+          <Support match={{ id: game.id, version: game.version, canReport: table.mode === 'duel' }} />
           {available && !me.rematch && (
             <button className="primary" disabled={busy} onClick={() => vote('rematch')}>
               {other?.rematch ? '同意再来一局' : '再来一局'}
@@ -528,6 +556,7 @@ function Table({ code }: { code: string }) {
         <p>
           双方主卡全部属于 VA、DJ 或 TH 时启用卡效，伙伴不限系列。含未支持的主卡时整局关闭卡效。
           {!cpu && '双方准备后开始，掉线保留座位 90 秒。'}
+          {table.turnSeconds && '每次决策最多 120 秒，每回合最多 ' + table.turnSeconds + ' 秒。'}
         </p>
         {error && <p role="alert">{error}</p>}
         {selected ? (
@@ -555,7 +584,7 @@ function Table({ code }: { code: string }) {
   )
 }
 function History() {
-  const [matches, set] = useState<(Game & { code: string; ended: number })[]>([]),
+  const [matches, set] = useState<(Game & { code: string; ended: number; canReport?: boolean })[]>([]),
     [timeline, show] = useState<Game[]>([]),
     [step, seek] = useState(0),
     [error, fail] = useState('')
@@ -588,6 +617,7 @@ function History() {
             </p>
           ))}
           <button onClick={() => show([])}>返回列表</button>
+          <Support match={{ id: g.id, version: g.version, canReport: matches.some((m) => m.id === g.id && m.canReport) }} />
         </div>
       ) : matches.length ? (
         matches.map((m) => (

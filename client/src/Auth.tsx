@@ -3,6 +3,7 @@ import type { Session } from '@rfy/contracts'
 import { api } from '../public/api.ts'
 import { Arena, Showcase } from './Arena.tsx'
 import { canLeave } from '../public/arena.ts'
+import { Support } from './Support.tsx'
 const messages: Record<string, string> = {
   invalid_username: '请输入有效的账号名',
   invalid_email: '请输入有效的邮箱地址。',
@@ -14,9 +15,15 @@ const messages: Record<string, string> = {
   cancelled: '已取消授权，可以重新选择账号。',
   unavailable: '该登录方式暂未开放。',
   busy: '登录次数较多，请稍后再试。',
+  unverified: '请先验证邮箱，也可以重新发送验证邮件。',
+  registration_closed: '当前暂停邮箱注册。',
   failed: '授权未完成，请重新登录。',
 }
 const reason = new URLSearchParams(location.search).get('error')
+const emailLink = new URLSearchParams(location.hash.slice(1))
+const emailAction = emailLink.has('verify') ? 'verify' : emailLink.has('reset') ? 'reset' : undefined
+const emailToken = emailAction ? emailLink.get(emailAction) : undefined
+if (emailAction) history.replaceState(null, '', location.pathname + location.search)
 
 function banned(ban: NonNullable<Session['ban']>) {
   return (
@@ -39,6 +46,7 @@ export function Auth() {
   const [busy, pending] = useState(false)
   const [failed, fail] = useState(false)
   const [register, setRegister] = useState(false)
+  const [recovery, recover] = useState<string | undefined>(emailAction)
   const user = session?.user
   const version = useRef(0),
     timer = useRef<number>(0),
@@ -120,10 +128,32 @@ export function Auth() {
         return report(data.ban ? banned(data.ban) : messages[data.error] || '请求失败，请稍后重试。')
       form.reset()
       setRegister(false)
+      if (data.verification) {
+        message('已申请验证邮件，请按邮件提示操作后登录。')
+        return
+      }
       channel?.postMessage('login')
       await refresh()
     } catch {
       report('无法连接登录服务，请检查网络后重试。')
+    } finally {
+      pending(false)
+    }
+  }
+  async function submitRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    pending(true)
+    clear()
+    try {
+      const response = await api('/api/auth/' + recovery, 'POST', { ...fields, token: emailToken })
+      const data = await response.json()
+      if (!response.ok) return report(messages[data.error] || messages.failed)
+      recover(undefined)
+      message(recovery === 'verify' ? '邮箱已验证，请登录。' :
+        recovery === 'reset' ? '密码已更新，请重新登录。' : '如果邮箱符合条件，你将收到邮件。')
+    } catch {
+      report('无法连接账号服务。')
     } finally {
       pending(false)
     }
@@ -165,7 +195,7 @@ export function Auth() {
   }
   return (
     <>
-      {!user && (
+      {(!user || recovery) && (
         <div id="arena" className="loginScreen">
           <header>
             <div className="logo">
@@ -176,11 +206,22 @@ export function Auth() {
             <section className="landing">
               <Showcase />
               <section className="panel menus">
-                <div id="welcome" hidden={!session || !!user}>
+                <div id="welcome" hidden={!session || (!!user && !recovery)}>
                   <div className="label" id="modeLabel">
                     {register ? 'PLAYER SIGN UP' : 'PLAYER LOGIN'}
                   </div>
-                  <h1 id="heading">{register ? '创建玩家账号' : '登录对战平台'}</h1>
+                  <h1 id="heading">{recovery ? {
+                    verify: '验证邮箱', reset: '设置新密码', 'verify-request': '重发验证邮件', 'reset-request': '找回密码',
+                  }[recovery] : register ? '创建玩家账号' : '登录对战平台'}</h1>
+                  {recovery ? <form className="roomForm" onSubmit={submitRecovery}>
+                    {recovery.endsWith('-request') && <label>邮箱<input name="email" type="email" required maxLength={254} /></label>}
+                    {(recovery === 'reset' || recovery === 'verify') && <label>{recovery === 'reset' ? '新密码' : '账号密码'}
+                      <input name="password" type="password" minLength={8} maxLength={128}
+                        autoComplete={recovery === 'reset' ? 'new-password' : 'current-password'} required /></label>}
+                    <div role="alert">{error}</div>
+                    <button className="primary" disabled={busy}>确认</button>
+                    <button type="button" onClick={() => { recover(undefined); clear() }}>返回登录</button>
+                  </form> : <>
                   <form id="emailForm" onSubmit={login} method="post">
                     {register && (
                       <>
@@ -216,7 +257,7 @@ export function Auth() {
                       {error}
                     </div>
                     <button id="submitEmail" type="submit" disabled={busy}>
-                      {busy ? (register ? '正在注册…' : '正在登录…') : register ? '注册并登录' : '登录'}
+                      {busy ? (register ? '正在注册…' : '正在登录…') : register ? (session?.emailVerification ? '注册' : '注册并登录') : '登录'}
                     </button>
                   </form>
                   <button
@@ -290,6 +331,12 @@ export function Auth() {
                       </button>
                     </form>
                   </div>
+                  {session?.emailVerification && <div className="supportLinks">
+                    <button type="button" onClick={() => { recover('reset-request'); clear() }}>找回密码</button>
+                    <button type="button" onClick={() => { recover('verify-request'); clear() }}>重发验证邮件</button>
+                  </div>}
+                  <Support appeal />
+                  </>}
                   <p className="hint" id="demoHint" hidden={!session?.providers.local}>
                     体验环境的账号和数据仅保存在本机。
                   </p>
@@ -306,7 +353,7 @@ export function Auth() {
         </div>
       )}
 
-      {user && (
+      {user && !recovery && (
         <Arena
           key={user.uid}
           user={user}

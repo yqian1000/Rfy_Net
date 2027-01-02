@@ -5,7 +5,8 @@ import { nickname } from './profile.ts'
 import { BanError, banNotice, hash, db } from './store.ts'
 import { decks, readBody } from './decks.ts'
 import { admin, adminConfigUsed, adminEnabled } from './admin.ts'
-import { emailAuth } from './email.ts'
+import { authLimit, emailAuth, emailRecovery, mailEnabled } from './email.ts'
+import { siteStatus, supportRequest, supportStatus } from './community.ts'
 import { current, demo, lifetime, login, logout, token } from './store.ts'
 import { authorize, callback, enabled, origin, webOrigin } from './oauth.ts'
 import { existsSync, statSync } from 'node:fs'
@@ -134,8 +135,26 @@ const server = createServer(async (req, res) => {
     if (!get && !fromWeb && !fromAdmin) return json(403, { error: 'origin' })
     const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')))
     const session = cookies[prefix + 'session'] || ''
+    const proxyAddress = process.env.RFY_TRUST_PROXY === '1' && req.socket.remoteAddress === '127.0.0.1'
+      ? req.headers['x-real-ip'] : undefined
+    const ip = typeof proxyAddress === 'string' && proxyAddress.length < 64 ? proxyAddress : req.socket.remoteAddress
     if (/^\/api\/admin(\/|$)/.test(pathname))
       return await admin(req, new URL(req.url!, origin), cookies[prefix + 'admin'] || '', json, setCookie)
+    if (get && pathname === '/api/site') return json(200, siteStatus())
+    if (req.method === 'POST' && pathname === '/api/support') {
+      const input = (await readBody(req)) as Record<string, unknown> | null
+      const uid = current(session)?.uid
+      if (!uid && input?.kind !== 'appeal') return json(401, { error: '请重新登录' })
+      if (!authLimit('support:' + (uid ?? ip), 8, 900)) return json(429, { error: '请稍后再试' })
+      const result = supportRequest(input, uid)
+      return result ? json(201, result) : json(400, { error: '请检查内容、联系方式和对局信息' })
+    }
+    if (req.method === 'POST' && pathname === '/api/support/status') {
+      if (!authLimit('support-status:' + ip, 30, 60)) return json(429, { error: '请稍后再试' })
+      const body = await readBody(req)
+      const result = typeof body?.receipt === 'string' && body.receipt.length <= 128 && supportStatus(body.receipt.trim())
+      return result ? json(200, result) : json(404, { error: '工单查询码无效' })
+    }
     if (/^\/api\/(rooms|matches)(\/|$)/.test(pathname)) {
       const connection = new AbortController()
       res.once('close', () => connection.abort())
@@ -163,7 +182,7 @@ const server = createServer(async (req, res) => {
       const user = current(session) ?? null
       const ban = !user && session ? banNotice(session) : undefined
       if (session && !user && !ban) setCookie('session', '', 0)
-      return json(200, { user, providers, ban, expired: !!session && !user })
+      return json(200, { user, providers, ban, expired: !!session && !user, emailVerification: mailEnabled() })
     }
     if (req.method === 'DELETE' && pathname === '/api/auth/session') {
       logout(session)
@@ -172,13 +191,21 @@ const server = createServer(async (req, res) => {
       res.writeHead(204)
       return res.end()
     }
+    const emailAction = pathname.match(/^\/api\/auth\/(verify-request|verify|reset-request|reset)$/)?.[1]
+    if (req.method === 'POST' && emailAction) {
+      if (!authLimit('recovery:' + ip, 20, 900)) return json(429, { error: 'busy' })
+      const { status, ...result } = await emailRecovery(req, emailAction)
+      return json(status, result)
+    }
     if (req.method === 'POST' && ['/api/auth/register', '/api/auth/login'].includes(pathname)) {
-      const key = 'email:' + req.socket.remoteAddress
-      const count = (attempts.get(key) || 0) + 1
-      attempts.set(key, count)
-      if (count > 20) return json(429, { error: 'busy' })
+      const register = pathname === '/api/auth/register'
+      if (register && process.env.RFY_REGISTRATION === 'off') return json(403, { error: 'registration_closed' })
+      if (register && process.env.NODE_ENV === 'production' && !mailEnabled())
+        return json(503, { error: 'registration_closed' })
+      if (!authLimit(pathname + ':' + ip, register ? 12 : 30, 60)) return json(429, { error: 'busy' })
       const result = await emailAuth(req, pathname === '/api/auth/register', session)
       if (result.error) return json(result.status, { error: result.error, ban: result.ban })
+      if (result.verification) return json(200, { ok: true, verification: true })
       setCookie('session', result.session!, lifetime)
       return json(200, { ok: true })
     }

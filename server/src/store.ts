@@ -74,6 +74,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS email_credentials (
   salt BLOB NOT NULL,
   scrypt_v1 BLOB NOT NULL
 ) STRICT`)
+db.exec(`CREATE TABLE IF NOT EXISTS verified_email (
+ uid INTEGER PRIMARY KEY REFERENCES users(uid) ON DELETE CASCADE
+) STRICT`)
 for (const [table, column, ddl] of [
   ['users', 'ban_reason', `ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''`],
   ['users', 'avatar', `ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`],
@@ -170,6 +173,7 @@ export function registerEmail(
   digest: Uint8Array,
   previous: string,
   username?: string,
+  signIn = true,
 ) {
   return createSession(previous, () => {
     const account = db
@@ -182,7 +186,7 @@ export function registerEmail(
     db.prepare('UPDATE users SET username=? WHERE uid=?').run(username ?? '玩家' + account.uid, account.uid)
     db.prepare('INSERT INTO email_credentials VALUES(?,?,?)').run(account.uid, salt, digest)
     return account
-  })
+  }, signIn)
 }
 export function loginEmail(uid: number, previous: string) {
   return createSession(previous, () =>
@@ -197,6 +201,7 @@ export function loginEmail(uid: number, previous: string) {
 function createSession(
   previous: string,
   resolveUser: () => Record<string, import('node:sqlite').SQLOutputValue> | null | undefined,
+  signIn = true,
 ) {
   const session = token()
   db.exec('BEGIN IMMEDIATE')
@@ -206,22 +211,26 @@ function createSession(
       db.exec('ROLLBACK')
       return null
     }
-    accountOpen(Number(user.uid))
-    logout(previous)
-    db.prepare('INSERT INTO sessions VALUES (?,?,unixepoch()+?)').run(hash(session), user.uid, lifetime)
+    if (signIn) {
+      accountOpen(Number(user.uid))
+      logout(previous)
+      db.prepare('INSERT INTO sessions VALUES (?,?,unixepoch()+?)').run(hash(session), user.uid, lifetime)
+    }
     db.exec('COMMIT')
-    return session
+    return signIn ? session : ''
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
   }
 }
 export function current(session: string) {
+  const verified = process.env.RFY_MAIL_KEY && process.env.RFY_MAIL_FROM
+    ? "AND (provider!='email' OR uid IN (SELECT uid FROM verified_email))" : ''
   return db
     .prepare(
       `SELECT uid, username, avatar, provider, score, wins, total_matches AS totalMatches,
     deck_count AS deckCount, expires FROM sessions JOIN users USING(uid)
-    WHERE digest=? AND expires>unixepoch() AND status='active'`,
+    WHERE digest=? AND expires>unixepoch() AND status='active' ${verified}`,
     )
     .get(hash(session)) as import('@rfy/contracts').Player | undefined
 }
@@ -230,7 +239,10 @@ export function heartbeat(session: string, count: boolean) {
   db.prepare('DELETE FROM presence WHERE seen <= unixepoch() - 45').run()
   db.prepare('INSERT OR REPLACE INTO presence VALUES (?, unixepoch())').run(hash(session))
   if (!count) return {}
-  return db.prepare("SELECT count(DISTINCT uid) AS online FROM presence JOIN sessions USING(digest) JOIN users USING(uid) WHERE expires > unixepoch() AND status='active'").get()
+  return { online: onlineNow() }
+}
+export function onlineNow() {
+  return Number(db.prepare("SELECT count(DISTINCT uid) AS online FROM presence JOIN sessions USING(digest) JOIN users USING(uid) WHERE seen > unixepoch()-45 AND expires > unixepoch() AND status='active'").get()?.online)
 }
 
 function purge() {

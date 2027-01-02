@@ -87,6 +87,23 @@ test('admin roles, freeze, room queue, archive retry and redacted export', async
   const created = await admin('/api/admin/staff', { name: 'helper', password })
   assert.equal(created.role, 'sub')
   const ops = await staff('helper')
+  await ops('/api/admin/site', { version: 'forbidden', announcement: '' }, 403)
+  await admin('/api/admin/site', { version: 'Alpha Test', announcement: '测试公告' })
+  assert.equal((await player('/api/site')).announcement, '测试公告')
+  const visitor = client()
+  const appeal = await visitor('/api/support', {
+    kind: 'appeal', contact: 'claimant@example.test', body: '请复查账号',
+  }, 201)
+  await player('/api/admin/support', undefined, 401)
+  const requests = await ops('/api/admin/support')
+  assert.equal(requests[0].id, appeal.id)
+  assert.equal(Object.hasOwn(requests[0], 'receipt'), false)
+  const resolve = { status: 'closed', reply: '处理完毕', previousStatus: 'open', previousReply: '' }
+  await ops('/api/admin/support/' + appeal.id, resolve)
+  await ops('/api/admin/support/' + appeal.id, resolve, 409)
+  await visitor('/api/support/status', { receipt: 'wrong' }, 404)
+  assert.deepEqual(await visitor('/api/support/status', { receipt: appeal.receipt }),
+    { id: appeal.id, status: 'closed', reply: '处理完毕' })
   await ops('/api/auth/register', { email: 'ops@example.test', password })
 
   await player('/api/admin/players', undefined, 401)

@@ -101,6 +101,9 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   const [matchA, matchB] = await Promise.all([a('rooms/match', {}), b('rooms/match', {})])
   assert.equal(matchA.code, matchB.code)
   assert.equal(matchA.seats.length, 2)
+  assert.equal(matchA.turnSeconds, 600)
+  assert.equal((await a('site')).online, 2)
+  assert.equal((await a('site')).rooms, 1)
   await duel(a, b, origin, deck, saved)
   // Backdate a real disconnected seat in this test's isolated SQLite file.
   const timeoutRoom = await a('rooms', { name: '重连超时', mode: 'duel' })
@@ -109,6 +112,9 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   const guestDeck = (await b('decks'))[0]
   await host.send('ready', { deck: saved.id, version: 2 })
   await guest.send('ready', { deck: guestDeck.id, version: guestDeck.version })
+  const report = { kind: 'report', body: '请检查开局', matchId: guest.state.game.id, version: guest.state.game.version }
+  await a('support', report, 201)
+  await client()('support', report, 401)
   await guest.room.leave()
   try {
     const delay = () => new Promise((resolve) => setTimeout(resolve, 100))
@@ -129,6 +135,24 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   } finally {
     await host.room.leave()
   }
+  const timed = await a('rooms', { name: '回合时限', mode: 'duel', turnSeconds: 1 })
+  const timedHost = await connect(a, origin, timed.code)
+  const timedGuest = await connect(b, origin, timed.code)
+  try {
+    await timedHost.send('ready', { deck: saved.id, version: 2 })
+    await timedGuest.send('ready', { deck: guestDeck.id, version: guestDeck.version })
+    assert.equal(timedGuest.state.table.turnSeconds, 1)
+    const loser = timedGuest.state.game.actor
+    const matchId = timedGuest.state.game.id
+    for (let i = 0; i < 60 && !timedGuest.state.game.result; i++)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.deepEqual(timedGuest.state.game.result, { winner: 1 - loser, reason: '回合超时' })
+    const replay = await b('matches/' + matchId)
+    assert.deepEqual(replay.at(-1).result, timedGuest.state.game.result)
+  } finally {
+    await timedHost.room.leave()
+    await timedGuest.room.leave()
+  }
   const thCards = fixture(await a('cards?title=th'), 'TH/')
   const th = await a('decks', { name: 'TH', title: 'th', cards: thCards })
   assert.deepEqual(th.errors, [])
@@ -148,6 +172,7 @@ test('HTTP account isolation, validated deck, stale version, persisted practice 
   const player = await connect(a, origin, code)
   const { game } = await player.send('ready', { deck: saved.id, version: 2 })
   assert.ok(game.va && game.starters.length && game.actor === 0)
+  await b('support', { ...report, matchId: game.id, version: game.version }, 400)
   const action = { id: game.id!, version: game.version, index: 0 }
   const next = await player.send('act', { action })
   await assert.rejects(player.send('act', { action }))

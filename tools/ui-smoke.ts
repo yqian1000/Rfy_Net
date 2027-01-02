@@ -74,6 +74,13 @@ try {
       await shot('login', '#local')
       await Promise.all([p.waitForEvent('load'), p.click('#local')])
       await shot('home', '.landing')
+      await p.locator('.siteStatus').getByText(/Alpha 0\.1/).waitFor()
+      await p.locator('.siteStatus').getByRole('button', { name: '问题反馈' }).click()
+      const feedback = p.getByRole('dialog', { name: '问题反馈' })
+      await feedback.getByLabel('说明').fill('网页回归 · ' + name)
+      await feedback.getByRole('button', { name: '提交' }).click()
+      await feedback.getByText(/已提交/).waitFor()
+      await feedback.getByRole('button', { name: '关闭', exact: true }).click()
       await p.click('[data-go=profile]')
       await p.fill('.personal input', 'Ｆ.u.c.k')
       await p.click('.personal > button')
@@ -244,6 +251,9 @@ try {
       await p.waitForSelector('.duel[aria-busy=false] [data-concede]', {
         timeout: 20000,
       })
+      await p.locator('[data-board-support]').click()
+      await feedback.getByText(/自动|附上当前对局/).waitFor()
+      await feedback.getByRole('button', { name: '关闭', exact: true }).click()
       await p.click('.turnBar [data-go=competition]')
       await shot('leave', '.matchConfirm[open]:not(.duel *)')
       await p.keyboard.press('Escape')

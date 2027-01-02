@@ -109,6 +109,104 @@ function Field({ label, value }: { label: string; value: unknown }) {
   )
 }
 
+type Site = { announcement: string; version: string; online: number; rooms: number }
+type Ticket = {
+  id: number; uid: number | null; kind: 'feedback' | 'report' | 'appeal'; body: string
+  contact: string; context: string; status: 'open' | 'closed'; reply: string
+}
+function Community({ role }: { role: Role }) {
+  const [site, setSite] = useState<Site>()
+  const [tickets, setTickets] = useState<Ticket[]>([])
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState<{ id: string; timeline: unknown[] }>()
+  const [step, setStep] = useState(0)
+
+  async function refresh() {
+    const [status, requests] = await Promise.all([api('/api/admin/site'), api('/api/admin/support')])
+    setSite(status)
+    setTickets(requests)
+  }
+  async function run(work: () => Promise<void>) {
+    setBusy(true)
+    setMessage('')
+    try {
+      await work()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '操作失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => { void run(refresh) }, [])
+
+  return <section>
+    <h2>站点与工单</h2>
+    <button type="button" disabled={busy} onClick={() => run(refresh)}>刷新站点与工单</button>
+    {site && <>
+      <p>{site.online} 人在线 · {site.rooms} 个活动房间</p>
+      {role === 'super' && <form className="login" onSubmit={(event) => {
+        event.preventDefault()
+        const fields = Object.fromEntries(new FormData(event.currentTarget))
+        void run(async () => {
+          setSite(await api('/api/admin/site', fields))
+          setMessage('公告和版本号已保存')
+        })
+      }}>
+        <label>版本号 <input name="version" maxLength={40} required value={site.version}
+          onChange={(event) => setSite({ ...site, version: event.target.value })} /></label>
+        <label>首页公告 <textarea name="announcement" maxLength={2000} rows={4} value={site.announcement}
+          onChange={(event) => setSite({ ...site, announcement: event.target.value })} /></label>
+        <button className="primary" disabled={busy}>保存站点设置</button>
+      </form>}
+    </>}
+    <p role="status">{message}</p>
+    {tickets.map((ticket) => {
+      const context = JSON.parse(ticket.context) as { matchId?: string; sequence?: number }
+      return <details key={ticket.id}>
+        <summary>#{ticket.id} · {{ feedback: '问题反馈', report: '举报', appeal: '账号申诉' }[ticket.kind]} · {ticket.status === 'open' ? '待处理' : '已处理'}</summary>
+        <p>{ticket.uid ? 'UID ' + ticket.uid : '未登录提交'} {ticket.contact}</p>
+        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{ticket.body}</p>
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(context, null, 2)}</pre>
+        {context.matchId && <button type="button" disabled={busy} onClick={() => run(async () => {
+          const id = context.matchId!
+          const path = '/api/admin/matches/' + encodeURIComponent(id)
+          const match = await api(path)
+          const data = await api(path + '/review', {
+            version: match.version, confirm: id, requestId: crypto.randomUUID(),
+          })
+          setReview(data)
+          setStep(Math.min(context.sequence ?? 0, data.timeline.length - 1))
+        })}>打开受控回放</button>}
+        <form className="login" key={ticket.status + ticket.reply} onSubmit={(event) => {
+          event.preventDefault()
+          const fields = Object.fromEntries(new FormData(event.currentTarget))
+          void run(async () => {
+            await api('/api/admin/support/' + ticket.id, {
+              ...fields, previousStatus: ticket.status, previousReply: ticket.reply,
+            })
+            setTickets(await api('/api/admin/support'))
+            setMessage('工单已更新')
+          })
+        }}>
+          <label>处理结果 <textarea name="reply" required maxLength={2000} defaultValue={ticket.reply} /></label>
+          <label>状态 <select name="status" defaultValue={ticket.status}>
+            <option value="open">处理中</option><option value="closed">已处理</option>
+          </select></label>
+          <button disabled={busy}>保存处理结果</button>
+        </form>
+      </details>
+    })}
+    {review && <section>
+      <h3>受控回放 · {review.id}</h3>
+      <label>步骤 {step} / {review.timeline.length - 1} <input type="range" min={0}
+        max={review.timeline.length - 1} value={step} onChange={(event) => setStep(Number(event.target.value))} /></label>
+      <button onClick={() => setReview(undefined)}>关闭回放</button>
+      <pre style={{ overflow: 'auto', maxHeight: '50vh' }}>{JSON.stringify(review.timeline[step], null, 2)}</pre>
+    </section>}
+  </section>
+}
+
 function Admin() {
   const [ready, setReady] = useState(false)
   const [role, setRole] = useState<Role | null>(null)
@@ -455,6 +553,7 @@ function Admin() {
         </section>
       ) : tab === 'home' ? (
         <section className="panel">
+          <Community role={role} />
           <div className="row">
             <button onClick={() => refresh('home').catch((e) => setError(e.message))}>刷新日志</button>
             <button onClick={() => serverFile.current?.click()}>导入服务器日志</button>

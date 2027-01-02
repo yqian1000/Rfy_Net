@@ -747,3 +747,42 @@ body:has(.loginScreen){padding:0;display:block}
   #arena .duel .standbyRow strong{font-size:14px}
   #arena .duel .standbyRow p{font-size:13px;line-height:1.45}
 }
+.siteStatus,
+.supportLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.siteStatus details {
+  flex-basis: 100%;
+}
+.siteStatus p,
+.supportDialog [role="status"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.supportDialog {
+  box-sizing: border-box;
+  width: min(92vw, 32rem);
+  max-height: 88dvh;
+  overflow: auto;
+  padding: 1.25rem;
+}
+.supportDialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
+.matchClock {
+  font-size: .78rem;
+  padding: .32rem .65rem;
+  border-radius: 999px;
+  background: white;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.matchClock[data-urgent="true"] {
+  color: #9a1742;
+}

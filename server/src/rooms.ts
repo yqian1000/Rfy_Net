@@ -27,12 +27,16 @@ type Table = {
   seats: Seat[]
   game?: Game
   phase: RoomPhase
+  turnSeconds?: number
+  clock?: { started: number; spent: number; paused?: number }
 }
 type Ticket = { code: string; session: string }
 type Connection = { client: Client; session: string }
 type Frames = ReturnType<typeof advance>['frames']
 const sockets = new Map<string, Map<number, Connection>>()
 const grace = 90000
+const decisionMs = 120000
+const defaultTurnSeconds = 600
 db.exec(`
 CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY,phase TEXT NOT NULL,data TEXT NOT NULL,updated INTEGER NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS room_events(seq INTEGER PRIMARY KEY,code TEXT NOT NULL,uid INTEGER,kind TEXT NOT NULL,at INTEGER NOT NULL) STRICT;
@@ -68,6 +72,8 @@ function info(r: Table, uid: number): TableInfo {
     code,
     mode,
     phase,
+    turnSeconds: r.turnSeconds,
+    deadline: r.phase === 'playing' && r.clock && !r.clock.paused ? deadline(r) : undefined,
     private: r.private,
     mine: r.seats.some((s) => s.uid === uid),
     seats: r.seats.map((s) => ({
@@ -91,6 +97,7 @@ function create(
   hidden: boolean,
   game?: Game,
   opponent?: Player,
+  turnSeconds = defaultTurnSeconds,
 ) {
   const code = randomBytes(6).toString('hex').toUpperCase()
   const r: Table = {
@@ -101,6 +108,7 @@ function create(
     seats: [{ uid: user.uid, name: user.username, offlineSince: Date.now() }],
     phase: game ? (game.result ? 'finished' : 'playing') : 'waiting',
     game,
+    turnSeconds: mode === 'duel' ? turnSeconds : undefined,
   }
   if (opponent) r.seats.push({ uid: opponent.uid, name: opponent.username, offlineSince: Date.now() })
   if (game) beginMatch(game, user.uid, null, code)
@@ -128,6 +136,7 @@ function start(r: Table) {
   const game = startMatch([a.cards!, b?.cards ?? a.cards!])
   r.game = game
   r.phase = 'playing'
+  if (r.turnSeconds) r.clock = { started: Date.now(), spent: 0 }
   beginMatch(game, a.uid, b?.uid ?? null, r.code)
   if (r.mode === 'cpu' && game.actor === 1)
     run(r, 1, { id: game.id!, version: game.version, index: bot(game) }, randomUUID())
@@ -147,11 +156,31 @@ function run(r: Table, seat: number, command: Command, id: string) {
     if (seen.payload !== JSON.stringify(command)) throw Error('请求编号重复')
     return
   }
+  const previousTurn = r.game.turn
   const result = advance(r.game, seat, command, r.mode === 'cpu')
   r.game = result.game
+  if (r.clock) {
+    const now = Date.now()
+    r.clock = { started: now, spent: previousTurn === r.game.turn ? r.clock.spent + now - r.clock.started : 0 }
+  }
   if (r.game.result) r.phase = 'finished'
   record(r.game, result.steps, id)
   return result.frames
+}
+function deadline(r: Table) {
+  const clock = r.clock!
+  return clock.started + Math.min(decisionMs, r.turnSeconds! * 1000 - clock.spent)
+}
+function expireClock(r: Table) {
+  if (r.phase !== 'playing' || !r.game || !r.clock || r.clock.paused || Date.now() < deadline(r)) return false
+  const game = r.game
+  run(r, game.actor, {
+    id: game.id!,
+    version: game.version,
+    expiry: r.turnSeconds! * 1000 - r.clock.spent <= decisionMs ? 'turn' : 'decision',
+  }, randomUUID())
+  save(r, null, 'decision-timeout')
+  return true
 }
 function handle(r: Table, user: Player, m: RoomMessage) {
   const seat = r.seats.findIndex((s) => s.uid === user.uid)
@@ -159,6 +188,9 @@ function handle(r: Table, user: Player, m: RoomMessage) {
   const member = r.seats[seat]
   let frames: Frames | undefined
   if (m.op === 'act') {
+    if (expireClock(r)) {
+      return
+    }
     const a = m.action
     if (
       !a ||
@@ -260,6 +292,10 @@ class TableRoom extends Room {
     const seat = r.seats.find((s) => s.uid === user.uid)
     if (!seat) r.seats.push({ name: user.username, uid: user.uid })
     else delete seat.offlineSince
+    if (r.clock?.paused && r.seats.every((s) => !s.offlineSince)) {
+      r.clock.started += Date.now() - r.clock.paused
+      delete r.clock.paused
+    }
     const previous = this.peers.get(user.uid)
     this.peers.set(user.uid, { client, session })
     previous?.client.leave(4001)
@@ -280,6 +316,7 @@ class TableRoom extends Room {
       if (!this.peers.size) r.phase = 'closed'
     }
     seat.offlineSince = Date.now()
+    if (r.clock) r.clock.paused ??= seat.offlineSince
     if (r.phase === 'waiting') delete seat.cards
     save(r, uid, 'disconnect')
     publish(r)
@@ -301,6 +338,10 @@ function sweep() {
       if (!current(session)) client.leave(4003)
     }
   for (const r of active()) {
+    if (transaction(() => expireClock(r))) {
+      publish(r)
+      continue
+    }
     if (r.mode === 'cpu' && r.phase === 'waiting') continue
     const seat = r.seats.findIndex((s) => s.offlineSince && Date.now() - s.offlineSince >= grace)
     if (seat < 0) continue
@@ -367,6 +408,7 @@ export async function attachRooms(server: Server) {
   matchMaker.defineRoomType('battle', TableRoom).filterBy(['code'])
   await matchMaker.accept()
   for (const r of active()) {
+    if (r.clock) r.clock.paused ??= Number(db.prepare('SELECT updated FROM rooms WHERE code=?').get(r.code)?.updated)
     for (const s of r.seats) {
       s.offlineSince = Date.now()
       if (r.phase === 'waiting') delete s.cards
@@ -636,7 +678,7 @@ export async function rooms(
   if (req.method === 'GET' && pathname === '/api/matches') {
     const rows = db
       .prepare(
-        'SELECT m.id,m.a,m.room,a.ended,a.final FROM matches m JOIN archives a ON m.id=a.id WHERE m.a=? OR m.b=? ORDER BY ended DESC LIMIT 50',
+        'SELECT m.id,m.a,m.b,m.room,a.ended,a.final FROM matches m JOIN archives a ON m.id=a.id WHERE m.a=? OR m.b=? ORDER BY ended DESC LIMIT 50',
       )
       .all(user.uid, user.uid)
     return json(
@@ -648,6 +690,7 @@ export async function rooms(
           code: row.room,
           ended: row.ended,
           turn: g.turn,
+          canReport: row.b !== null,
           result: snapshot(g, row.a === user.uid ? 0 : 1).result,
         }
       }),
@@ -701,7 +744,10 @@ export async function rooms(
       const name = typeof body?.name === 'string' ? body.name.trim() : ''
       if (!name || name.length > 32 || !['cpu', 'duel'].includes(body.mode))
         throw Error('请输入房间名称并选择模式')
-      return json(200, create(user, name, body.mode, body.private === true))
+      const turnSeconds = body.turnSeconds ?? defaultTurnSeconds
+      if (!Number.isInteger(turnSeconds) || turnSeconds < 1 || turnSeconds > 86400)
+        throw Error('每回合时间须为 1 至 86400 秒')
+      return json(200, create(user, name, body.mode, body.private === true, undefined, undefined, turnSeconds))
     }
     if (pathname === '/api/rooms/join') {
       accountOpen(user.uid)

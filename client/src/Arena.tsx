@@ -4,6 +4,8 @@ import { canLeave, nextShowcase, paths, request, ruleMessage, tip } from '../pub
 import { Icon, img, fallback } from './visuals.tsx'
 import { Editor, type Print } from './Editor.tsx'
 import { Rooms, roomCode } from './Rooms.tsx'
+import { Support } from './Support.tsx'
+import { api } from '../public/api.ts'
 
 type Route =
   | 'competition'
@@ -46,6 +48,22 @@ export function Showcase() {
   )
 }
 function Landing({ route }: { route: Route }) {
+  const [site, setSite] = useState<{ announcement: string; version: string; online: number; rooms: number }>()
+  useEffect(() => {
+    if (route !== 'home') return
+    const controller = new AbortController()
+    const update = async () => {
+      try {
+        const response = await api('/api/site', 'GET', undefined, controller.signal)
+        if (response.ok) setSite(await response.json())
+      } catch {
+        // Keep the last available status while the connection recovers.
+      }
+    }
+    void update()
+    const timer = setInterval(update, 15000)
+    return () => { controller.abort(); clearInterval(timer) }
+  }, [route])
   const hub = route === 'hub',
     match = route === 'competition'
   function menu(
@@ -90,6 +108,11 @@ function Landing({ route }: { route: Route }) {
             {menu('cards', '卡组构筑', '管理卡组，搭配你的阵容', 'hub')}
             {menu('people', '个人资料', '设置头像和昵称', 'profile')}
             {menu('list', '对局记录', '查看已结束的对局', 'history')}
+            <div className="siteStatus">
+              {site?.announcement && <details open><summary>公告</summary><p>{site.announcement}</p></details>}
+              {site && <small>{site.version} · {site.online} 人在线 · {site.rooms} 个活动房间</small>}
+              <Support />
+            </div>
           </>
         )}
       </div>

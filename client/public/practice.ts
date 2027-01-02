@@ -64,6 +64,7 @@ export async function practice(
   initial: {
     saved: Game
     listen?: (receive: (snapshot: Game) => void) => void
+    support?: (snapshot: Game) => void
   },
 ) {
   const saved = initial.saved
@@ -880,6 +881,7 @@ export async function practice(
     const template = document.createElement('template')
     template.innerHTML = `<div class="duel" aria-busy="${playing}" data-drawer="${drawer}">
       <div class="turnBar"><strong>${g.turn ? '第 ' + g.turn + ' 回合 · ' : ''}${phaseLabel}</strong>
+        ${initial.support ? '<span class="matchClock" hidden></span><button data-board-support aria-label="对局反馈或举报">反馈</button>' : ''}
         <button data-drawer="info">卡片详情</button><button data-drawer="log">对局记录</button>
         ${!g.result ? '<button data-concede>认输</button>' : ''}<button data-go="competition">返回比赛</button></div>
       <aside class="reader"><div class="panelTitle">卡片详情<button data-drawer="info">收起</button></div>
@@ -1021,6 +1023,7 @@ export async function practice(
     const b = (e.target as HTMLElement).closest('button')
     if (b?.disabled) return
     const d = b?.dataset || {}
+    if ('boardSupport' in d) return initial.support?.(g)
     if ('resume' in d) {
       reviewing = false
       return showCandidates()

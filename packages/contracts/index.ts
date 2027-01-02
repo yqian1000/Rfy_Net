@@ -24,6 +24,7 @@ export interface Player {
   expires: number
 }
 export interface Session {
+  emailVerification?: boolean
   ban?: { until: number; reason: string }
   user: Player | null
   providers: Partial<Record<Player['provider'], boolean>>
@@ -67,6 +68,8 @@ export function validEntries(
 export type RoomMode = 'cpu' | 'duel'
 export type RoomPhase = 'waiting' | 'playing' | 'finished' | 'closed'
 export interface TableInfo {
+  turnSeconds?: number
+  deadline?: number
   code: string
   name: string
   mode: RoomMode

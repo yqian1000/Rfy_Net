@@ -6,6 +6,7 @@ import { db, demo, expireBans, hash, lifetime, revokeSessions, token } from './s
 import { readBody, inspectSaved } from './decks.ts'
 import { history, transaction } from './archive.ts'
 import { advance, replay } from './match.ts'
+import { siteStatus } from './community.ts'
 import {
   closeAllRooms,
   describeRoom,
@@ -323,6 +324,36 @@ export async function admin(
   if (!actor) return json(401, { error: '请重新登录' })
   const uid = actor.id
   const role = actor.role
+  if (pathname === '/api/admin/site') {
+    if (req.method === 'GET') return json(200, siteStatus())
+    if (req.method !== 'POST' || role !== 'super') return json(403, { error: '需要最高权限' })
+    const body = await readBody(req)
+    const announcement = typeof body?.announcement === 'string' ? body.announcement.trim() : null
+    const version = typeof body?.version === 'string' ? body.version.trim() : ''
+    if (announcement === null || announcement.length > 2000 || !version || version.length > 40)
+      return json(400, { error: '请检查版本号与公告长度' })
+    return transaction(() => {
+      db.prepare('UPDATE site_settings SET announcement=?,version=? WHERE id=1').run(announcement, version)
+      audit(uid, role, 'site', '', '更新公告和版本号', 'ok', null)
+      return json(200, siteStatus())
+    })
+  }
+  if (pathname === '/api/admin/support' && req.method === 'GET')
+    return json(200, db.prepare('SELECT * FROM support_requests ORDER BY status DESC,id DESC LIMIT 100').all())
+  const supportId = Number(pathname.match(/^\/api\/admin\/support\/(\d+)$/)?.[1])
+  if (supportId && req.method === 'POST') {
+    const body = await readBody(req)
+    const reply = typeof body?.reply === 'string' ? body.reply.trim() : ''
+    if (!reply || reply.length > 2000 || !['open', 'closed'].includes(body?.status))
+      return json(400, { error: '请填写处理记录并选择状态' })
+    return transaction(() => {
+      const changed = db.prepare('UPDATE support_requests SET reply=?,status=? WHERE id=? AND status=? AND reply=?')
+        .run(reply, body.status, supportId, String(body.previousStatus), String(body.previousReply))
+      if (!changed.changes) return json(409, { error: '工单已变更，请刷新后重试' })
+      audit(uid, role, 'support:' + supportId, '', '更新处理记录', 'ok', null)
+      return json(200, { ok: true })
+    })
+  }
   if (req.method === 'GET' && pathname === '/api/admin/logs')
     return json(200, {
       runtime: runtimeLogs(),
