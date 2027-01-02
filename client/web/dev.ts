@@ -9,7 +9,13 @@ import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 await build({ root: fileURLToPath(new URL('../', import.meta.url)), logLevel: 'error' })
 const demo = process.argv.includes('--local-demo')
-const port = demo ? (process.argv.includes('--desktop') ? 5390 : 5290) : webPort
+const port = process.argv.includes('--phone-test')
+  ? 5492
+  : demo
+    ? process.argv.includes('--desktop')
+      ? 5390
+      : 5290
+    : webPort
 const origin = 'http://localhost:' + port
 const apiOrigin = new URL(apiFor(origin)).origin
 const files = new Map([

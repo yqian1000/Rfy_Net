@@ -12,6 +12,7 @@
     "packages/*"
   ],
   "scripts": {
+    "test:phone": "node tools/phone.ts",
     "effects:audit": "node tools/effect-audit.ts",
     "check": "tsc --noEmit",
     "build": "npm run check && npm run build -w client && npm run build -w admin",
