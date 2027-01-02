@@ -4,6 +4,10 @@
 
 ## 自动化
 
+卡图分级验收先运行 `npm run cards:webp`，再运行 `npm run test:ui`。检查首页展示及起始选择使用 360 档、组卡列表使用 180 档、桌面和手机详情使用 720 档，图片可解码。首次部署分级卡图需要随网页一起更新卡图包。
+
+Windows 启动菜单分别验证 `1` 本机体验、`2` 常规、`3` 公网测试及对应的 `demo`、`normal`、`phone` 参数。公网模式从另一个入口重复启动时应复用链接，检查 `client/dist` 未被测试构建覆盖。
+
 - TH 修改运行 `node --test server/test/th.test.ts`。对照[TH 裁定及回归](features/effects/th-review.md)核对里侧移区、重置、独立 Spark、同格动画、额外费用和组合条件。界面运行 `node tools/va-browser.ts` 检查宣言输入框，构建和全量测试覆盖旧系列。
 
 使用 Node.js 24，首次安装在根目录执行 `npm ci`。下表列出按变更选择的入口。根测试包含客户端、服务端、跨端用例和卡池快照校验，浏览器用例单独执行。

@@ -8,13 +8,15 @@ export const esc = (value: unknown) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   )
 const missingArt = '/back-sky-reference.png'
-export const cardImage = (id: string) => {
+export type CardWidth = 180 | 360 | 720
+export const cardImage = (id: string, width: CardWidth = 360) => {
   const key = id.replace(/^V\u03b1\//, 'Va/')
-  return Object.hasOwn(images, key) ? images[key] : undefined
+  if (!Object.hasOwn(images, key)) return
+  return images[key].replace(/^\/cards\/360\//, '/cards/' + width + '/')
 }
-export const art = (id: string, alt = '', lazy = true) => {
-  const src = cardImage(id) || missingArt
-  return `<img ${lazy ? 'loading="lazy"' : ''} src="${esc(src)}" alt="${esc(alt)}">`
+export const art = (id: string, alt = '', lazy = true, width: CardWidth = 360) => {
+  const src = cardImage(id, width) || missingArt
+  return `<img decoding="async" ${lazy ? 'loading="lazy"' : ''} src="${esc(src)}" alt="${esc(alt)}">`
 }
 
 export const paths = {

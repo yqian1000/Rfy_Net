@@ -7,7 +7,16 @@
 - 双人房单方断线保留座位，对局暂停计时，双方掉线立即关房，已开局且尚未结束时双方均判负。单机测试房允许离开后继续。结束后可在「对局记录」查看个人视角。
 - 本机默认地址 localhost 只能在同一台电脑打开。临时跨网络测试见下方说明。常规 HTTPS 部署默认在网页同源转发 API 和 WebSocket。
 
+## 发布打包
+
+在仓库根目录使用 Node.js 24 和 tar，首次安装运行 `npm ci`。日常执行 `npm run pack:release`，首次部署或卡图更新时执行 `npm run pack:release -- --cards`。命令检查类型并构建两端，按时间生成独立目录 `artifacts/releases/`。
+
+- 打包前自动增量生成 WebP。首次切换到 WebP 时使用 `--cards`，将 `cards.tar` 解到网页根目录，生成 `cards/180/`、`cards/360/` 和 `cards/720/`，再解开 `web.tar`。卡图独立保存，切换网页版本时需让新根目录也能访问该目录。换图时先更新卡图再上线索引。[缓存配置](client/README.md)
+- 将 `service.tar` 解到独立的非公开目录，在解包根目录运行 `npm ci --omit=dev`，配置 `server/.env` 和持久化的 `server/storage`，设置 `RFY_ADMIN_BUILD=0` 后执行 `npm start -w server`。后台构建产物已随服务端打包。[服务端配置](server/README.md)
+
 ## 手机外网测试
+
+Windows 双击 `Start-Server.cmd` 或 `Start-Client.cmd`，按 `3` 即同时启动测试网页、API 和隧道。客户端入口还会打开浏览器。再次选择 `3` 会复用正在运行的链接。保留首次启动的窗口，完整链接也可在 `artifacts/phone/current-url.txt` 查看。结束后链接失效。
 
 安装 Cloudflare 的 cloudflared 并加入 PATH，或用环境变量 `CLOUDFLARED` 指定可执行文件的绝对路径。使用 Node.js 24，在根目录运行 `npm run test:phone`。保持进程运行，在手机浏览器打开终端输出的完整 `/enter/` 链接。该链接授予本次测试访问权，所有参与设备需先在各自浏览器打开一次。手机使用竖屏。
 
@@ -32,7 +41,9 @@
 | 命令行体验 | 在 server 执行 `npm run demo` | 在 client 执行 `npm run demo` | 5290 / 5291 |
 | 常规 | 在 server 执行 `npm start` | 在 client 执行 `npm start` | 5173 / 5180 |
 
-两个批处理传入 `normal` 参数也能使用常规模式。体验模式使用 server/storage/demo.sqlite，常规模式使用 server/storage/rfy.sqlite。
+两个批处理的菜单中，`1` 为本机体验，`2` 为本机常规，`3` 为公网测试。等待 10 秒默认选择 `1`。传入 `demo`、`normal` 或 `phone` 参数可跳过菜单。体验模式使用 server/storage/demo.sqlite，常规模式使用 server/storage/rfy.sqlite。
+
+正式部署使用 `npm run build` 和常规服务端启动命令。公网测试网页单独构建到 `artifacts/phone/dist`，正式网页仍输出到 `client/dist`。
 
 开发者后台独立于玩家客户端，也独立于体验玩家账号。只启动服务端后，打开 API 端口的 `/admin/`。体验命令行是 http://localhost:5291/admin/ ，Windows 体验是 http://localhost:5391/admin/ ，默认账号 `admin`、密码 `rfy-admin`。最高权限账号和密码写在 `server/admin.json`，格式见 `server/admin.json.example`。常规模式是 http://localhost:5180/admin/ 。详见[服务端说明](server/README.md)。
 

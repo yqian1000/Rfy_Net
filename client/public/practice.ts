@@ -191,7 +191,7 @@ export async function practice(
             .map(([key, label]) => `<span>${label}<b class="${delta(c, key)}">${c[key]}</b></span>`)
             .join('')}</div>`
         : ''
-    return `${art(c.id, c.name, false)}<h2>${esc(c.name)}</h2>
+    return `${art(c.id, c.name, false, 720)}<h2>${esc(c.name)}</h2>
       <small>${esc(c.id)} · ${esc(info.rarity)} · ${types[c.type]}</small>
       <div class="traits">${esc(info.attributes?.join(' · '))}</div>${stats}
       <p>${esc(g.details ? info.effect || c.effectText || '无效果文本' : '请重启服务端以加载卡片资料')}</p>`

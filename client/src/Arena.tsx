@@ -212,7 +212,7 @@ function NewDeck({ series, go }: { series: Series[]; go: Go }) {
                   })
                 }
               >
-                <img loading="lazy" src={img(t.cover)} alt="" />
+                <img loading="lazy" src={img(t.cover, 180)} alt="" />
                 <span>
                   <small>{t.id.toUpperCase()}</small>
                   {t.name}
@@ -342,7 +342,7 @@ function Workspace({ page, go, refresh }: { page: Page; go: Go; refresh: () => v
                     }
                   >
                     <button data-edit={i} onClick={() => go('edit', { source: d })}>
-                      <img loading="lazy" src={img(d.cover || t?.cover)} alt="" />
+                      <img loading="lazy" src={img(d.cover || t?.cover, 180)} alt="" />
                       <span>
                         {d.name}
                         <small>

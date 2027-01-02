@@ -175,7 +175,8 @@ export function Editor({
       >
         <img
           loading="lazy"
-          src={img(c.id)}
+          decoding="async"
+          src={img(c.id, 180)}
           alt={c.name}
           onLoad={(e) => {
             const image = e.currentTarget
@@ -197,7 +198,7 @@ export function Editor({
       info = (label(c) ? label(c) + ' · ' : '') + c.id + '　' + c.rarity + ' · ' + types[c.type]
     return (
       <>
-        <img src={img(c.id)} alt={c.name} />
+        <img src={img(c.id, 720)} alt={c.name} />
         <h2 title={c.name}>{c.name}</h2>
         <small title={info}>{info}</small>
         <div className="cardTraits" title={traits}>

@@ -72,6 +72,18 @@ try {
       }
       await p.goto('http://localhost:5290/')
       await shot('login', '#local')
+      const webp = await p.locator('.showcase img').first().evaluate((image) =>
+        (image as HTMLImageElement).src.includes('.webp?'))
+      async function checkCardSize(selector: string, size: number) {
+        if (!webp) return
+        const url = await p.locator(selector).first().evaluate(async (node) => {
+          const image = node as HTMLImageElement
+          await image.decode()
+          return image.currentSrc
+        })
+        assert.ok(url.includes('/cards/' + size + '/') && url.includes('.webp?v='), url)
+      }
+      await checkCardSize('.showcase img', 360)
       await Promise.all([p.waitForEvent('load'), p.click('#local')])
       await shot('home', '.landing')
       await p.locator('.siteStatus').getByText(/Alpha 0\.1/).waitFor()
@@ -149,7 +161,9 @@ try {
       await p.waitForSelector('#results [data-card^="KGND/001B-012"]')
       await p.fill('[name=query]', 'KGND/001B-001S[VA]')
       await p.waitForSelector('#results [data-card^="KGND/001B-001S"]')
+      await checkCardSize('#results .tile img', 180)
       await p.click('#results .tile')
+      await checkCardSize(width < 900 ? '#mobilePreview img' : '#preview img', 720)
       if (width < 900) {
         await p.click('#mobilePreview [data-delta="1"]')
         await p.click('#detail .close')
@@ -231,6 +245,7 @@ try {
       await p.click('[data-ready]')
       await p.waitForSelector('#toast:empty', { state: 'attached' })
       await shot('opening', '.picker')
+      await checkCardSize('.picker .options img', 360)
       if (name === 'mobile') {
         await p.setViewportSize({ width: 844, height: 390 })
         await shot('rotate', 'html.phoneLandscape')

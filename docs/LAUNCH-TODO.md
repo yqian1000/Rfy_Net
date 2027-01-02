@@ -24,7 +24,7 @@
 ## B · 准备发布包
 
 - [ ] B1 修改 [apiFor](../client/public/config.ts)，保留本地开发和体验端口，生产环境使用网页同源地址。验证公网构建的浏览器请求不再指向玩家的 localhost。
-- [ ] B2 增加可重复执行的发布命令。当前 [Vite 配置](../client/vite.config.ts) 关闭了 public 自动复制。按[客户端说明](../client/README.md)合并 client/dist 全部产物与 client/public 下的 CSS、PNG、SVG 和 cards/。检查 Linux 路径大小写、卡背、Logo 和卡图索引。禁止发布 .env、数据库、管理密码或整个源码目录。
+- [x] B2 使用[发布打包命令](../README.md#发布打包)生成网页和服务端包，首次部署加 `--cards` 生成独立卡图包。Linux 部署后按 D2 核对卡图、卡背、Logo 和索引。
 - [ ] B3 确定候选提交并核对服务器可取得该版本。使用完整工作区，保留 packages、server/data 和 server/rules。记录提交号，保留上一个可用发布包。不要手改 client/dist。
 - [ ] B4 在干净的 Node.js 24 环境从仓库根目录依次执行下列命令。安装构建和浏览器测试依赖，保留测试日志。使用隔离测试数据。
 

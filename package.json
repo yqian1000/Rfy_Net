@@ -12,6 +12,8 @@
     "packages/*"
   ],
   "scripts": {
+    "cards:webp": "node tools/card-webp.ts",
+    "pack:release": "npm run cards:webp && npm run build && node tools/release.ts",
     "test:phone": "node tools/phone.ts",
     "effects:audit": "node tools/effect-audit.ts",
     "check": "tsc --noEmit",
@@ -26,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2"
   }
 }

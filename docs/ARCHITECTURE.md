@@ -17,7 +17,8 @@ RFY Net 是网页卡牌对战项目。玩家登录后可以构筑卡组、创建
 | 启动方式 | 网页 / API 端口 | 数据 |
 | --- | --- | --- |
 | 在根目录用两个终端执行上述 demo 命令 | 5290 / 5291 | demo.sqlite |
-| 双击 Start-Server.cmd，再双击 Start-Client.cmd | 5390 / 5391 | demo.sqlite |
+| 双击 Start-Server.cmd 和 Start-Client.cmd，均选择 1 | 5390 / 5391 | demo.sqlite |
+| 任一批处理选择 3，或运行 `npm run test:phone` | HTTPS 网关转发至 5492 / 5491 | 临时内存数据库 |
 | `npm start -w server` 与 `npm start -w client` | 5173 / 5180 | rfy.sqlite |
 
 两种体验方式共用数据库。双人测试用不同邮箱账号和独立浏览器会话。本机体验登录共用同一账号。跨设备邀请还需要双方都能访问的网站、API 和 WebSocket。
